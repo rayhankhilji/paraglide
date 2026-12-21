@@ -216,7 +216,7 @@ class Config:
     risk_check: str = "mutating"  # "mutating" | "off"
     # First tier of the risk check: `press #N` on, or `type #N` of one plain
     # line into, an ordinary named text field of the accessibility table
-    # skips the decider call; pixel lines never do (docs/safety.md layer 4).
+    # skips the decider call; pixel lines never do.
     # False: every mutating command waits for the decider.
     risk_fast_path: bool = True
     # Ask before irreversible, high-risk actions (send, delete, pay,
@@ -259,9 +259,9 @@ class Config:
     partial_every_s: float = 1.0
     # Start transcribing in the pause before push to talk is released (or the
     # VAD closes an utterance), so the transcript is ready sooner
-    # (audio/early.py). "auto": only when speech-to-text stays on this
-    # computer; "on": any vendor (a cloud service may be called twice); "off".
-    stt_early: str = "auto"
+    # (audio/early.py). "on": any vendor (a cloud service may be called twice);
+    # "auto": only when speech-to-text stays on this computer; "off".
+    stt_early: str = "on"
 
     # live mode (README: Live mode)
     live_provider: str = "gemini-live:gemini-live-1"
@@ -606,7 +606,7 @@ def load_config(
         )
     if cfg.frames_per_turn < 1:
         raise ConfigError("frames_per_turn must be at least 1 (check FREEFALL_FRAMES_PER_TURN or the config file)")
-    early = str(cfg.stt_early or "auto").strip().lower()
+    early = str(cfg.stt_early or "on").strip().lower()
     if early not in ("auto", "on", "off"):
         raise ConfigError(
             f"stt_early must be auto, on or off, not {cfg.stt_early!r} (check FREEFALL_STT_EARLY or the config file)"

@@ -56,6 +56,7 @@ class TaskStore:
         self.db.executescript(SCHEMA)
         self.session = session
         self.next_id = next_id
+        self.in_memory = in_memory
         if in_memory:
             # Sessions publish notes for every task. The rowid already orders each task's notes by id.
             self.db.execute("CREATE INDEX notes_by_task ON notes(task_id)")
@@ -126,6 +127,17 @@ class TaskStore:
         """The last tasks, in the same order as list()."""
         rows = self.db.execute("SELECT id, title, status FROM tasks ORDER BY id DESC LIMIT ?", (limit,))
         return [self._row(r) for r in rows][::-1]
+
+    def prune(self, keep: int) -> list[int]:
+        """Forget all but the newest `keep` finished tasks of an in-memory store. Returns their ids."""
+        if not self.in_memory:
+            return []
+        old = "SELECT id FROM tasks WHERE status='done' ORDER BY id DESC LIMIT -1 OFFSET ?"
+        gone = [r[0] for r in self.db.execute(old, (keep,))]
+        with self.db:
+            for table, column in (("tasks", "id"), ("notes", "task_id"), ("history", "task_id")):
+                self.db.executemany(f"DELETE FROM {table} WHERE {column}=?", [(i,) for i in gone])
+        return gone
 
     def note_targets_since(self, note_id: int) -> list[tuple[int, int | None]]:
         """Notes are append-only. Return new note ids and their targets without loading the text."""

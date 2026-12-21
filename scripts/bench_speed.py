@@ -128,6 +128,7 @@ class Scenario:
     transcript: str  # what the stand-in speech-to-text returns
     script: str  # the scripted planner's replies (one turn per "---")
     expect: str  # how success is checked: "search", "answer", "scroll", "find"
+    voice: str = ""  # the recording to play, when it is not the scenario's own
 
 
 SCENARIOS = {
@@ -138,6 +139,14 @@ SCENARIOS = {
             "Type Jev into the search field, then press the Search button.",
             'type #1 "Jev"\npress #2\n---\ndone "searched for Jev"\n',
             "search",
+        ),
+        # The same work asked for by description: no element is named, so it plans.
+        Scenario(
+            "planned",
+            "Look up Jev for me.",
+            'type #1 "Jev"\npress #2\n---\ndone "searched for Jev"\n',
+            "search",
+            voice="search",
         ),
         Scenario(
             "answer",
@@ -636,7 +645,7 @@ async def _run_all(args) -> dict:
     async with serve(hub.websocket, "127.0.0.1", args.port, max_size=8 << 20, origins=[None]):
         for name in names:
             sc = SCENARIOS[name]
-            pcm_clean = load_pcm(name)
+            pcm_clean = load_pcm(sc.voice or name)
             speech_end_s = last_voiced_s(pcm_clean)
             script = scratch / f"speed-script-{args.label}-{name}.txt"
             script.write_text(sc.script)

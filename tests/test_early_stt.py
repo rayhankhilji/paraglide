@@ -240,13 +240,14 @@ def test_push_to_talk_that_continues_after_a_pause_is_transcribed_in_full(monkey
     assert len(stt.calls) == 2 and stt.calls[-1] == total, stt.calls
 
 
-def test_early_transcription_is_off_for_cloud_speech_by_default(monkeypatch):
+def test_auto_keeps_cloud_speech_to_one_call(monkeypatch):
     stt = CountingSTT()
     monkeypatch.setattr("freefall.server.session.make_stt", lambda *a, **kw: stt)
 
     async def run():
         async with client() as (ws, s):
-            assert s.cfg.stt_early == "auto"  # stt is fake:search, not local
+            assert s.cfg.stt_early == "on"  # the default
+            s.cfg.stt_early = "auto"  # stt is fake:search, not local
             seq = 1
             for chunk in (voiced(500), quiet(400)):
                 for i in range(0, len(chunk), 960):

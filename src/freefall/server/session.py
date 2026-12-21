@@ -15,7 +15,7 @@ from io import BytesIO
 
 from PIL import Image
 
-from .. import draw, instant
+from .. import draw, ground, instant
 from ..app_notes import AppNotes
 from ..audio import local_speech
 from ..audio.local_speech import LocalSpeechError, is_local
@@ -47,6 +47,7 @@ from . import routines
 HEADER = struct.Struct(">BdI")
 OVERLAY_CHARS = 40  # the app's overlay label (CompanionNotice.limit)
 ACTION_TIMES_KEPT = 200
+DONE_TASKS_KEPT = 200  # a session can stay open for weeks: older finished tasks are forgotten
 MODES = {"dry-run", "background", "drive", "guide"}
 GUIDE_HISTORY = 6  # earlier question/answer pairs a Guide follow-up sees
 # Planners with a local process to start before the first request (Codex's
@@ -965,6 +966,10 @@ class Session:
                     data["routine"] = candidate.payload()
                 await self.emit("task.updated", **data)
                 self._published_tasks[t.id] = version
+            for key in self.tasks.prune(DONE_TASKS_KEPT):
+                self._published_tasks.pop(key, None)
+                for ids in (self.stopped, self.asked, self.user_tasks):
+                    ids.discard(key)
 
     @property
     def private_capture(self):
@@ -1119,6 +1124,8 @@ class Session:
             intent = instant.match(
                 text, last_scroll=self.last_scroll, now=self.clock.now(), platform=self.platform, app=app
             )
+            if intent is None and (mode or self.mode) != "guide" and self.named_lines(text):
+                intent = instant.Intent("named", text=text)
             if intent is not None:
                 return self.start_instant(text, intent, mode, decider, user=user)
         self.require_key(provider or self.cfg.provider)
@@ -1325,6 +1332,8 @@ class Session:
         "unchecked": "scroll sent, but no new screen frame came to check that anything moved.",
     }
 
+    NAMED_NOT_SEEN = "sent, but nothing on screen changed."
+
     def start_instant(self, text, intent, mode=None, decider=None, user=False):
         """Run an instant command as a task of its own (src/freefall/instant.py)."""
         self.mode = mode or self.mode
@@ -1346,6 +1355,13 @@ class Session:
         p = self.request_pointer
         return instant.pointer_in_frame(p["x"], p["y"], frame, self.displays) if p else None
 
+    def named_lines(self, text):
+        """The lines `text` spells out on the shared app's newest element table (ground.py)."""
+        frame = self.ring.newest()
+        if frame is None or not self.target_app or self.local:
+            return None
+        return ground.lines(text, self.elements.for_frame(frame.width, frame.height))
+
     async def run_instant(self, t, intent, decider=None):
         """The matched lines go through the same safety gate, mode checks and
         client acknowledgements as a model's lines; no model is called."""
@@ -1361,7 +1377,13 @@ class Session:
                 frame = self.ring.newest() or await self.ring.wait_first()
                 if frame is None:
                     raise instant.InstantError("No screen frame yet: Freefall needs Screen Recording to act.")
-                lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
+                if intent.kind == "named":
+                    await self.elements.wait_for(frame.seq, frame.width, frame.height)
+                    lines = self.named_lines(intent.text)
+                    if not lines:
+                        raise instant.InstantError("The screen changed before that ran. Say it again.")
+                else:
+                    lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
                 await self.publish_tasks()
                 await b.raw(lines)
                 failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]
@@ -1372,11 +1394,14 @@ class Session:
                 moved = True
                 if ran and intent.kind in ("scroll", "repeat") and not b.cfg.dry_run:
                     moved = await b.screen_moved()
+                elif ran and intent.kind == "named" and not b.cfg.dry_run:
+                    # No new frame is no evidence either way; an unchanged one is.
+                    moved = await b.screen_moved() is not False
             self.tasks.note("instant: " + "; ".join(b.confirmed), t.id)
             if ran and moved is not True:
                 self.stopped.add(t.id)
                 status = "no_change" if moved is False else "unchecked"
-                why = self.SCROLL_NOT_SEEN[status]
+                why = self.NAMED_NOT_SEEN if intent.kind == "named" else self.SCROLL_NOT_SEEN[status]
                 self.tasks.note(why, t.id)
                 await self.emit("error", code="instant", message=f"“{t.title[:80]}”: {why}"[:300])
             elif not ran:

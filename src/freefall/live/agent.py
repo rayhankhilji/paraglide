@@ -19,6 +19,7 @@ import json
 import re
 import sys
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from io import BytesIO
 from typing import Any
@@ -126,6 +127,9 @@ REF = re.compile(r'(?:(?<=^)|(?<=[\s(,]))@(?:"([^"]+)"|\'([^\']+)\'|(t\d+)\b)')
 # word right after it: `point "instruction"` is text and stays verbatim.
 REF_VERBS = POINTER | {"point"}
 RAW_TOLERANCE_PX = 16
+# A Live session can stay open all day: what it remembers is bounded.
+REFS_KEPT = 256
+TRACE_KEPT = 1000
 
 
 @dataclass
@@ -135,13 +139,12 @@ class LiveMetrics:
     frames_skipped: int = 0
     crops_sent: int = 0
     audio_s: float = 0.0
-    tool_calls: list[dict] = field(default_factory=list)
+    tool_calls: deque[dict] = field(default_factory=lambda: deque(maxlen=TRACE_KEPT))
     usage: Usage = field(default_factory=Usage)
     decisions: int = 0
     decision_tokens: int = 0
     interrupts: int = 0
-    errors: list[str] = field(default_factory=list)
-    speech_events: list[tuple[float, bool]] = field(default_factory=list)
+    errors: deque[str] = field(default_factory=lambda: deque(maxlen=TRACE_KEPT))
 
 
 def voiced(pcm: bytes, threshold: float = 0.01) -> bool:
@@ -284,9 +287,10 @@ class LiveAgent:
         self.speak = speak
         self.last_voice_t = -1e9
         self.last_tool_t = -1e9
-        self.trace: list[dict[str, Any]] = []
+        self.trace: deque[dict[str, Any]] = deque(maxlen=TRACE_KEPT)
         self.metrics = LiveMetrics()
-        self.refs: dict[str, Found] = {}
+        self.refs: dict[str, Found] = {}  # the newest REFS_KEPT; ids are never reused
+        self._ref_count = 0
         self.tasks: set[asyncio.Task] = set()
         self._tool_tasks: dict[str, asyncio.Task] = {}
         self._cancelled_calls: set[str] = set()
@@ -502,7 +506,6 @@ class LiveAgent:
                 self.playing_until = max(now, self.playing_until) + len(ev.audio) / 2 / OUT_RATE
                 await s.emit_media(3, ev.audio)
         elif ev.kind == "activity":
-            self.metrics.speech_events.append((s.clock.now(), ev.active))
             self.trace.append({"t": round(s.clock.now(), 3), "vad": "start" if ev.active else "end"})
             if ev.active:
                 self.user_text = ""
@@ -604,8 +607,11 @@ class LiveAgent:
             self.metrics.errors.append(f"tool reply: {exc}"[:200])
 
     def _ref(self, found: Found) -> str:
-        key = f"t{len(self.refs) + 1}"
+        self._ref_count += 1
+        key = f"t{self._ref_count}"
         self.refs[key] = found
+        while len(self.refs) > REFS_KEPT:
+            self.refs.pop(next(iter(self.refs)))
         return key
 
     async def tool_find(self, target: str = "") -> dict:
