@@ -111,7 +111,7 @@ public enum MarkGeometry {
         c.setLineCap(.round)
         for cell in cells {
             c.addPath(cell.cgPath)
-            c.setLineWidth(3.4)
+            c.setLineWidth(1)  // keeps the gaps between cells open at 18 points
             c.drawPath(using: .fillStroke)
         }
         c.addPath(lines.cgPath)

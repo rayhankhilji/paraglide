@@ -28,7 +28,7 @@ public enum Theme {
         public static let cutaway = dynamic(0xD6002A, 0xFF6B6B)
         /// Red under a white glyph, the same in light and dark.
         public static let alarm = dynamic(0xD6002A, 0xD6002A)
-        public static let landed = dynamic(0x0F9D58, 0x4ECC54)
+        public static let landed = dynamic(0x0B7A43, 0x4ECC54)
         public static let ink = dynamic(0x172C33, 0xFFFFFF)
         public static let ink2 = dynamic(0x596A76, 0xCDCDCD)
         public static let ink3 = dynamic(0x627481, 0xAFAFAF)
@@ -42,6 +42,9 @@ public enum Theme {
         public static let surface = dynamic(0xFFFFFF, 0x2F2F2F)
         public static let surfaceSunken = dynamic(0xF2F5F7, 0x171717)
         public static let materialTint = dynamic(0xFFFFFF, 0x212121, la: 0.78, da: 0.80)
+        /// Behind white icons, the same in light and dark.
+        public static let slate = dynamic(0x627481, 0x627481)
+        public static let forest = dynamic(0x0B7A43, 0x0B7A43)
         public static let night = Color(nsColor: NSColor(hex: 0x172C33))
     }
 

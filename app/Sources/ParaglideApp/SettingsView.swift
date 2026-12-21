@@ -9,13 +9,13 @@ struct SettingsView: View {
         var id: String { rawValue }
         var icon: (String, Color) {
             switch self {
-            case .general: return ("gearshape.fill", P.ink3)
-            case .voice: return ("mic.fill", P.canopy)
-            case .models: return ("cpu", P.accentText)
+            case .general: return ("gearshape.fill", P.slate)
+            case .voice: return ("mic.fill", P.canopyDeep)
+            case .models: return ("cpu", P.canopyDeep)
             case .safety: return ("shield.fill", P.hold)
-            case .shortcuts: return ("command", P.ink3)
-            case .privacy: return ("lock.fill", P.landed)
-            case .about: return ("info", P.ink3)
+            case .shortcuts: return ("command", P.slate)
+            case .privacy: return ("lock.fill", P.forest)
+            case .about: return ("info", P.slate)
             }
         }
     }
@@ -36,7 +36,8 @@ struct SettingsView: View {
                 Label {
                     Text(p.rawValue).font(T.body)
                 } icon: {
-                    Image(systemName: p.icon.0).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                    Image(systemName: p.icon.0).font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(p == .safety ? P.night : .white)
                         .frame(width: 20, height: 20)
                         .background(RoundedRectangle(cornerRadius: 6).fill(p.icon.1))
                 }

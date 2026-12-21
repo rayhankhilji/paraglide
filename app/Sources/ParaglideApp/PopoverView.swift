@@ -114,7 +114,7 @@ struct PopoverView: View {
     func modelOffer(_ offer: ModelChoice.Offer) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(P.hold)
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(P.holdText)
                 Text(offer.note).font(T.callout).foregroundStyle(P.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -208,7 +208,7 @@ struct PopoverView: View {
     /// chosen one is held by macOS or another app (also in Settings > Shortcuts).
     func shortcutNotice(_ note: String, dismissable: Bool) -> some View {
         HStack(alignment: .top, spacing: 6) {
-            Image(systemName: "keyboard").font(.system(size: 10)).foregroundStyle(P.hold)
+            Image(systemName: "keyboard").font(.system(size: 10)).foregroundStyle(P.holdText)
             Text(note).font(T.caption).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if dismissable {
@@ -222,7 +222,7 @@ struct PopoverView: View {
     /// The opt-in daily check found a newer release: it only tells, the user downloads.
     func updateNotice(_ note: String) -> some View {
         HStack(alignment: .top, spacing: 6) {
-            Image(systemName: "arrow.down.circle").font(.system(size: 10)).foregroundStyle(P.sky)
+            Image(systemName: "arrow.down.circle").font(.system(size: 10)).foregroundStyle(P.accentText)
             Text(note).font(T.caption).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button("Download…") { state.openUpdate() }.buttonStyle(LinkButton())
