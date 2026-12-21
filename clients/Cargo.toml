@@ -1,6 +1,6 @@
 # Windows: LNK1104 on build_script_build-*.exe means a path over 260 characters;
 # set CARGO_TARGET_DIR to a short folder such as C:\ft.
-# Freefall Windows and Linux clients (Rust). The macOS client is Swift (app/,
+# Paraglide Windows and Linux clients (Rust). The macOS client is Swift (app/,
 # later clients/macos/). Build and test from the repo root with `make test-clients`.
 #
 # Dependencies are pinned exactly here (`=x.y.z`) and every transitive one is
@@ -17,8 +17,8 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-freefall-client-core = { path = "core" }
-freefall-protocol = { path = "protocol" }
+paraglide-client-core = { path = "core" }
+paraglide-protocol = { path = "protocol" }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 # Plain ws:// to a loopback brain; no TLS stack until a remote brain is supported.

@@ -10,10 +10,10 @@ import asyncio
 
 import pytest
 
-from freefall.act.executor import ExecResult
-from freefall.config import Config
-from freefall.decide import get_decider
-from freefall.point.dexter import PointResult
+from paraglide.act.executor import ExecResult
+from paraglide.config import Config
+from paraglide.decide import get_decider
+from paraglide.point.dexter import PointResult
 
 from test_brain import make
 

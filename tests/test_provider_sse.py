@@ -3,9 +3,9 @@ import asyncio
 import httpx
 import pytest
 
-from freefall.providers import _http
-from freefall.providers.base import Message, ProviderError
-from freefall.providers.openai_compatible import OpenAICompatibleProvider
+from paraglide.providers import _http
+from paraglide.providers.base import Message, ProviderError
+from paraglide.providers.openai_compatible import OpenAICompatibleProvider
 
 
 def collect(monkeypatch, body: str) -> list[str]:

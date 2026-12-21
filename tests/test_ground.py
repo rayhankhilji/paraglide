@@ -5,8 +5,8 @@ import asyncio
 import pytest
 from test_server import ack, client, frame, send, until
 
-from freefall.elements import ElementTable
-from freefall.ground import lines
+from paraglide.elements import ElementTable
+from paraglide.ground import lines
 
 ELS = [
     ("AXTextField", dict(placeholder="Search")),
@@ -118,7 +118,7 @@ def element(n, role, title, y):
 
 @pytest.mark.parametrize("title, asks", [("Search", False), ("Send", True)])
 def test_a_named_press_uses_no_model_and_keeps_the_gate(monkeypatch, title, asks):
-    from freefall.server import session as mod
+    from paraglide.server import session as mod
 
     def no_model(*a, **k):
         raise AssertionError("a named element must not build a planner")

@@ -1,20 +1,20 @@
-# Freefall: one-word entry points. Everything stays inside this folder (.venv, app/build).
+# Paraglide: one-word entry points. Everything stays inside this folder (.venv, app/build).
 PY := .venv/bin/python
-CLI := $(PY) -m freefall.cli
+CLI := $(PY) -m paraglide.cli
 
 .PHONY: app app-debug app-stable app-adhoc forget-signing brain-only open brain doctor demo dmg dmg-check test test-python test-swift clean help
 
 help:
-	@echo "make app         Python brain + Freefall.app in one go (scripts/install.sh), signed with a"
+	@echo "make app         Python brain + Paraglide.app in one go (scripts/install.sh), signed with a"
 	@echo "                 stable identity so rebuilds keep macOS permissions (the build says which)"
 	@echo "make app-debug   same, with a faster debug build of the app"
 	@echo "make app-adhoc   same as make app, ad-hoc signed (permissions drop on each rebuild)"
 	@echo "make forget-signing  delete the local signing identity make app created (its own keychain)"
-	@echo "make open        open app/build/Freefall.app"
+	@echo "make open        open app/build/Paraglide.app"
 	@echo "make doctor      check permissions, keys and models, with fixes in plain words"
 	@echo "make demo        safe dry run in the terminal with the scripted demo model (no key)"
 	@echo "make brain       run the brain on ws://127.0.0.1:8765 (the app starts one by itself)"
-	@echo "make dmg         dist/Freefall.dmg with the brain inside (scripts/build_dmg.sh)"
+	@echo "make dmg         dist/Paraglide.dmg with the brain inside (scripts/build_dmg.sh)"
 	@echo "make dmg-check   mount it and prove the app runs its bundled brain (scripts/check_dmg.sh)"
 	@echo "make bench-speed end of speech to feedback, first action and written answer, offline (scripts/bench_speed.py)"
 	@echo "make test        Python tests and Swift tests"
@@ -26,29 +26,29 @@ help:
 	@echo "make clean       remove .venv and build output"
 
 app:
-	FREEFALL_SIGNING=stable scripts/install.sh
+	PARAGLIDE_SIGNING=stable scripts/install.sh
 
 app-debug:
-	FREEFALL_SIGNING=stable scripts/install.sh --debug
+	PARAGLIDE_SIGNING=stable scripts/install.sh --debug
 
 # The old name: make app is stable now (public #831).
 app-stable: app
 
 app-adhoc:
-	FREEFALL_SIGNING=adhoc scripts/install.sh
+	PARAGLIDE_SIGNING=adhoc scripts/install.sh
 
 # Removes only what app/scripts/local-identity.sh made. macOS then asks for
 # the permissions again after the next build.
 forget-signing:
-	-security delete-keychain "$(HOME)/Library/Keychains/freefall-signing.keychain-db"
-	rm -f "$(HOME)/Library/Application Support/Freefall/signing-keychain.pass"
+	-security delete-keychain "$(HOME)/Library/Keychains/paraglide-signing.keychain-db"
+	rm -f "$(HOME)/Library/Application Support/Paraglide/signing-keychain.pass"
 	@echo "Removed the local signing identity. The next make app creates a new one, or use make app-adhoc."
 
 brain-only:
 	scripts/install.sh --brain
 
 open:
-	open app/build/Freefall.app
+	open app/build/Paraglide.app
 
 $(PY):
 	scripts/install.sh --brain
@@ -111,13 +111,13 @@ test-brain: venv
 test-protocol: venv
 	$(PY) -m pytest -p no:cacheprovider tests/test_protocol_spec.py
 	app/scripts/test.sh --filter ProtocolSpecTests
-	cargo test --locked --manifest-path $(CLIENTS) -p freefall-client-core --test spec
+	cargo test --locked --manifest-path $(CLIENTS) -p paraglide-client-core --test spec
 
 test-clients: venv
-	FREEFALL_PYTHON=$(abspath $(PY)) cargo test --locked --manifest-path $(CLIENTS)
+	PARAGLIDE_PYTHON=$(abspath $(PY)) cargo test --locked --manifest-path $(CLIENTS)
 
 test-windows:
-	cargo test --locked --manifest-path $(CLIENTS) -p freefall-windows
+	cargo test --locked --manifest-path $(CLIENTS) -p paraglide-windows
 
 # The toolchain's own cargo and rustc, so a Homebrew Rust earlier on PATH is not used.
 check-windows:
@@ -126,19 +126,19 @@ check-windows:
 		--workspace --all-targets --target $(WINDOWS_TARGET)
 
 test-linux:
-	cargo test --locked --manifest-path $(CLIENTS) -p freefall-linux
+	cargo test --locked --manifest-path $(CLIENTS) -p paraglide-linux
 
 check-linux:
 	$(RUSTUP) toolchain install $(RUST_TOOLCHAIN) --profile minimal --target $(LINUX_TARGET) --no-self-update
 	RUSTC="$$($(RUSTUP) which rustc --toolchain $(RUST_TOOLCHAIN))" CARGO_TARGET_DIR=clients/target/linux-check \
 		"$$($(RUSTUP) which cargo --toolchain $(RUST_TOOLCHAIN))" check --locked --manifest-path $(CLIENTS) \
-		-p freefall-linux -p freefall-client-core --target $(LINUX_TARGET) --tests
+		-p paraglide-linux -p paraglide-client-core --target $(LINUX_TARGET) --tests
 
 # Linux only: Xvfb, at-spi2-core and the GTK fixture (clients/linux/scripts/e2e.sh).
 e2e-linux: venv
-	FREEFALL_PYTHON=$(abspath $(PY)) clients/linux/scripts/e2e.sh
+	PARAGLIDE_PYTHON=$(abspath $(PY)) clients/linux/scripts/e2e.sh
 
-# Linux x86_64 only: builds .scratch/appimage/Freefall-x86_64.AppImage. Never publishes.
+# Linux x86_64 only: builds .scratch/appimage/Paraglide-x86_64.AppImage. Never publishes.
 appimage-linux:
 	clients/linux/packaging/build-appimage.sh
 
@@ -226,7 +226,7 @@ ci-rust: venv
 	@if ! rustup target list --toolchain $(RUST_TOOLCHAIN) --installed | grep -qx $(WINDOWS_TARGET); then \
 		echo "missing: rustup target add $(WINDOWS_TARGET) --toolchain $(RUST_TOOLCHAIN)"; exit 1; fi
 	$(CARGO) clippy --locked --manifest-path $(CLIENTS) --workspace --all-targets --target $(WINDOWS_TARGET) -- -D warnings
-	FREEFALL_PYTHON=$(abspath $(PY)) $(CARGO) test --locked --manifest-path $(CLIENTS)
+	PARAGLIDE_PYTHON=$(abspath $(PY)) $(CARGO) test --locked --manifest-path $(CLIENTS)
 
 # A bare @State attribute fails to build with the macOS 27 SDK under Command
 # Line Tools (it is a macro there whose plugin ships only with Xcode, #386).

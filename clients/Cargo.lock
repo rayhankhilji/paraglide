@@ -451,46 +451,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
 
 [[package]]
-name = "freefall-client-core"
-version = "0.3.0"
-dependencies = [
- "freefall-protocol",
- "getrandom",
- "serde",
- "serde_json",
- "tungstenite",
-]
-
-[[package]]
-name = "freefall-linux"
-version = "0.3.0"
-dependencies = [
- "freefall-client-core",
- "jpeg-encoder",
- "pipewire",
- "serde",
- "serde_json",
- "x11rb",
- "zbus",
-]
-
-[[package]]
-name = "freefall-protocol"
-version = "0.3.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "freefall-windows"
-version = "0.3.0"
-dependencies = [
- "freefall-client-core",
- "windows",
-]
-
-[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -774,6 +734,46 @@ checksum = "9aa2b01e1d916879f73a53d01d1d6cee68adbb31d6d9177a8cfce093cced1d50"
 dependencies = [
  "futures-core",
  "pin-project-lite",
+]
+
+[[package]]
+name = "paraglide-client-core"
+version = "0.3.0"
+dependencies = [
+ "getrandom",
+ "paraglide-protocol",
+ "serde",
+ "serde_json",
+ "tungstenite",
+]
+
+[[package]]
+name = "paraglide-linux"
+version = "0.3.0"
+dependencies = [
+ "jpeg-encoder",
+ "paraglide-client-core",
+ "pipewire",
+ "serde",
+ "serde_json",
+ "x11rb",
+ "zbus",
+]
+
+[[package]]
+name = "paraglide-protocol"
+version = "0.3.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "paraglide-windows"
+version = "0.3.0"
+dependencies = [
+ "paraglide-client-core",
+ "windows",
 ]
 
 [[package]]

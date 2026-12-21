@@ -35,7 +35,7 @@ def _slow(check, text: str, half: str) -> str:
 
 
 def _sweep() -> None:
-    from freefall.safety import gate as g
+    from paraglide.safety import gate as g
 
     checks = {
         "deny": lambda t: g.DENY_TEXT.search(g.normalize_for_deny(t)),

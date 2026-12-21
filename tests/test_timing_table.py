@@ -9,9 +9,9 @@ counted in columns now, and a long command is cut by columns, not characters.
 
 from __future__ import annotations
 
-from freefall.brain import timing_table
-from freefall.clock import ActionTiming
-from freefall.console import display_width, pad, truncate
+from paraglide.brain import timing_table
+from paraglide.clock import ActionTiming
+from paraglide.console import display_width, pad, truncate
 
 COMMAND_COLUMN = 34
 CELLS = 8 * 7  # eight timing columns, seven wide each

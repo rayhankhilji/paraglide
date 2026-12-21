@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from freefall.config import Config
-from freefall.decide import DECIDERS
-from freefall.live import LIVE_VENDORS
-from freefall.providers import VENDORS
+from paraglide.config import Config
+from paraglide.decide import DECIDERS
+from paraglide.live import LIVE_VENDORS
+from paraglide.providers import VENDORS
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src" / "freefall"
+SRC = ROOT / "src" / "paraglide"
 POSTS_INPUT = re.compile(
     r"CGEventPost|\bSendInput\b|\bPostMessage[AW]?\b|\bmouse_event\b|\bkeybd_event\b|CGWarpMouse"
     r"|AXUIElementPerformAction|AXUIElementSetAttributeValue|\bpyautogui\b|\bpynput\b|xdotool|\bkeystroke\b"
@@ -52,11 +52,11 @@ def test_every_vendor_is_named_before_the_screen_is_sent(vendor):
     # The routed-model tables (google/gemini... on OpenRouter) name companies
     # too, but not for a vendor: they are cut out before looking.
     rust = without((ROOT / "clients/core/src/disclosure.rs").read_text("utf-8"), "fn model_company", "fn self_hosted")
-    swift = (ROOT / "app/Sources/FreefallCore/Disclosure.swift").read_text("utf-8")
+    swift = (ROOT / "app/Sources/ParaglideCore/Disclosure.swift").read_text("utf-8")
     swift = without(swift, "func modelCompany", "func plannerName")
     assert f'"{vendor}"' in rust, "add it to clients/core/src/disclosure.rs"
     local = f'"{vendor}" => "' in rust.split("fn self_hosted", 1)[1]
-    assert local or f'"{vendor}"' in swift, "add it to app/Sources/FreefallCore/Disclosure.swift"
+    assert local or f'"{vendor}"' in swift, "add it to app/Sources/ParaglideCore/Disclosure.swift"
 
 
 def test_tests_cannot_reach_the_network():

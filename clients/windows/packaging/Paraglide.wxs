@@ -1,0 +1,75 @@
+<!--
+  Paraglide for Windows: the client binary and the bundled brain (python.org's
+  signed embeddable CPython with the brain and its pinned dependencies). WiX
+  Toolset 5 and its UI extension, built by build-msi.ps1, which stages the
+  files and passes the three variables below.
+  Per-machine install into Program Files; bin\ goes on PATH. A Start menu
+  entry "Paraglide" runs paraglide.cmd, which starts the brain and asks for
+  tasks. The installer shows the license, progress, and a last page that says
+  where Paraglide went and how to start it. Apps and features lists it.
+
+  Built on the public msi job, which also installs it, checks the Start menu
+  entry and the Apps and features entry, and removes it (check-msi.ps1).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package
+      Name="Paraglide"
+      Manufacturer="Paraglide"
+      Version="$(var.Version)"
+      UpgradeCode="5B03954D-67CF-4F05-8342-72F053CC4ABF"
+      Scope="perMachine"
+      Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Paraglide is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Apps and features: links. No Modify button (there is one feature):
+         WixUI_Minimal below sets ARPNOMODIFY itself, and setting it here too
+         fails the build (WIX0091, duplicate property). -->
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/rayhankhilji/gpt-" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/rayhankhilji/gpt-/issues" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Paraglide" />
+    </StandardDirectory>
+
+    <!-- Everything build-msi.ps1 staged: bin\, brain\, paraglide.cmd, paraglide-brain.cmd, LICENSE.txt. -->
+    <ComponentGroup Id="Staged" Directory="INSTALLFOLDER">
+      <Files Include="$(var.StageDir)\**" />
+    </ComponentGroup>
+
+    <Component Id="PathEntry" Directory="INSTALLFOLDER" Guid="D46C5AEB-4F32-4A8D-81D7-689F00D230AE">
+      <Environment Id="ParaglidePath" Name="PATH" Value="[INSTALLFOLDER]bin" Permanent="no" Part="last" Action="set" System="yes" />
+    </Component>
+
+    <!-- The Start menu entry, for all users (ProgramMenuFolder is the common
+         Start menu in a per-machine install). cmd.exe runs the launcher, so
+         no new program ships for it. A shortcut's component needs a registry
+         key path under HKCU (ICE43), as in WiX's own Start menu example. -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuEntry" Guid="05CA5C45-6C9E-48A1-B83C-0C8477DE5395">
+        <Shortcut Id="ParaglideStart"
+                  Name="Paraglide"
+                  Description="Start the Paraglide brain and give it tasks"
+                  Target="[INSTALLFOLDER]paraglide.cmd"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\Paraglide" Name="StartMenuEntry" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Paraglide" Level="1">
+      <ComponentGroupRef Id="Staged" />
+      <ComponentRef Id="PathEntry" />
+      <ComponentRef Id="StartMenuEntry" />
+    </Feature>
+
+    <!-- License, progress and a last page. The last page names the folder,
+         set at run time so [INSTALLFOLDER] is the real one. -->
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <SetProperty Id="WIXUI_EXITDIALOGOPTIONALTEXT"
+                 Value="Paraglide is installed in [INSTALLFOLDER]. Start it from the Start menu: Paraglide."
+                 After="CostFinalize"
+                 Sequence="ui" />
+  </Package>
+</Wix>

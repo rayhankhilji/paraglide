@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Paraglide
+Comment=Open-source computer-use agent: full screen by default, Private mode for one app
+Exec=paraglide
+Icon=paraglide
+Terminal=true
+Categories=Utility;

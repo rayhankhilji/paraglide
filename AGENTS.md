@@ -1,6 +1,6 @@
-# Working on Freefall
+# Working on Paraglide
 
-Python brain `src/freefall/` <-> `protocol/freefall-protocol.v1.json` over loopback WebSocket <-> clients: `app/` (Swift, macOS), `clients/` (Rust, Windows and Linux).
+Python brain `src/paraglide/` <-> `protocol/paraglide-protocol.v1.json` over loopback WebSocket <-> clients: `app/` (Swift, macOS), `clients/` (Rust, Windows and Linux).
 
 - A request: `server/session.py` `start()` -> `instant.match` (fixed phrases) -> `ground.lines` (one named element) -> `brain/loop.py` (planner). Every command then passes `safety/gate.py`.
 - Check: `make venv` once, `.venv/bin/python -m pytest tests/test_<area>.py`, `make fmt`; `make ci` is the merge gate. Failures name the rule and the file to change (`tests/test_repo_rules.py`, `scripts/ci/gate.py`).

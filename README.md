@@ -1,18 +1,18 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-logo-dark.png">
-    <img src="assets/freefall-logo-light.png" alt="Freefall" width="320">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/paraglide-logo-dark.png">
+    <img src="assets/paraglide-logo-light.png" alt="Paraglide" width="320">
   </picture>
 </h1>
 
-Say what you want done and Freefall does it on your screen. It works with any model, runs on macOS 14+ (Apple silicon), and has Windows and Linux previews (their drive modes and the Wayland portals have only been tested with fakes). A fork of [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), MIT.
+Say what you want done and Paraglide does it on your screen. It works with any model, runs on macOS 14+ (Apple silicon), and has Windows and Linux previews (their drive modes and the Wayland portals have only been tested with fakes). A fork of [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), MIT.
 
 ## Install
 
 Needs the Xcode Command Line Tools (`xcode-select --install`) and Python 3.11+ or [uv](https://docs.astral.sh/uv/).
 
 ```bash
-make app && open app/build/Freefall.app
+make app && open app/build/Paraglide.app
 ```
 
 The app asks for permissions, a model and its key, says what it will send and to whom, then shows a dry run. No key yet? Pick **Demo**. Hold **⌃Space** and talk, or type in the menu bar.
@@ -61,12 +61,12 @@ Private mode shares one app instead of the whole screen. Password field values a
 `openai` `anthropic` `gemini` `openrouter` `deepseek` `vercel` `chatgpt` (your ChatGPT plan through the Codex CLI) `ollama` `lmstudio` `vllm` `openai-compatible` `openai-realtime` `gemini-live` `gemini-computer-use`
 
 ```bash
-freefall run --dry-run --text "search for Jev" --provider openrouter:anthropic/claude-haiku-5.5
-freefall run --live --text "search for Jev"     # acts, after you confirm
-freefall speech-model install parakeet:v3       # speech-to-text on this computer
+paraglide run --dry-run --text "search for Jev" --provider openrouter:anthropic/claude-haiku-5.5
+paraglide run --live --text "search for Jev"     # acts, after you confirm
+paraglide speech-model install parakeet:v3       # speech-to-text on this computer
 ```
 
-Settings live in `~/.config/freefall/config.toml`; every field is in `src/freefall/config.py`.
+Settings live in `~/.config/paraglide/config.toml`; every field is in `src/paraglide/config.py`.
 
 ## Voice that stays on your Mac
 
@@ -74,7 +74,7 @@ Settings live in `~/.config/freefall/config.toml`; every field is in `src/freefa
 
 ```bash
 whisper-server --host 127.0.0.1 --port 8178 --inference-path /v1/audio/transcriptions -l auto -m ggml-base.bin
-freefall doctor --stt whisper-local
+paraglide doctor --stt whisper-local
 ```
 
 Use a multilingual model (not `.en`) for other languages. `--stt-language es` names yours.
@@ -86,14 +86,14 @@ One realtime model hears you, watches the screen and acts while you talk, throug
 ## Use it from other agents (MCP)
 
 ```bash
-claude mcp add freefall -- freefall mcp
+claude mcp add paraglide -- paraglide mcp
 ```
 
-Over HTTP: set `FREEFALL_MCP_TOKEN` to a random secret, run `freefall mcp --http 127.0.0.1:8766`, and send it as a bearer token to `/mcp`.
+Over HTTP: set `PARAGLIDE_MCP_TOKEN` to a random secret, run `paraglide mcp --http 127.0.0.1:8766`, and send it as a bearer token to `/mcp`.
 
 ## Pointer lane (optional)
 
-`FREEFALL_POINTER=dexter` with `FREEFALL_DEXTER_URL` hands pointing to a [Dexter-1](https://github.com/Steelman-Labs/dexter) server you run (Apache 2.0, not bundled). It gets frames of the target app; use `wss://` for a remote one.
+`PARAGLIDE_POINTER=dexter` with `PARAGLIDE_DEXTER_URL` hands pointing to a [Dexter-1](https://github.com/Steelman-Labs/dexter) server you run (Apache 2.0, not bundled). It gets frames of the target app; use `wss://` for a remote one.
 
 ## Contributing
 

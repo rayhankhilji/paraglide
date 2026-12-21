@@ -7,10 +7,10 @@ from unittest.mock import patch
 import pytest
 from PIL import Image
 
-from freefall.capture import encode_jpeg
-from freefall.config import Config
-from freefall.privacy import FrameGuard
-from freefall.server.session import HEADER, Session
+from paraglide.capture import encode_jpeg
+from paraglide.config import Config
+from paraglide.privacy import FrameGuard
+from paraglide.server.session import HEADER, Session
 
 
 @pytest.fixture

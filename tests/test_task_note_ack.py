@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from freefall.config import Config
-from freefall.server.session import Session
-from freefall.types import Frame
+from paraglide.config import Config
+from paraglide.server.session import Session
+from paraglide.types import Frame
 
 
 def app_fields(mcp):

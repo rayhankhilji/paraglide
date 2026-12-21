@@ -5,9 +5,9 @@ import json
 
 from test_server import ack, client, send
 
-from freefall.live.agent import REFS_KEPT, LiveAgent, LiveMetrics
-from freefall.server import session as session_mod
-from freefall.tasks import TaskStore
+from paraglide.live.agent import REFS_KEPT, LiveAgent, LiveMetrics
+from paraglide.server import session as session_mod
+from paraglide.tasks import TaskStore
 
 
 def test_finished_tasks_are_forgotten_and_ids_never_return(monkeypatch):

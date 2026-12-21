@@ -8,13 +8,13 @@ import json
 import httpx
 import pytest
 
-from freefall.brain import RunResult
-from freefall.config import Config
-from freefall.providers import _http, get_provider
-from freefall.providers.base import Message, ProviderError
-from freefall.redact import error_text
-from freefall.server.session import failure_message
-from freefall.types import Frame
+from paraglide.brain import RunResult
+from paraglide.config import Config
+from paraglide.providers import _http, get_provider
+from paraglide.providers.base import Message, ProviderError
+from paraglide.redact import error_text
+from paraglide.server.session import failure_message
+from paraglide.types import Frame
 
 import test_brain
 

@@ -1,4 +1,4 @@
-"""The safety gate's verdicts, frozen. A change here is a change in what Freefall refuses or asks.
+"""The safety gate's verdicts, frozen. A change here is a change in what Paraglide refuses or asks.
 
 fixtures/safety/gate_golden.json: `texts` are [text, flags] (1 deny, 2 Windows
 deny, 4 Windows ask); `cases` hold platform p, held keys g/h, command c, and the
@@ -11,8 +11,8 @@ from pathlib import Path
 
 from brain_host import as_brain_host
 
-from freefall.commands import Command
-from freefall.safety import gate as g
+from paraglide.commands import Command
+from paraglide.safety import gate as g
 
 GOLDEN = json.loads((Path(__file__).parent / "fixtures/safety/gate_golden.json").read_text(encoding="utf-8"))
 

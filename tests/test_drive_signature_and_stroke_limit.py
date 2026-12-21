@@ -13,13 +13,13 @@ import re
 
 import pytest
 
-from freefall.brain.prompt import DRAW_IN_APP, system_prompt
-from freefall.commands import MAX_STROKE_POINTS, MAX_STROKES_PER_TURN
-from freefall.config import Config
-from freefall.providers.fake import FakeProvider
-from freefall.server.session import Session
-from freefall.types import Frame
-from freefall.decide.fake import FakeDecider
+from paraglide.brain.prompt import DRAW_IN_APP, system_prompt
+from paraglide.commands import MAX_STROKE_POINTS, MAX_STROKES_PER_TURN
+from paraglide.config import Config
+from paraglide.providers.fake import FakeProvider
+from paraglide.server.session import Session
+from paraglide.types import Frame
+from paraglide.decide.fake import FakeDecider
 from test_brain import _live as _brain_live
 from test_brain import _screen_moves_after_each_action
 
