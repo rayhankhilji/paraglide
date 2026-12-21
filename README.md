@@ -1,11 +1,19 @@
 <h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/paraglide-logo-dark.png">
-    <img src="assets/paraglide-logo-light.png" alt="Paraglide" width="320">
-  </picture>
+  <img src="app/Resources/Globe.png" alt="" width="88"><br>
+  Paraglide
 </h1>
 
 Say what you want done and Paraglide does it on your screen. It works with any model, runs on macOS 14+ (Apple silicon), and has Windows and Linux previews (their drive modes and the Wayland portals have only been tested with fakes). A fork of [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), MIT.
+
+## EcoGPT for the desktop
+
+`desktop/` is an Electron app: ecogpt.com in its own window, with Paraglide on **⌃Space** from anywhere.
+
+```bash
+make venv && cargo build --release --manifest-path clients/Cargo.toml  # on macOS: make app
+cd desktop && npm ci && npm start
+npm run engine && npm run dist  # an installer for this computer, unsigned
+```
 
 ## Install
 

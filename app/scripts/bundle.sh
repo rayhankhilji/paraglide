@@ -116,6 +116,7 @@ make_app() {
   fi
   if [ "$name" = Paraglide ]; then
     cp -R Resources/Fonts "$app/Contents/Resources/Fonts"
+    cp Resources/Globe.png "$app/Contents/Resources/Globe.png"
     # The benchmark's model picks (best overall, best value, best local per
     # provider), read by the app for its defaults and the Models page.
     cp ../src/paraglide/model_picks.json "$app/Contents/Resources/model_picks.json"

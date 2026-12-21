@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>EcoGPT</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="shell.css">
+<body>
+<header>
+  <nav>
+    <button id="back" aria-label="Back" disabled><svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
+    <button id="forward" aria-label="Forward" disabled><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
+  </nav>
+  <button id="paraglide" title="Open Paraglide"><img src="assets/cursor.svg" alt="">Paraglide</button>
+</header>
+<main id="offline" hidden>
+  <img src="assets/ecogpt-wordmark.svg" alt="eco" width="132">
+  <h1>You're offline</h1>
+  <p>EcoGPT will be right here when you're back.</p>
+  <button class="button main" id="retry">Try again</button>
+</main>
+<script type="module" src="shell.js"></script>

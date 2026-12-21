@@ -1,0 +1,42 @@
+{
+  "name": "ecogpt-desktop",
+  "productName": "EcoGPT",
+  "version": "0.1.0",
+  "private": true,
+  "description": "EcoGPT for the desktop, with Paraglide",
+  "author": "EcoGPT",
+  "type": "module",
+  "main": "main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "engine": "node packaging/engine.js",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.ecogpt.desktop",
+    "publish": null,
+    "directories": { "buildResources": "packaging" },
+    "files": ["main", "ui", "packaging/tray*.png"],
+    "extraResources": [{ "from": "engine", "to": "engine" }],
+    "mac": {
+      "target": "dmg",
+      "entitlements": "packaging/entitlements.mac.plist",
+      "entitlementsInherit": "packaging/entitlements.mac.plist",
+      "category": "public.app-category.productivity",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Paraglide listens while you talk to it.",
+        "NSScreenCaptureUsageDescription": "Paraglide looks at your screen while it works on something."
+      }
+    },
+    "win": { "target": "nsis" },
+    "linux": { "target": "AppImage", "category": "Utility" }
+  }
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>EcoGPT</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="welcome.css">
+<body>
+<div id="drag"></div>
+<section class="step" id="hello">
+  <div id="film" role="img" aria-label="You ask Paraglide to plan a tree-planting day. It opens your notes, map, budget, calendar and mail, and gets it done."></div>
+  <h1>Say it. Watch it happen.</h1>
+  <p>EcoGPT is on your desktop now, with Paraglide: it uses your computer for you.</p>
+  <footer><button class="button main" data-next>Get started</button></footer>
+</section>
+<section class="step" id="model">
+  <h1>What should power Paraglide?</h1>
+  <p>Chatting in EcoGPT needs none of this. Paraglide needs a model that can see your screen.</p>
+  <div id="models" role="radiogroup" aria-label="Model"></div>
+  <label id="key"><span></span><input type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
+  <p id="terms"></p>
+  <p class="problem" role="alert"></p>
+  <footer><button class="button quiet" data-skip>Set up later</button><button class="button main" id="agree">Continue</button></footer>
+</section>
+<section class="step" id="permissions">
+  <h1>Let Paraglide see and act</h1>
+  <p>Your Mac asks for each one. Turn any of them off again in System Settings.</p>
+  <ul id="grants">
+    <li data-what="screen"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M9 20h6"/></svg><div><b>See your screen</b><small>Screen Recording, only while Paraglide is open</small></div><button class="button">Allow</button></li>
+    <li data-what="control"><svg viewBox="0 0 24 24"><path d="M5.5 4.5 19 9.6l-5.6 2.7-2.6 5.6Z"/></svg><div><b>Click and type</b><small>Accessibility</small></div><button class="button">Allow</button></li>
+    <li data-what="voice"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><div><b>Hear you</b><small>Microphone, only while you talk</small></div><button class="button">Allow</button></li>
+  </ul>
+  <footer><button class="button quiet" data-next>Not now</button><button class="button main" data-next>Continue</button></footer>
+</section>
+<section class="step" id="try">
+  <div id="keys" aria-hidden="true"></div>
+  <h1>Paraglide is one shortcut away</h1>
+  <p id="how"></p>
+  <button class="button" id="open">Open Paraglide</button>
+  <footer><button class="button main" id="finish">Start using EcoGPT</button></footer>
+</section>
+<script type="module" src="welcome.js"></script>

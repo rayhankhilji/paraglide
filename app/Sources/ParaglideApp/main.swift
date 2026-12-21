@@ -463,20 +463,18 @@ enum AppWindows {
     }
 }
 
-/// Menu-bar icon: the mark in one colour, with a blue dot during tasks or microphone capture.
+/// Menu-bar icon: the globe, with a blue dot during tasks or microphone capture.
 enum StatusIcon {
     static func image(running: Bool) -> NSImage {
-        let img = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
-            guard let c = NSGraphicsContext.current?.cgContext else { return false }
-            // Not a template while the dot has a colour, so the mark follows the menu bar itself.
-            MarkGeometry.drawTemplate(in: c, size: 18, color: running ? .labelColor : .black)
+        let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { area in
+            BrandGlobe.image.draw(in: area)
             if running {
                 NSColor(srgbRed: 30 / 255, green: 136 / 255, blue: 253 / 255, alpha: 1).setFill()
-                NSBezierPath(ovalIn: NSRect(x: 12.5, y: 12.5, width: 5, height: 5)).fill()
+                NSBezierPath(ovalIn: NSRect(x: 12.5, y: 0.5, width: 5, height: 5)).fill()
             }
             return true
         }
-        img.isTemplate = !running
+        img.isTemplate = false
         return img
     }
 }

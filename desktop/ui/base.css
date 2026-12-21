@@ -1,0 +1,42 @@
+@font-face { font-family: "Google Sans Flex"; font-weight: 400; src: url(assets/GoogleSansFlex-Regular.woff2); }
+@font-face { font-family: "Google Sans Flex"; font-weight: 500; src: url(assets/GoogleSansFlex-Medium.woff2); }
+@font-face { font-family: "Google Sans Flex"; font-weight: 600; src: url(assets/GoogleSansFlex-SemiBold.woff2); }
+
+:root {
+  color-scheme: light dark;
+  --blue: #1e88fd; --green: #4ecc54; --sun: #ffae19;
+  --ink: light-dark(#172c33, #fff);
+  --ink-2: light-dark(#596a76, #cdcdcd);
+  --ink-3: light-dark(#627481, #afafaf);
+  --page: light-dark(#fbfcfd, #212121);
+  --sunken: light-dark(#f2f5f7, #171717);
+  --raised: light-dark(#fff, #2f2f2f);
+  --hover: light-dark(#edf2f5, #383838);
+  --line: light-dark(rgb(23 44 51 / .1), rgb(255 255 255 / .12));
+  --accent-ink: light-dark(#1261c9, #69acff);
+  --action: light-dark(#172c33, #fff);
+  --on-action: light-dark(#fff, #172c33);
+  --danger: light-dark(#d6002a, #ff6b6b);
+  /* A spring with no overshoot, then one with a little. */
+  --glide: linear(0, .023, .081, .163, .259, .358, .455, .546, .627, .698, .759, .81, .852, .886, .913, .934, .951, .963, .973, .98, .985, .992, .996, 1);
+  --land: linear(0, .037, .131, .259, .4, .539, .665, .774, .863, .932, .982, 1.016, 1.036, 1.047, 1.05, 1.048, 1.043, 1.036, 1.028, 1.02, 1.013, 1.004, .999, 1);
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; }
+body { font: 14px/1.45 "Google Sans Flex", system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
+button, input { font: inherit; color: inherit; background: none; border: 0; outline: 0; padding: 0; }
+img { display: block; -webkit-user-drag: none; }
+[hidden] { display: none !important; }
+
+.button { height: 40px; padding: 0 22px; border-radius: 99px; font-weight: 500; transition: scale .3s var(--land), background .15s, opacity .2s; }
+.button:active { scale: .96; }
+.button:disabled { opacity: .4; }
+.button.main { background: var(--action); color: var(--on-action); box-shadow: 0 4px 12px rgb(0 0 0 / .14); }
+.button.quiet { color: var(--ink-2); }
+.button.quiet:hover { background: var(--hover); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
