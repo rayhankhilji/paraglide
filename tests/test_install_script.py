@@ -1,4 +1,4 @@
-"""The one-line installer (install.sh served by the website).
+"""The one-line installer (packaging/install.sh).
 
 Runs the real script against a fake release folder (file:// URL) with a good
 hash, a bad hash and a missing entry. A bad or missing hash must fail and
@@ -15,11 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-# Dev tree: the website source; exported tree: the website itself.
-CANDIDATES = [ROOT / "scripts" / "public" / "site" / "install.sh", ROOT / "docs" / "install.sh"]
-SCRIPT = next((p for p in CANDIDATES if p.exists()), None)
-if SCRIPT is None:
-    pytest.skip("install.sh not present", allow_module_level=True)
+SCRIPT = ROOT / "packaging" / "install.sh"
 
 IS_MAC = sys.platform == "darwin" and shutil.which("hdiutil") is not None
 DMG = "Freefall-macOS.dmg"

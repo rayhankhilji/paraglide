@@ -1353,17 +1353,6 @@ def cmd_replay(args) -> int:
 
 # ----------------------------------------------------------------------- bench
 def cmd_bench(args) -> int:
-    if args.target == "live" and sys.platform == "win32":
-        print("bench live requires the macOS app", file=sys.stderr)
-        return 2
-    if args.target == "live":
-        from .bench_live import bench_live
-
-        cfg = _config_from_args(args)
-        try:
-            return asyncio.run(bench_live(args, cfg))
-        except KeyboardInterrupt:
-            return 130
     from .capture.backends import make_backend
     from .capture.displays import pick_display
     from .capture.gate import encode_jpeg
@@ -1517,33 +1506,11 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("run", nargs="?", default="runs", help="run file or runs/ directory (latest)")
     rp.set_defaults(func=cmd_replay)
 
-    b = sub.add_parser("bench", help="measure capture and provider latency, or Live mode vs the planner (bench live)")
+    b = sub.add_parser("bench", help="measure capture and provider latency")
     common(b)
-    b.add_argument("target", nargs="?", default="capture", choices=["capture", "live"])
     b.add_argument("-n", type=int, default=10)
     b.add_argument("--provider", help="also ping this provider")
     b.add_argument("--provider-n", type=int, default=3)
-    lb = b.add_argument_group("bench live (FixtureApp, background mode, scripted WAV request)")
-    lb.add_argument("--runs", type=int, default=10)
-    lb.add_argument("--modes", default="live,planner", help="comma list: live, planner")
-    lb.add_argument(
-        "--clients",
-        default="headless",
-        help="comma list: headless, overlay (the client with the companion overlay the app shows)",
-    )
-    lb.add_argument("--live-provider", default="gemini-live:gemini-live-1")
-    lb.add_argument(
-        "--planner", default="gemini-computer-use:gemini-3.5-flash-lite", help="provider for the planner loop"
-    )
-    lb.add_argument("--decider", help="decider for the safety gate and check (default from config)")
-    lb.add_argument("--stt", help="speech-to-text for the planner path")
-    lb.add_argument("--freefall", help="path to the native client (default app/build/freefall-client)")
-    lb.add_argument("--fixture", help="path to FixtureApp.app (default app/build/FixtureApp.app)")
-    lb.add_argument("--wav", help="request WAV (16-bit mono); default: generated with `say`")
-    lb.add_argument("--timeout", type=float, default=40.0, help="seconds per run")
-    lb.add_argument("--pause", type=float, default=2.0, help="seconds between runs")
-    lb.add_argument("--out-dir", help="logs and results.json (default: a temp dir)")
-    lb.add_argument("--json", help="also copy results.json here")
     b.set_defaults(func=cmd_bench)
     serve = sub.add_parser("serve", help="listen for v1 app sessions")
     serve.add_argument("--host", default="127.0.0.1")

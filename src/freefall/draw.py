@@ -1,6 +1,6 @@
 """Draw lines: shapes, ink and the answer card on the client's overlay.
 
-One line per drawing, in the same stream as click and type (docs/draw.md):
+One line per drawing, in the same stream as click and type:
 
     box X Y W H ["label"]        box #N ["label"]          (highlight = box)
     circle X Y R ["label"]       circle #N ["label"]
@@ -539,11 +539,6 @@ def is_legacy(cmd) -> bool:
     """True for the four v1 ink lines with nothing new on them: every client draws these."""
     keys = LEGACY_KEYS.get(cmd.verb)
     return keys is not None and set(cmd.args) <= keys
-
-
-def text_of(cmd) -> str:
-    """The words a draw line shows (labels, cards, answers), for history and logs."""
-    return cmd.args.get("text") or cmd.args.get("label") or ""
 
 
 # ------------------------------------------------------------------ limits

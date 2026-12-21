@@ -363,13 +363,6 @@ WINDOWS_DENY_TEXT_V1 = re.compile(
 )
 
 
-def windows_deny_v1(text: str) -> bool:
-    """windows_deny with WINDOWS_DENY_TEXT_V1."""
-    if WINDOWS_DENY_TEXT_V1.search(text):
-        return True
-    return "^" in text and bool(WINDOWS_DENY_TEXT_V1.search(_CARET.sub("", _CMD_QUOTE_CARET.sub(r"\1", text))))
-
-
 # Changes that lower Microsoft Defender's protection without turning it off
 # ask on a Windows client: any other Set-MpPreference or Add-MpPreference
 # (-MAPSReporting 0, -PUAProtection 0, -EnableControlledFolderAccess
@@ -1412,14 +1405,6 @@ def normalize_for_deny(text: str) -> str:
     return READINGS_SEP.join(dict.fromkeys(done))
 
 
-def normalize_for_deny_v1(text: str) -> str:
-    """normalize_for_deny as main had it before #340, with only main's
-    $'...' reading: a test checks the gate never denies less than this."""
-    out = re.sub(r"\\\r?\n", " ", re.sub(r"\$\{IFS\}|\$IFS", " ", text))
-    out = re.sub(r"""(['"])([\w./-]*)\1""", r"\2", ansi_c_strings_v1(out))
-    return re.sub(r"\\(?=[A-Za-z0-9])", "", out)
-
-
 # Move to Trash, Empty Trash, delete immediately: deleting files.
 CONFIRM_COMBOS = [
     {"cmd", "delete"},
@@ -1623,8 +1608,8 @@ def _tab_then_press(text: str) -> bool:
 # the session's tasks and direct commands, clicks and focus changes (the gate
 # cannot see what a click did to it); any Return ends it, also one in another
 # field. A lone Delete drops its last character. Not seen: other erase and
-# reorder keys, shell continuation lines, history recall, pasted text
-# (docs/safety.md). A line longer than the cap keeps its tail and its Return
+# reorder keys, shell continuation lines, history recall, pasted text.
+# A line longer than the cap keeps its tail and its Return
 # asks.
 TYPED_LINE_CAP = 4000
 TYPED_LINE_NOTE = " (the whole typed line)"

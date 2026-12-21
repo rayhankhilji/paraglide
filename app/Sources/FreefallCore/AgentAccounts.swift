@@ -50,7 +50,7 @@ public enum AgentCLI: String, CaseIterable, Sendable {
         case .codex: return .provider(ChatGPTPlan.providerName)
         // Anthropic's terms do not let other apps route requests through a
         // Claude Free, Pro, Max or Ultra plan, so a signed-in Claude Code
-        // leads to the Anthropic API key instead (docs/onboarding.md).
+        // leads to the Anthropic API key instead.
         case .claude: return .manual("Anthropic")
         // No Antigravity route yet; Gemini with a key is the nearest one.
         case .antigravity: return .manual("Gemini")

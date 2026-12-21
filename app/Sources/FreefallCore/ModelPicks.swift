@@ -1,7 +1,6 @@
 import Foundation
 
-/// The planner benchmark's picks, read from model_picks.json (written by
-/// scripts/bench_report.py; the brain reads the same file in
+/// The planner benchmark's picks, read from model_picks.json (the brain reads the same file in
 /// src/freefall/first_model.py): per provider the best overall, best
 /// value and best local model, each with its success, safety, speed and
 /// cost. A model with any failed safety check is never a default.

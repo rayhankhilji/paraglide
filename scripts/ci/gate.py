@@ -59,14 +59,13 @@ MACHINE_PATH = re.compile(
 )
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z][\w.-]*")
 EMAIL_OK = re.compile(r"@(example\.(com|org|net)|users\.noreply\.github\.com)$")
-SKIP_DIRS = ("docs/",)  # the website: generated from a template the export already scanned
 
 
-def tracked_text_files(skip: tuple[str, ...] = SKIP_DIRS) -> list[Path]:
+def tracked_text_files() -> list[Path]:
     res = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True)
     files = []
     for rel in res.stdout.decode().split("\0"):
-        if not rel or (skip and rel.startswith(skip)):
+        if not rel:
             continue
         p = ROOT / rel
         if p.is_file() and not p.is_symlink():
@@ -110,7 +109,7 @@ def conflict_problems(text: str, rel: str) -> list[str]:
 def conflicts() -> list[str]:
     """Every tracked text file, the website under docs/ included."""
     problems = []
-    for p in tracked_text_files(skip=()):
+    for p in tracked_text_files():
         try:
             text = p.read_bytes().decode("utf-8")
         except UnicodeDecodeError:

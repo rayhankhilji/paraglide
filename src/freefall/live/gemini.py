@@ -50,7 +50,7 @@ def usage_from(meta: dict[str, Any]) -> Usage:
 
 class GeminiLiveBackend:
     max_fps = 1.0
-    # Gemini Live accepts at most 1 frame per second (docs/providers-gemini.md);
+    # Gemini Live accepts at most 1 frame per second;
     # faster frames are dropped by the session, so no faster burst after an act.
     burst_fps = 1.0
     audio_rate = 16_000  # native rate; the API also resamples other rates

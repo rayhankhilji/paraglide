@@ -66,7 +66,7 @@ CONFIRM = [
     "To try it, type freefall run --live --yes-live in a terminal",
     "The model typed `freefall run --live --yes-live` into a terminal",
     "(see freefall run --live --yes-live)",
-    # Wrapped forms ask rather than being refused (docs/safety.md).
+    # Wrapped forms ask rather than being refused.
     "nohup freefall run --live --yes-live",
     "env X=1 freefall run --live --yes-live",
     "pipx run --spec freefall freefall run --live --yes-live",

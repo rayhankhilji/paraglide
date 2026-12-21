@@ -2,7 +2,7 @@ import AppKit
 import FreefallCore
 import SwiftUI
 
-/// Every drawing on screen (docs/draw.md). Main thread only.
+/// Every drawing on screen. Main thread only.
 public final class DrawingStore: ObservableObject {
     @Published public private(set) var board = DrawBoard()
     @Published public private(set) var now: Double = 0
