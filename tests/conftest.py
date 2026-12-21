@@ -8,6 +8,8 @@ and Linux: help wanted) on the public repo. Fix the cause, then delete the line.
 
 from __future__ import annotations
 
+import ipaddress
+import socket
 import sys
 
 import pytest
@@ -77,6 +79,29 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 # which always matches. Gate and hold tests also run as a Mac brain on every
 # runner unless they name another host, and must name the gate's platform.
 GATE_TESTS = ("tests/test_gate_", "tests/test_hold_", "tests/test_safety_tasks_capture.py")
+
+
+@pytest.fixture(autouse=True)
+def _offline(monkeypatch: pytest.MonkeyPatch):
+    """Tests talk to this computer only (httpx.MockTransport, providers/fake.py)."""
+
+    def guard(name: str):
+        real = getattr(socket.socket, name)
+
+        def connect(self, address):
+            if self.family in (socket.AF_INET, socket.AF_INET6):
+                host = str(address[0])
+                try:
+                    local = ipaddress.ip_address(host.split("%")[0]).is_loopback
+                except ValueError:
+                    local = host == "localhost"
+                assert local, f"tests are offline, this one connects to {host}"
+            return real(self, address)
+
+        monkeypatch.setattr(socket.socket, name, connect)
+
+    guard("connect")
+    guard("connect_ex")
 
 
 @pytest.fixture(autouse=True)

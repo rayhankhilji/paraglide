@@ -123,10 +123,28 @@ target-version = "py311"
 [tool.ruff.lint]
 # Correctness first: syntax and runtime errors, undefined and unused names,
 # likely bugs (bugbear) and invalid characters. Style is ruff format's job.
-select = ["E4", "E7", "E9", "F", "B", "PLE"]
+select = ["E4", "E7", "E9", "F", "B", "PLE", "TID251"]
 # zip() without strict= is fine here: every zip in this code pairs lists built together.
 # E741 (a variable named `l`) is style, not a bug.
 ignore = ["B905", "E741"]
+
+# No vendor SDKs (adapters are thin httpx clients, providers/base.py) and no
+# telemetry, ever: timing logs are local JSONL.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"openai".msg = "no vendor SDKs: use httpx, see providers/base.py"
+"anthropic".msg = "no vendor SDKs: use httpx, see providers/base.py"
+"google.genai".msg = "no vendor SDKs: use httpx, see providers/base.py"
+"google.generativeai".msg = "no vendor SDKs: use httpx, see providers/base.py"
+"ollama".msg = "no vendor SDKs: use httpx, see providers/base.py"
+"litellm".msg = "no vendor SDKs: use httpx, see providers/base.py"
+"langchain".msg = "no vendor SDKs: use httpx, see providers/base.py"
+"sentry_sdk".msg = "no telemetry: timing logs stay in runs/"
+"posthog".msg = "no telemetry: timing logs stay in runs/"
+"segment".msg = "no telemetry: timing logs stay in runs/"
+"mixpanel".msg = "no telemetry: timing logs stay in runs/"
+"statsig".msg = "no telemetry: timing logs stay in runs/"
+"opentelemetry".msg = "no telemetry: timing logs stay in runs/"
+"datadog".msg = "no telemetry: timing logs stay in runs/"
 
 [tool.ruff.format]
 line-ending = "lf"
