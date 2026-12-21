@@ -4,6 +4,7 @@ No vendor or telemetry SDKs: ruff's banned-api list (pyproject.toml).
 Exact pins, workflow policy, docs: scripts/ci/gate.py. Offline tests: conftest.py.
 """
 
+import os
 import re
 import socket
 from pathlib import Path
@@ -17,7 +18,10 @@ from freefall.providers import VENDORS
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "freefall"
-POSTS_INPUT = re.compile(r"\b(CGEventPost\w*|SendInput|mouse_event|keybd_event|CGWarpMouseCursorPosition)\s*\(")
+POSTS_INPUT = re.compile(
+    r"CGEventPost|\bSendInput\b|\bPostMessage[AW]?\b|\bmouse_event\b|\bkeybd_event\b|CGWarpMouse"
+    r"|AXUIElementPerformAction|AXUIElementSetAttributeValue|\bpyautogui\b|\bpynput\b|xdotool|\bkeystroke\b"
+)
 # Nothing leaves the computer, or the wrapped provider is the one to name.
 NOT_A_COMPANY = {"fake", "local", "structured"}
 
@@ -31,7 +35,7 @@ def test_only_act_posts_input():
     found = [
         str(p.relative_to(SRC))
         for p in SRC.rglob("*.py")
-        if POSTS_INPUT.search(p.read_text("utf-8")) and p.relative_to(SRC).parts[0] != "act"
+        if POSTS_INPUT.search(re.sub(r"#.*", "", p.read_text("utf-8"))) and p.relative_to(SRC).parts[0] != "act"
     ]
     assert found == []
 
@@ -58,3 +62,12 @@ def test_every_vendor_is_named_before_the_screen_is_sent(vendor):
 def test_tests_cannot_reach_the_network():
     with socket.socket() as s, pytest.raises(AssertionError, match="offline"):
         s.connect(("192.0.2.1", 443))
+    with socket.socket(type=socket.SOCK_DGRAM) as s, pytest.raises(AssertionError, match="offline"):
+        s.sendto(b"x", ("192.0.2.1", 53))
+    with pytest.raises(AssertionError, match="offline"):
+        socket.getaddrinfo("example.com", 443)
+    with socket.socket(type=socket.SOCK_DGRAM) as s, pytest.raises(AssertionError, match="offline"):
+        s.sendmsg([b"x"], [], 0, ("192.0.2.1", 53))
+    with pytest.raises(AssertionError, match="offline"):
+        socket.gethostbyname("example.com")
+    assert not [k for k in os.environ if k.upper() in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")]

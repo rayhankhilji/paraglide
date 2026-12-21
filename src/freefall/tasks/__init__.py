@@ -132,7 +132,7 @@ class TaskStore:
         """Forget all but the newest `keep` finished tasks of an in-memory store. Returns their ids."""
         if not self.in_memory:
             return []
-        old = "SELECT id FROM tasks WHERE status='done' ORDER BY id DESC LIMIT -1 OFFSET ?"
+        old = "SELECT id FROM tasks WHERE status='done' ORDER BY updated DESC, id DESC LIMIT -1 OFFSET ?"
         gone = [r[0] for r in self.db.execute(old, (keep,))]
         with self.db:
             for table, column in (("tasks", "id"), ("notes", "task_id"), ("history", "task_id")):

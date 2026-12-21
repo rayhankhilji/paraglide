@@ -85,23 +85,45 @@ GATE_TESTS = ("tests/test_gate_", "tests/test_hold_", "tests/test_safety_tasks_c
 def _offline(monkeypatch: pytest.MonkeyPatch):
     """Tests talk to this computer only (httpx.MockTransport, providers/fake.py)."""
 
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):  # a proxy on this computer would let a request out
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+
+    def check(host) -> None:
+        host = host.decode() if isinstance(host, bytes) else str(host or "localhost")
+        try:
+            local = ipaddress.ip_address(host.split("%")[0]).is_loopback or host in ("0.0.0.0", "::")
+        except ValueError:
+            local = host == "localhost"
+        assert local, f"tests are offline, this one reaches for {host}"
+
     def guard(name: str):
         real = getattr(socket.socket, name)
 
-        def connect(self, address):
-            if self.family in (socket.AF_INET, socket.AF_INET6):
-                host = str(address[0])
-                try:
-                    local = ipaddress.ip_address(host.split("%")[0]).is_loopback
-                except ValueError:
-                    local = host == "localhost"
-                assert local, f"tests are offline, this one connects to {host}"
-            return real(self, address)
+        def call(self, *args):
+            to = args[-1]
+            if self.family in (socket.AF_INET, socket.AF_INET6) and isinstance(to, tuple):
+                check(to[0])
+            return real(self, *args)
 
-        monkeypatch.setattr(socket.socket, name, connect)
+        monkeypatch.setattr(socket.socket, name, call)
 
-    guard("connect")
-    guard("connect_ex")
+    for name in ("connect", "connect_ex", "sendto", "sendmsg"):
+        guard(name)
+
+    def guard_lookup(name: str):
+        real = getattr(socket, name)
+
+        def lookup(host, *args, **kwargs):
+            if " " in str(host or ""):  # never a name: what the resolver says, without asking it
+                raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+            check(host)
+            return real(host, *args, **kwargs)
+
+        monkeypatch.setattr(socket, name, lookup)
+
+    for name in ("getaddrinfo", "gethostbyname", "gethostbyname_ex"):
+        guard_lookup(name)
 
 
 @pytest.fixture(autouse=True)

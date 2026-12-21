@@ -246,8 +246,7 @@ def test_auto_keeps_cloud_speech_to_one_call(monkeypatch):
 
     async def run():
         async with client() as (ws, s):
-            assert s.cfg.stt_early == "on"  # the default
-            s.cfg.stt_early = "auto"  # stt is fake:search, not local
+            assert s.cfg.stt_early == "auto"  # stt is fake:search, not local
             seq = 1
             for chunk in (voiced(500), quiet(400)):
                 for i in range(0, len(chunk), 960):

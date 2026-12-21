@@ -653,13 +653,16 @@ class SessionBrain(Brain):
         await self.report_updates()
         return result
 
-    async def raw(self, lines):
-        frame = self.ring.newest()
+    async def raw(self, lines, on=None):
+        """`on`: the (frame, element table) the lines were written for. Its
+        element numbers mean nothing on another table, so none is read again."""
+        frame, table = on or (self.ring.newest(), None)
         if not frame or not lines:
             raise ValueError("need a frame and at least one command")
         # The table read for this frame, as a planner turn waits for it
         # (BrainLoop._turn): the client sends it just after the frame.
-        table = await self.elements.wait_for(frame.seq, frame.width, frame.height) if self.elements else None
+        if on is None and self.elements:
+            table = await self.elements.wait_for(frame.seq, frame.width, frame.height)
         commands = [parse_line(line, width=frame.width, height=frame.height, elements=table) for line in lines]
         if any(not isinstance(c, Command) or "\n" in line or "\r" in line for c, line in zip(commands, lines)):
             raise ValueError("invalid command batch")
@@ -669,7 +672,9 @@ class SessionBrain(Brain):
         with self.acting():
             try:
                 for i, cmd in enumerate(commands, 1):
-                    if self.elements:
+                    if on is not None:
+                        self.table = table
+                    elif self.elements:
                         # The gate names what a pixel click lands on from this
                         # table (`_plan`, then the name and dialog floors). A
                         # direct command has no task words for the offline

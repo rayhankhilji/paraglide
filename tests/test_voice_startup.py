@@ -103,7 +103,7 @@ def test_a_failed_and_an_empty_transcript_is_a_failure_not_silence(tmp_path, mon
         monkeypatch.setattr(audio, "make_stt", lambda spec, cfg: BrokenSTT(""))
         brain = SimpleNamespace()
         args = SimpleNamespace(voice_file=str(path))
-        cfg = SimpleNamespace(stt="openai:whisper-1", partial_every_s=10.0, stt_early="off")
+        cfg = SimpleNamespace(stt="openai:whisper-1", partial_every_s=10.0)
         try:
             with pytest.raises(TranscriptionFailed, match="could not transcribe 1 utterance"):
                 await asyncio.wait_for(_voice_start(args, cfg, None, brain, lambda _: None), 10)

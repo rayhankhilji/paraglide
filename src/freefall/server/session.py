@@ -258,6 +258,10 @@ LIVE_TOOL_STOP_WAIT_S = 2.0
 MAX_TALK_S = 120
 
 
+class NotNamedNow(Exception):
+    """The element a request named is no longer the only one, before anything was sent."""
+
+
 class Session:
     def __init__(self, cfg, ws=None, task_ids=None):
         self.ws = ws
@@ -1148,10 +1152,15 @@ class Session:
         self.stopped.discard(t.id)
         self.asked.discard(t.id)
         self.current = t.id
-        if not routine and user and self.private_capture and "routines" in self.capabilities and not b.cfg.guide:
-            b.recording = Recording(t.title, self.target_app)
+        if not routine and user:
+            self.record(b, t)
         self.job = asyncio.create_task(self.plan(b, t, routine))
         return self.describe(t)
+
+    def record(self, b, t):
+        """Keep this task's steps, to offer them as a routine when it is done."""
+        if self.private_capture and "routines" in self.capabilities and not b.cfg.guide:
+            b.recording = Recording(t.title, self.target_app)
 
     def note_frames_held(self, reason):
         """client.state's frames_held: a short reason while the client holds
@@ -1362,6 +1371,29 @@ class Session:
             return None
         return ground.lines(text, self.elements.for_frame(frame.width, frame.height))
 
+    async def run_named(self, b, clauses):
+        """One clause at a time, each matched by name on the screen the one
+        before it left, and sent on that same table."""
+        for i, clause in enumerate(clauses):
+            stop = f"Stopped before “{clause[:80]}”: "
+            if i and not b.cfg.dry_run and await b.screen_moved() is False:
+                raise instant.InstantError(stop + "the step before it changed nothing on the screen.")
+            frame = self.ring.newest()
+            wait = {"timeout": b.cfg.app_response_timeout_s} if i else {}
+            table = await self.elements.wait_for(frame.seq, frame.width, frame.height, **wait)
+            # An older table may lack the dialog the gate must see.
+            fresh = table is not None and table.frame_seq >= frame.seq
+            line = ground.line(clause, table) if fresh else None
+            if line is None:
+                if i == 0:
+                    raise NotNamedNow
+                raise instant.InstantError(stop + "the screen changed. Say the rest again.")
+            sent = len(b.timings)
+            await b.raw([line], on=(frame, table))
+            last = b.timings[-1].extra if len(b.timings) > sent else {}
+            if len(b.timings) == sent or last.get("error") or last.get("verdict") == "deny" or b.interrupted.is_set():
+                return
+
     async def run_instant(self, t, intent, decider=None):
         """The matched lines go through the same safety gate, mode checks and
         client acknowledgements as a model's lines; no model is called."""
@@ -1377,15 +1409,13 @@ class Session:
                 frame = self.ring.newest() or await self.ring.wait_first()
                 if frame is None:
                     raise instant.InstantError("No screen frame yet: Freefall needs Screen Recording to act.")
+                await self.publish_tasks()
                 if intent.kind == "named":
-                    await self.elements.wait_for(frame.seq, frame.width, frame.height)
-                    lines = self.named_lines(intent.text)
-                    if not lines:
-                        raise instant.InstantError("The screen changed before that ran. Say it again.")
+                    lines = ground.clauses(intent.text)
+                    await self.run_named(b, lines)
                 else:
                     lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
-                await self.publish_tasks()
-                await b.raw(lines)
+                    await b.raw(lines)
                 failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]
                 ran = not failed and len(b.timings) >= len(lines)
                 # A scroll the client accepted can still move nothing (the
@@ -1421,6 +1451,11 @@ class Session:
                 await self.emit("error", code="instant", message=f"“{t.title[:80]}” did not run: {why}"[:300])
             else:
                 status = "done"
+            if intent.kind == "named":
+                self.remember(t, "; ".join(b.confirmed) if status == "done" else f"not finished ({status})")
+        except NotNamedNow:
+            # Nothing was sent: the model does it, as if no name had matched.
+            status = "planned"
         except AgentActing as exc:
             self.stopped.add(t.id)
             self.tasks.note(str(exc), t.id)
@@ -1444,6 +1479,20 @@ class Session:
         finally:
             if self.telemetry:
                 self._log_instant(intent.kind, status, b.timings if b else ())
+        if status == "planned":
+            try:
+                self.require_key(self.cfg.provider)
+                if scripted(self.cfg.provider) and not self.scripted_ok(self.mode):
+                    raise DryRunOnly()
+                planner = self.brain(None, decider, planning=True)
+            except Exception as exc:
+                self.stopped.add(t.id)
+                self.tasks.note(str(exc), t.id)
+                code = "missing_key" if isinstance(exc, MissingKey) else "instant"
+                await self.emit("error", code=code, message=str(exc)[:300])
+            else:
+                self.record(planner, t)
+                return await self.plan(planner, t)
         self.tasks.done(t.id)
         self.current = None
         await self.publish_tasks()

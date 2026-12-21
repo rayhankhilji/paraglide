@@ -7,6 +7,7 @@ from test_server import ack, client, send
 
 from freefall.live.agent import REFS_KEPT, LiveAgent, LiveMetrics
 from freefall.server import session as session_mod
+from freefall.tasks import TaskStore
 
 
 def test_finished_tasks_are_forgotten_and_ids_never_return(monkeypatch):
@@ -47,3 +48,13 @@ def test_live_refs_are_bounded_and_never_renumbered():
 
 def test_live_metrics_are_bounded():
     assert all(d.maxlen for d in (LiveMetrics().tool_calls, LiveMetrics().errors))
+
+
+def test_a_task_is_kept_by_when_it_finished_not_when_it_was_added():
+    s = TaskStore()
+    first, *rest = [s.add(f"q{i}") for i in range(4)]
+    for t in rest:
+        s.done(t.id)
+    s.done(first.id)
+    s.prune(2)
+    assert s.get(first.id) is not None and len(s.list()) == 2

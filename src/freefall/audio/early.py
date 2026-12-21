@@ -23,10 +23,10 @@ Only the decision of when to start is new: the same STT object transcribes
 the same audio (minus trailing quiet), so the result goes through the same
 cleaning, stop-word and safety handling as any other transcript.
 
-`stt_early` in the config: "on" (default) for any vendor: 100 to 280 ms sooner
-per spoken request, and a cloud service is called a second time when the
-speaker pauses and goes on; "auto" only for speech-to-text that stays on this
-computer; "off" never.
+`stt_early` in the config: "auto" (default) only for speech-to-text that
+stays on this computer; "on" for any vendor: 100 to 280 ms sooner per request,
+but a cloud service gets the recording so far at every pause, before the keys
+are released, so Esc no longer keeps it here; "off" never.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ WINDOW_MS = 30
 
 def check_mode(value) -> str:
     """The stt_early setting, normalized; ValueError with the choices when it is not one."""
-    mode = str(value or "on").strip().lower()
+    mode = str(value or "auto").strip().lower()
     if mode not in MODES:
         raise ValueError(f"stt_early must be one of {', '.join(MODES)} (got {value!r})")
     return mode
@@ -54,7 +54,7 @@ def check_mode(value) -> str:
 
 def early_enabled(config) -> bool:
     """Whether `config` asks for early transcription with its speech-to-text."""
-    mode = check_mode(getattr(config, "stt_early", "on"))
+    mode = check_mode(getattr(config, "stt_early", "auto"))
     if mode == "off":
         return False
     if mode == "on":

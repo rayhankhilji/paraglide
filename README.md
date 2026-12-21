@@ -49,7 +49,7 @@ Intel Macs are not supported: `cryptography` ships no wheel for them.
 |---|---|---|
 | Your model | Newest frame, task, accessibility text, your notes for the app in use | Each planning turn |
 | The safety checker (`--decider`) | The action and a frame | Per click or typed text |
-| Speech-to-text (`--stt`) | Your push-to-talk audio, sometimes twice if you pause (`stt_early = "auto"` prevents that) | Per request |
+| Speech-to-text (`--stt`) | Your push-to-talk audio, when you let go of the keys (`stt_early = "on"` sends it at each pause: faster, but Esc no longer holds it back) | Per request |
 | Live model | Voice and screen | While Live is on |
 
 Private mode shares one app instead of the whole screen. Password field values are never read. No telemetry. A local model and local speech keep everything on your computer. Limits: [SECURITY.md](SECURITY.md).

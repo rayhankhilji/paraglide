@@ -179,12 +179,9 @@ class Intent:
 
 
 def _quoted(s: str) -> str | None:
-    s = s.strip()
-    if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'“":
-        return s[1:-1]
-    if len(s) >= 2 and s[0] == "“" and s[-1] == "”":
-        return s[1:-1]
-    return None
+    """The text of one quoted string, or None. `"Jev" into "Name"` is two."""
+    m = re.fullmatch(r"""\s*(?:"([^"]*)"|'([^']*)'|“([^“”]*)[“”])\s*""", s)
+    return next(g for g in m.groups() if g is not None) if m else None
 
 
 def match(
@@ -265,6 +262,8 @@ def match(
         q = _quoted(rest)
         if q is not None:
             body = q
+        elif rest.lstrip()[:1] in ("'", '"', "“"):
+            return None  # starts quoted and goes on: `"Jev" into "Name"`
         else:
             # Unquoted: literal text only when it does not read like a task
             # ("type a reply to Anna" goes to the model; quote it to type it).
