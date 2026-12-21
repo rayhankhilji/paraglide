@@ -8,6 +8,9 @@
     python3 scripts/ci/gate.py workflows           workflow policy: no pull_request_target, actions
                                                    pinned by commit, read-only token by default,
                                                    a timeout on every job, no continue-on-error
+    python3 scripts/ci/gate.py docs                Markdown is on the list below and within its size,
+                                                   no plan or archive files, every link, `make` target
+                                                   and .md file named in the code exists
 
 Exit code 0 when the check passes, 1 with one line per problem otherwise.
 """
@@ -107,7 +110,7 @@ def conflict_problems(text: str, rel: str) -> list[str]:
 
 
 def conflicts() -> list[str]:
-    """Every tracked text file, the website under docs/ included."""
+    """Every tracked text file."""
     problems = []
     for p in tracked_text_files():
         try:
@@ -181,6 +184,71 @@ def workflows() -> list[str]:
     return problems
 
 
+# ---------------------------------------------------------------- docs
+# Every tracked Markdown file and the most bytes it may hold. In a blinded test
+# (3 doc sets, 3 runs each) agents did as well with AGENTS.md alone as with
+# 100 KB of docs, so a rule goes into a type, a lint or a test first, how
+# a feature works is the code's to say, and plans live in the issue tracker.
+DOCS = {
+    "AGENTS.md": 1_300,
+    "README.md": 6_000,
+    "SECURITY.md": 1_600,
+}
+PROSE = (".md", ".mdc", ".mdx", ".rst")
+PLAN_PATH = re.compile(r"(^|/)(plans?|archives?|rfcs?|worklogs?)/|(^|/)[^/]*\b(plan|todo|worklog|handoff)\.\w+$", re.I)
+LINK = re.compile(r"""\]\(([^)\s]+)\)|\b(?:src|href|srcset)="([^"]+)\"""")
+MAKE = re.compile(r"\bmake ([a-z][\w-]*)")
+CODE = re.compile(r"```.*?```|`[^`\n]+`", re.S)
+DOC_NAME = re.compile(r"(?<![\w/.-])((?:[\w-]+/)*[A-Z][A-Z_]+\.md|docs/[\w/-]+\.\w+)\b")
+DOC_NAME_SKIP = ("tests/", "scripts/ci/gate.py")  # made-up names in test data
+
+
+def docs_problems(files: dict[str, str | None]) -> list[str]:
+    """`files`: every tracked path -> its text, None when binary."""
+    problems = []
+    targets = set(re.findall(r"^([a-z][\w-]*)\s*:(?!=)", files.get("Makefile") or "", re.M))
+    folders = {str(p) for path in files for p in Path(path).parents}
+    for rel, text in files.items():
+        if PLAN_PATH.search(rel) and rel.endswith((*PROSE, ".txt")):
+            problems.append(f"{rel}: plans and archives are not tracked: use an issue; git history is the archive")
+        elif rel.endswith(PROSE) and rel not in DOCS:
+            problems.append(f"{rel}: not in DOCS (scripts/ci/gate.py): write a lint or test, or add it there")
+        if rel in DOCS and text is not None:
+            size = len(text.encode())
+            if size > DOCS[rel]:
+                problems.append(f"{rel}: {size} bytes, at most {DOCS[rel]}")
+            for m in LINK.finditer(CODE.sub("", text)):
+                target = (m.group(1) or m.group(2)).split("#")[0]
+                if not target or re.match(r"[a-z]+:", target):
+                    continue
+                parts: list[str] = []
+                for part in (Path(rel).parent / target).parts:
+                    if part == ".." and parts:
+                        parts.pop()
+                    else:
+                        parts.append(part)
+                if "/".join(parts) not in files and "/".join(parts) not in folders:
+                    problems.append(f"{rel}: dead link: {target}")
+            for code in CODE.findall(text):
+                problems += [f"{rel}: no such target: make {t}" for t in MAKE.findall(code) if t not in targets]
+        elif text and not rel.startswith(DOC_NAME_SKIP):
+            for name in sorted(set(DOC_NAME.findall(text))):
+                if name not in files and str(Path(rel).parent / name) not in files:
+                    problems.append(f"{rel}: names a file that does not exist: {name}")
+    problems += [f"{rel}: in DOCS but not tracked" for rel in DOCS if rel not in files]
+    return problems
+
+
+def docs() -> list[str]:
+    files: dict[str, str | None] = {}
+    for p in tracked_text_files():
+        try:
+            files[p.relative_to(ROOT).as_posix()] = p.read_bytes().decode("utf-8")
+        except UnicodeDecodeError:
+            files[p.relative_to(ROOT).as_posix()] = None
+    return docs_problems(files)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -189,6 +257,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("leaks")
     sub.add_parser("conflicts")
     sub.add_parser("workflows")
+    sub.add_parser("docs")
     args = ap.parse_args(argv)
     if args.cmd == "pins":
         problems = pins(args.out)
@@ -196,6 +265,8 @@ def main(argv: list[str] | None = None) -> int:
         problems = leaks()
     elif args.cmd == "conflicts":
         problems = conflicts()
+    elif args.cmd == "docs":
+        problems = docs()
     else:
         problems = workflows()
     for line in problems:

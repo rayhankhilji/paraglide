@@ -148,7 +148,7 @@ test-macos:
 build-clients:
 	cargo build --locked --release --manifest-path $(CLIENTS)
 
-# ---------------------------------------------------------------- CI gate (CONTRIBUTING.md: The merge gate)
+# ---------------------------------------------------------------- CI gate (the merge gate)
 # `make ci` runs what CI runs, in this order, and stops at the first problem.
 # Each CI job runs one of the ci-* targets below (Windows jobs run the same
 # pytest and cargo commands directly, since this Makefile uses .venv/bin).
@@ -178,7 +178,7 @@ PYTEST_ARGS := -p no:cacheprovider --basetemp .scratch/pytest-tmp
 GATE_PY = $(firstword $(wildcard $(PY)) $(wildcard $(TPY)/python) python3)
 LEAK_SCAN = $(GATE_PY) scripts/ci/gate.py leaks
 
-.PHONY: ci tools fmt ci-lint ci-style ci-types ci-schema ci-python ci-rust ci-swift ci-swift-lint ci-security ci-secrets ci-deps ci-workflows ci-leaks ci-conflicts
+.PHONY: ci tools fmt ci-lint ci-style ci-types ci-schema ci-python ci-rust ci-swift ci-swift-lint ci-security ci-secrets ci-deps ci-workflows ci-leaks ci-conflicts ci-docs
 
 ci: ci-lint ci-schema ci-python ci-rust ci-swift ci-security
 	@echo "make ci: PASS"
@@ -241,7 +241,7 @@ ci-swift: ci-swift-lint
 		swift build --package-path app && app/scripts/test.sh; \
 	else echo "swift: macOS only, skipped on $$(uname -s)"; fi
 
-ci-security: ci-secrets ci-deps ci-workflows ci-leaks ci-conflicts
+ci-security: ci-secrets ci-deps ci-workflows ci-leaks ci-conflicts ci-docs
 
 # Secrets anywhere in the git history (.gitleaksignore lists the reviewed false positives).
 ci-secrets: tools-gitleaks
@@ -269,6 +269,10 @@ ci-workflows: tools-python tools-actionlint
 
 ci-leaks:
 	$(LEAK_SCAN)
+
+# Markdown stays short, true and on the list in gate.py; no plan or archive files.
+ci-docs:
+	$(GATE_PY) scripts/ci/gate.py docs
 
 # Merge conflict markers in any tracked text file (stdlib only).
 ci-conflicts:

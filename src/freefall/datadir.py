@@ -143,7 +143,7 @@ def _catalog_problem(folder: Path) -> str:
 
 
 def stores(data_dir: str | Path) -> list[Store]:
-    """Every store in the folder, in the order the README lists them."""
+    """Every store in the folder."""
     folder = Path(data_dir).expanduser()
     out: list[Store] = []
 

@@ -873,7 +873,7 @@ class Session:
                 self.resolve(d["query_id"], d)
             case "ax.elements":
                 # Only from a client bound to one target app: its tables hold
-                # that app's elements and nothing else (PROTOCOL.md).
+                # that app's elements and nothing else.
                 if not self.target_app or self.local:
                     raise ValueError("element tables need a client with a target app")
                 self.elements.receive(d)

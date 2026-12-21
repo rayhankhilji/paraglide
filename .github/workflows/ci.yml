@@ -1,5 +1,5 @@
 # The merge gate. Every pull request and every push to main runs the same
-# checks as `make ci` (CONTRIBUTING.md), one job per part, so each job name is
+# checks as `make ci`, one job per part, so each job name is
 # a short, stable required check: lint, schema, python-*, rust-*, linux-e2e,
 # swift, install, gitleaks, audit, workflows, leak-scan, dependency-review.
 # Read-only token, no secrets, no pull_request_target, actions pinned by commit.
@@ -262,6 +262,8 @@ jobs:
           python-version: "3.12"
       - name: No machine paths or personal emails in the tree
         run: make ci-leaks
+      - name: Docs stay short and true, no plan or archive files
+        run: make ci-docs
 
   dependency-review:
     name: dependency-review

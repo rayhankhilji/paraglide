@@ -148,6 +148,26 @@ def test_the_real_cask_can_be_filled():
     assert 'version "1.2.3"' in out and "0" * 64 not in out
 
 
+def test_docs_check_catches_each_way_docs_rot(gate):
+    good = {"Makefile": "ci: x\nX := 1\n", "AGENTS.md": "run `make ci`, see [a](src/a.py)", "src/a.py": "# AGENTS.md\n"}
+    good |= {name: "" for name in gate.DOCS if name not in good}
+    assert gate.docs_problems(good) == []
+    for path, text, why in [
+        ("notes.md", "", "not in DOCS"),
+        ("skills/x/SKILL.md", "", "not in DOCS"),
+        (".cursor/rules/style.mdc", "", "not in DOCS"),
+        ("docs/plans/next.md", "", "plans and archives"),
+        ("archive/old.txt", "", "plans and archives"),
+        ("PLAN.md", "", "plans and archives"),
+        ("README.md", "x" * (gate.DOCS["README.md"] + 1), "at most"),
+        ("README.md", "[gone](docs/gone.py)", "dead link"),
+        ("README.md", "`make nothing`", "no such target"),
+        ("src/a.py", "# see docs/PROTOCOL.md", "does not exist"),
+    ]:
+        found = gate.docs_problems(good | {path: text})
+        assert len(found) == 1 and why in found[0], (path, found)
+
+
 def test_windows_skip_list_names_only_tests_that_exist():
     """A stale entry would silently skip nothing; a typo would never skip. Both fail here."""
     conftest = ROOT / "tests" / "conftest.py"

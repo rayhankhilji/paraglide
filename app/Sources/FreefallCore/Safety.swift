@@ -200,7 +200,7 @@ public enum PointerTolerance: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// Stale-target check (PROTOCOL.md "Ordering and freshness"): drop a command
+/// Stale-target check: drop a command
 /// whose frame is older than `staleMs` when the screen changed since.
 public struct FrameHistory: Sendable {
     public struct Entry: Equatable, Sendable {

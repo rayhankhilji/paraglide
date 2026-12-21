@@ -22,6 +22,10 @@ POSTS_INPUT = re.compile(r"\b(CGEventPost\w*|SendInput|mouse_event|keybd_event|C
 NOT_A_COMPANY = {"fake", "local", "structured"}
 
 
+def without(text: str, start: str, end: str) -> str:
+    return text[: text.index(start)] + text[text.index(end) :]
+
+
 def test_only_act_posts_input():
     """Every click and key goes through act/ (executor, safety gate, kill switch)."""
     found = [
@@ -41,9 +45,12 @@ def test_every_vendor_is_named_before_the_screen_is_sent(vendor):
     """The apps ask for consent by company name. A vendor they do not know reads
     as "nothing leaves this Mac" (Disclosure.swift) or "an unknown service"
     (disclosure.rs), so a new one is added to both."""
-    rust = (ROOT / "clients/core/src/disclosure.rs").read_text("utf-8")
-    assert f'"{vendor}"' in rust, "add it to clients/core/src/disclosure.rs"
+    # The routed-model tables (google/gemini... on OpenRouter) name companies
+    # too, but not for a vendor: they are cut out before looking.
+    rust = without((ROOT / "clients/core/src/disclosure.rs").read_text("utf-8"), "fn model_company", "fn self_hosted")
     swift = (ROOT / "app/Sources/FreefallCore/Disclosure.swift").read_text("utf-8")
+    swift = without(swift, "func modelCompany", "func plannerName")
+    assert f'"{vendor}"' in rust, "add it to clients/core/src/disclosure.rs"
     local = f'"{vendor}" => "' in rust.split("fn self_hosted", 1)[1]
     assert local or f'"{vendor}"' in swift, "add it to app/Sources/FreefallCore/Disclosure.swift"
 
