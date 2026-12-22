@@ -171,6 +171,8 @@ public final class ClientSession {
     }
 
     var queue: [WireCommand] = []
+    /// The app script running now, for a stop to end.
+    var telling: AppScriptRun?
     var inFlight: WireCommand?
     /// Input this session started and has not finished: a command queued or
     /// running, or a key or mouse button still held. Stop clears all of it.
@@ -1343,6 +1345,10 @@ public final class ClientSession {
             runElement(cmd, command, backend: backend, ticket: ticket)
             return
         }
+        if case .tell(let app, let statement) = command {
+            runTell(cmd, app, statement, backend: backend, ticket: ticket)
+            return
+        }
         if case .copyRegion = command {
             // No screen point to act on, so no stale check: the picture is the
             // frame region the model chose, cut by the brain.
@@ -1388,6 +1394,27 @@ public final class ClientSession {
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
                 self.finish(cmd, out)
+            }
+        }
+    }
+
+    /// `tell "App" to ...`: on a queue of its own, so a stop never waits for
+    /// an app that takes its time (or for macOS asking the user about it).
+    func runTell(_ cmd: WireCommand, _ app: String, _ statement: String, backend: Executor, ticket: UUID) {
+        if let refused = backend.refusesTell(app, statement) {
+            finish(cmd, refused)
+            return
+        }
+        let script = AppScriptRun(app: app, statement: statement)
+        telling = script
+        let posted = clock.now()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = script.run()
+            DispatchQueue.main.async {
+                guard let self, self.generation == ticket else { return }
+                self.telling = nil
+                self.finish(cmd, result.error.map { ExecOutcome(ok: false, error: $0, via: "none") }
+                    ?? ExecOutcome(ok: true, via: "script", postedAt: posted, observed: ["answer": result.answer ?? ""]))
             }
         }
     }
@@ -1484,6 +1511,8 @@ public final class ClientSession {
         inFlight = nil
         busy = false
         generation = UUID()
+        telling?.cancel()
+        telling = nil
         recheck?.cancel()
         waitingSince = nil
         let released = work.sync {

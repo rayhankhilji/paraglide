@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from .. import scripting
 from ..commands import MAX_STROKE_POINTS, MAX_STROKES_PER_TURN
 from ..platforms import PLATFORM_NAMES, local_platform, resolve_platform
 from ..types import Frame
@@ -136,14 +137,36 @@ _MAC_OPEN_LINES = """- To open an app or a folder, or to switch to an app, write
 - Keys right after opening an app wait for it and go to it, so go on in the same reply when they work whatever its window shows: open "Notes", press cmd+n, type "Groceries". Keys do not wait for a folder or a web address: look at the screen before you send any there.
 - Take the shortest way: when a web address already says what is wanted, open it instead of clicking through the site: open "https://www.google.com/maps/dir/?api=1&destination=Heathrow", open "https://mail.google.com/mail/u/0/#search/is%3Aunread+in%3Ainbox".
 - To play a video or anything on YouTube write play "what to search for": it opens the best match and that starts by itself. If the screen then shows it paused, press k. A page of results is not playing: go on until the video itself runs.
-- To play something in Spotify: open "Spotify", press cmd+k, type its name, then look; open the match that fits and press its play button. It plays when the bar at the bottom shows it with a pause button.
+- To play something in Spotify write play "title artist" in "Spotify", and done in the same reply: it opens Spotify, finds it, starts it and checks with Spotify that it plays. The user's own playlists go by their name. When the choice is yours (a funny song, something calm), name a real, well-known one that fits, with its artist: never search for the description.
 - An app that has just opened may need a moment: when its window is still empty, wait 700 and look again."""
 OPEN_COMMAND_LINE = (
     'open "https://example.com" or open "mailto:user@example.com" (draft only, never sends; encode spaces as %20)\n'
     'play "words"              (find a video on YouTube and open it)\n'
+    'play "title artist" in "Spotify"   (find it in Spotify and start it)\n'
     'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'
     "copy X Y W H              (copy that part of the screenshot to the clipboard as a picture; paste it with press cmd+v)\n"
 )
+
+# For a client that can hand an app one AppleScript statement (capability `tell`).
+TELL_COMMAND_LINE = (
+    'tell "App" to STATEMENT    (one AppleScript statement to that app: it acts at once and answers in words)\n'
+)
+TELL_PROMPT = f"""
+Telling an app directly (these apps take it: {", ".join(scripting.APPS)}):
+- Whatever a tell line can do, do with tell, before any click, key or look at the screen: it takes a moment, needs no window and cannot miss. The app need not be open.
+- One statement per line, in AppleScript, about that app alone. For example:
+tell "Spotify" to next track
+tell "Spotify" to set sound volume to 40
+tell "Spotify" to get {{player state, name of current track, artist of current track}}
+tell "Notes" to make new note with properties {{name:"Groceries", body:"milk<br>eggs"}}
+tell "Reminders" to make new reminder with properties {{name:"Call Sam", due date:(current date) - (time of (current date)) + 1 * days + 9 * hours}}
+tell "Google Chrome" to get URL of active tab of front window
+tell "Finder" to make new folder at desktop with properties {{name:"Trip"}}
+- That due date is tomorrow at 9:00: count days and hours from the start of today, as there.
+- A clear order needs no question before it and none after: skip this song is next track, then done.
+- What the app answers comes back next turn, and proves what it did: when a tell line does the last step, write done right after it. To find something out for the user, ask with get and end the turn; next turn tell them what it is with say, then done.
+- Refused: shell commands, scripts in pages, another app inside the statement, keystrokes, files outside Finder. To change something you made, set it: never make it a second time. If a statement fails, try it once another way, then use the app's window.
+"""
 
 # Said when the client reads every `say` line aloud to a user without hands on it.
 ALOUD_HINT = (
@@ -279,6 +302,7 @@ def system_prompt(
     app_client: bool = False,
     draw: bool = True,
     draw_visible: bool = False,
+    tells: bool = False,
 ) -> str:
     """The planner prompt in the coordinate space the model writes.
 
@@ -297,13 +321,16 @@ def system_prompt(
     the v1 Guide prompt and no drawing section.
     draw_visible: the drawings are in the screenshots (capability
     `draw.visible`): the prompt says which marks are the model's own.
+    tells: the client takes `tell "App" to ...` (capability `tell`, macOS).
     """
     platform = resolve_platform(platform)
     prompt = _guide_prompt(platform, draw) if guide else _platform_prompt(platform)
     if app_client and not guide and platform == "macos":
         prompt = prompt.replace(_MAC_SPOTLIGHT_LINE, _MAC_OPEN_LINES).replace(
-            "wait MS ", OPEN_COMMAND_LINE + "wait MS ", 1
+            "wait MS ", OPEN_COMMAND_LINE + (TELL_COMMAND_LINE if tells else "") + "wait MS ", 1
         )
+        if tells:
+            prompt += TELL_PROMPT
     if not draw:
         prompt = prompt.replace(DRAW_SECTION, "")
     if space == "norm1000":

@@ -11,6 +11,9 @@ One command per line; a line is executed as soon as its newline arrives.
     point "Click the Apply button"   (hand one mouse step to the pointer lane)
     open "Safari" | open "Downloads"  (open or bring forward an app, or open a
                                        folder; the client resolves the name)
+    tell "App" to ...   (one AppleScript statement to an app that takes them,
+                         see scripting.py; the app answers in words)
+    play "..."          (a video on YouTube) | play "..." in "Spotify"
     copy X Y W H        (copy that part of the screenshot to the clipboard as
                          an image; the brain crops the frame, the client only
                          puts the picture on the clipboard)
@@ -39,7 +42,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Union
 
-from . import draw
+from . import draw, scripting
 from .act.keys import MODIFIERS, normalize_key, parse_combo
 from .open_links import link_error
 
@@ -68,6 +71,7 @@ VERBS = {
     "copy",
     "play",
     "fill",
+    "tell",
 } | INK_VERBS
 VERB_ALIASES = {
     "doubleclick": "double",
@@ -88,10 +92,10 @@ VERB_ALIASES = {
 # Element commands (internal verbs; the wire line is `press #N`, `type #N "..."`,
 # `focus #N`). They act on an accessibility element by its id in the table.
 ELEMENT_VERBS = {"el_press", "el_type", "el_focus"}
-MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "copy"} | ELEMENT_VERBS
+MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "copy", "tell"} | ELEMENT_VERBS
 # Lines the brain turns into another one the moment they run: `press "Name"` and
 # `fill "Name" "text"` wait for that element to be on the screen, `play "..."`
-# looks the video up. What comes out is gated like any other line.
+# looks the video up, or has Spotify search and play. What comes out is gated like any other line.
 LATE_VERBS = {"named", "play"}
 POINTER = {"move", "click", "double", "drag", "scroll", "inspect"}
 # Mouse drawing in one turn, enforced by the brain where lines run (not only
@@ -122,6 +126,9 @@ MAX_POINT_CHARS = 200
 MAX_OPEN_CHARS = 200
 MAX_LABEL_CHARS = 120
 MAX_ELEMENT_ID = 100_000
+# Where `play "..." in "App"` plays: YouTube without a name.
+PLAYERS = {"spotify": "Spotify", "music": "Music", "apple music": "Music", "youtube": None}
+_PLAY_IN = re.compile(r'("(?:[^"\\]|\\.)*")\s+(?:in|on)\s+"?([A-Za-z ]{1,20}?)"?$', re.S)
 _ELEMENT = re.compile(r"#(\d{1,6})\b(.*)$", re.S)
 
 
@@ -457,6 +464,21 @@ def parse_line(
             return named
         rest = _unquote(rest)
 
+    if verb == "tell":
+        what = scripting.parse(rest)
+        if what is None:
+            return None if verb_word[0].isupper() or '"' not in rest else bad('tell needs an app: tell "Notes" to ...')
+        if isinstance(what, str):
+            return bad(what)
+        line = f'tell "{what[0]}" to {what[1]}'
+        return Command("tell", {"app": what[0], "do": what[1]}, line, index, source=raw if raw != line else None)
+
+    player = None
+    if verb == "play" and (pm := _PLAY_IN.match(rest)):
+        if (where := " ".join(pm[2].lower().split())) not in PLAYERS:
+            return bad('play works in "Spotify", in "Music", or without a name on YouTube')
+        rest, player = pm[1], PLAYERS[where]
+
     if verb in INK_VERBS:
         return draw.parse(verb, verb_word, rest, raw, index, in_bounds, (width, height), elements, Command)
 
@@ -482,6 +504,8 @@ def parse_line(
                 return bad(f"open needs an app, folder or link (1-{MAX_OPEN_CHARS} printable chars)")
             if error := link_error(text):
                 return bad(error)
+        if player:
+            return Command("play", {"text": text, "app": player}, raw, index)
         return Command(verb, {"text": text}, raw, index)
 
     tokens = [t for t in re.split(r"[\s,]+", rest) if t]

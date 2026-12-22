@@ -2,7 +2,7 @@
 const VERBS = {
   click: "Clicking", double: "Opening", press: "Pressing a key", type: "Typing", scroll: "Scrolling", drag: "Moving it", hold: "Moving it",
   release: "Moving it", move: "Looking", inspect: "Looking closer", point: "Look here", open: "Opening", focus: "Switching apps",
-  wait: "Waiting for the app", copy: "Copying", box: "Showing you", circle: "Showing you", arrow: "Showing you", highlight: "Showing you", answer: "Writing", fill: "Typing", play: "Playing",
+  wait: "Waiting for the app", copy: "Copying", box: "Showing you", circle: "Showing you", arrow: "Showing you", highlight: "Showing you", answer: "Writing", fill: "Typing", play: "Playing", tell: "Asking the app",
 };
 
 const say = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
@@ -49,6 +49,8 @@ export function describe(line) {
   if (name && (verb === "click" || /[A-Z ]/.test(name)) && !name.includes("+")) return `Pressing ${name}`;
   const rest = line.trim().slice(verb.length).trim().replace(/^"(.*)"$/, "$1");
   if (verb === "open" && /^[\w .-]{1,24}$/.test(rest)) return `Opening ${rest}`;
+  if (verb === "tell") return `Telling ${rest.match(/^"([\w .-]{1,24})"/)?.[1] ?? "the app"}`;
+  if (verb === "play") return `Playing ${rest.match(/^"([^"\\]{1,24})"/)?.[1] ?? rest}`.slice(0, 40);
   if (verb === "press" && /^[a-z0-9+]{1,24}$/i.test(rest)) return `Pressing ${rest.split("+").map((k) => k[0].toUpperCase() + k.slice(1)).join(" ")}`;
   if (verb === "scroll" && /up|down|left|right/.test(rest)) return `Scrolling ${rest.match(/up|down|left|right/)[0]}`;
   return VERBS[verb] ?? "Working";
@@ -145,6 +147,7 @@ function sentence(line, on) {
     case "drag": return `Drag ${on ?? "from one place to another"}`;
     case "hold": return /^mouse/i.test(rest) ? `Hold the mouse button down${on ? ` on ${on}` : ""}` : `Hold ${keys(rest)} down`;
     case "release": return /^all/i.test(rest) ? "Let go of every key" : /^mouse/i.test(rest) ? `Let go of the mouse button${on ? ` on ${on}` : ""}` : `Let go of ${keys(rest)}`;
+    case "tell": return first === undefined ? null : `Tell ${named(first)} to ${rest.replace(/^"[^"]*"\s+to\s+/, "")}`;
     case "open": case "play": return first === undefined ? null : `${verb === "open" ? "Open" : "Play"} ${quoted(first)}`;
   }
   return null;

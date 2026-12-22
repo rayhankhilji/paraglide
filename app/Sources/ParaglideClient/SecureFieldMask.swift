@@ -869,8 +869,15 @@ public final class SecureFieldMask: @unchecked Sendable {
         "com.operasoftware.Opera", "com.operasoftware.OperaGX",
     ]
 
+    /// Electron, or the Chromium framework Spotify and others draw their window with.
+    static func hasWebFramework(_ frameworks: URL) -> Bool {
+        ["Electron Framework.framework", "Chromium Embedded Framework.framework"].contains {
+            FileManager.default.fileExists(atPath: frameworks.appendingPathComponent($0).path)
+        }
+    }
+
     /// Is this app asked for AXManualAccessibility: a Chromium browser, or an
-    /// app built on Electron.
+    /// app built on Electron or on Chromium's own framework.
     static func wantsManualAccessibility(bundleID: String?, electron: Bool) -> Bool {
         electron || bundleID.map(chromiumBrowsers.contains) ?? false
     }
@@ -896,9 +903,9 @@ public final class SecureFieldMask: @unchecked Sendable {
         if !force {
             guard !manual.skipped.contains(id) else { return }
             let running = NSRunningApplication(processIdentifier: pid)
-            let framework = running?.bundleURL?.appendingPathComponent("Contents/Frameworks/Electron Framework.framework")
+            let frameworks = running?.bundleURL?.appendingPathComponent("Contents/Frameworks")
             guard wantsManualAccessibility(bundleID: running?.bundleIdentifier,
-                                           electron: framework.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+                                           electron: frameworks.map(hasWebFramework) ?? false)
             else {
                 manual.skipped.insert(id)
                 return

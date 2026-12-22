@@ -22,6 +22,8 @@ Paraglide is the part of EcoGPT that uses your computer. Press **⌃Space**, say
 
 <sub>The clips replay recorded runs on demo pages. This one is at the speed it ran; the one above is shortened.</sub>
 
+Spotify, Music, Notes, Reminders, Calendar, Mail, Messages, Finder, Safari, Chrome and a few others take orders directly, so Paraglide tells them what to do instead of clicking through their windows. macOS asks you once for each app.
+
 Follow-ups work: "now the other one" carries on from the last task. For hands-free, press **⌃⇧Space** and talk; say "goodbye" when you're finished.
 
 ## Staying in charge
@@ -56,7 +58,7 @@ make ecogpt    # build, sign, install and open EcoGPT.app
 
 ## Where your data goes
 
-From when you begin to ask until the task ends, the company whose key you use receives your request, a picture of the screen, and the names of the buttons and fields on it. There is no telemetry. Speech becomes text on your Mac unless you use an OpenAI key. Values in password fields are never read.
+From when you begin to ask until the task ends, the company whose key you use receives your request, a picture of the screen, the names of the buttons and fields on it, and what an app answers when Paraglide asks it something. There is no telemetry. Speech becomes text on your Mac unless you use an OpenAI key. Values in password fields are never read.
 
 **Detailed log** keeps your last 20 sessions on your Mac, with screenshots, for finding out what went wrong. It is off until you turn it on. The known gaps are in [SECURITY.md](SECURITY.md).
 

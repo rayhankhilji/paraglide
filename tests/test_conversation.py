@@ -356,3 +356,9 @@ def test_only_what_the_user_needs_to_hear_is_said(monkeypatch):
             assert (await until(ws, "say"))["text"] == "Answered both"
 
     asyncio.run(run())
+
+
+def test_a_planner_that_waits_for_what_never_comes_is_replaced():
+    brain, weak, strong = lazy("press escape", 'press "Rename"', better='done "ok"\n')
+    assert asyncio.run(Brain.run(brain, "rename it")).status == "done"
+    assert len(weak.calls) == 3 and len(strong.calls) == 1

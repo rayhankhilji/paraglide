@@ -280,6 +280,10 @@ public final class Executor {
             return ExecOutcome(ok: false, error: "bad_command: element commands need an element table", via: "none")
         }
         if case .open(let name) = cmd { return open(name) }
+        // The session runs these on a queue of their own (ClientSession.runTell).
+        if case .tell(let app, let statement) = cmd {
+            return refusesTell(app, statement) ?? ExecOutcome(ok: false, error: "bad_command: tell runs in the session", via: "none")
+        }
         // The picture travels with the wire command; the session calls copyPicture.
         if case .copyRegion = cmd { return copyPicture(nil) }
         var planHeld = held
@@ -806,6 +810,8 @@ public final class Executor {
             return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["open": kind])
         }
         let t = clock.now()
+        var launches = false
+        if case .app(let path) = target { launches = runningPID(path) == nil }
         if let err = performOpen(target, mode == .drive) { return fail(err) }
         comingForward = nil
         if mode == .drive, targetApp == nil, case .app(let path) = target { comingForward = (path, t) }
@@ -836,11 +842,27 @@ public final class Executor {
             }
         }
         var observed = ["open": kind]
+        if launches { observed["launched"] = "true" }
         if mode == .drive, case .app(let path) = target, let pid = runningPID(path),
            let app = NSRunningApplication(processIdentifier: pid), app.bundleURL?.path == path {
             observed["opened_app"] = app.localizedName
         }
         return ExecOutcome(ok: true, via: "workspace", postedAt: t, observed: observed)
+    }
+
+    // MARK: - tell "App" to ...
+
+    /// What a `tell` line gets instead of being run, or nil when it may run:
+    /// refused in Guide, for another app than the shared one, and when the
+    /// statement breaks the rules; only reported in Dry-run.
+    func refusesTell(_ app: String, _ statement: String) -> ExecOutcome? {
+        func fail(_ why: String) -> ExecOutcome { ExecOutcome(ok: false, error: why, via: "none") }
+        if mode == .guide { return fail(Self.guideRefusal) }
+        if let why = AppScript.problem(app: app, statement: statement) { return fail("bad_command: \(why)") }
+        if targetApp != nil {
+            guard case .app(let path)? = resolveOpen(app), isTargetApp(path) else { return fail("off_target_app") }
+        }
+        return mode == .dryRun ? ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now()) : nil
     }
 
     // MARK: - copy X Y W H

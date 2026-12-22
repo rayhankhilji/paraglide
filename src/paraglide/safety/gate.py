@@ -62,6 +62,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Iterable, Sequence
 
+from .. import scripting
 from ..commands import (
     Command,
     command_element,
@@ -1974,7 +1975,20 @@ class SafetyGate:
             return Verdict("confirm", ESCAPED_REASON)
         return None
 
+    @staticmethod
+    def tell_rule(cmd: Command) -> Verdict | None:
+        """One statement to one app: what the app does with it is in its words."""
+        if why := scripting.problem(cmd.args["app"], cmd.args["do"]):
+            return Verdict("deny", why)
+        if word := scripting.asks(cmd.args["do"]):
+            return Verdict("confirm", f"it says {word}")
+        if word := scripting.closes(cmd.args["do"]):
+            return Verdict("confirm", f"{CLOSE_REASON}: {word}")
+        return None
+
     def rule_check(self, cmd: Command, held: Iterable[str] = ()) -> Verdict | None:
+        if cmd.verb == "tell":
+            return self.tell_rule(cmd)
         if cmd.verb in TEXT_VERBS:
             text = cmd.args["text"]
             v = self.text_rules(text)
@@ -2291,6 +2305,9 @@ class SafetyGate:
         app or closes a window or tab, else None. Checked on its own, not
         through rule_check: an earlier rule (a delete combo, multiline text)
         names the line first, and cmd+delete+q still quits."""
+        if cmd.verb == "tell":
+            word = scripting.closes(cmd.args["do"])
+            return f"{CLOSE_REASON}: {word}" if word else None
         keys = self.keys_down(cmd)
         if keys and (cmd.verb == "press" or not cmd.args.get("modifier") or keys - MODIFIER_KEYS):
             if any(c <= keys for c in self.close_combos):

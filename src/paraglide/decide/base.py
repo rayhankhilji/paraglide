@@ -105,11 +105,18 @@ def target(options: list[str]) -> Question:
     )
 
 
-def step_done() -> Question:
+def step_done(answered: bool = False, seen: bool = True) -> Question:
+    """`answered`: the text also has what the apps themselves said. `seen`: with a screenshot."""
     return Question(
         name="step_done",
         kind="predicate",
-        instructions=("Looking at the latest screenshot, has the expected effect described in the text happened?"),
+        instructions=(
+            f"Going by the apps' own answers in the text{' and by the latest screenshot' if seen else ''}, has the "
+            "expected effect described in the text happened? An app's answer, and an order it carried out without an error, "
+            "are proof of what it did, also when its window is not on the screen."
+            if answered
+            else "Looking at the latest screenshot, has the expected effect described in the text happened?"
+        ),
     )
 
 

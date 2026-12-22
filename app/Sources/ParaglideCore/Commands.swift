@@ -11,6 +11,7 @@ import Foundation
 ///     press #N | click #N    type #N "text"    focus #N   (element N of the
 ///                                                         ax.elements table)
 ///     open "Safari" | open "Downloads"   (open an app or a folder, see OpenTarget)
+///     tell "Spotify" to next track       (one AppleScript statement, see AppScript)
 ///     point X Y ["label"] | point #N ["label"]           (show, never act)
 ///     circle X Y R    arrow X1 Y1 X2 Y2    highlight X Y W H    clear
 ///     box, ellipse, line, stroke, step, label, card, text, pen, marker,
@@ -50,6 +51,9 @@ public enum Command: Equatable, Sendable {
     /// Open (or bring forward) an app, or open a folder, by name. No OS events,
     /// but it acts: refused in Guide.
     case open(target: String)
+    /// One AppleScript statement to one app (AppScript). No OS events, but it
+    /// acts: refused in Guide.
+    case tell(app: String, statement: String)
     /// Copy that part of the screenshot to the clipboard as a picture. The
     /// brain cuts it from the frame and sends it with the command; the client
     /// only writes the clipboard. No OS events, but it acts: refused in Guide.
@@ -112,6 +116,7 @@ public enum Command: Equatable, Sendable {
         case .typeElement: return "type"
         case .focusElement: return "focus"
         case .open: return "open"
+        case .tell: return "tell"
         case .copyRegion: return "copy"
         case .pointAt, .pointElement: return "point"
         case .draw(let d): return d.shape.rawValue
@@ -120,7 +125,7 @@ public enum Command: Equatable, Sendable {
     }
 
     /// Commands that change the outside world.
-    public var isMutating: Bool { ["click", "double", "drag", "type", "press", "hold", "scroll", "focus", "open", "copy"].contains(verb) }
+    public var isMutating: Bool { ["click", "double", "drag", "type", "press", "hold", "scroll", "focus", "open", "copy", "tell"].contains(verb) }
 
     /// The screenshot point a pointer command acts on (first point for drag).
     public var point: (x: Int, y: Int)? {
@@ -152,7 +157,7 @@ public enum CommandParser {
     static let inkVerbs: Set<String> = DrawParser.verbs
     static let verbs: Set<String> = Set([
         "move", "click", "double", "drag", "scroll", "type", "press", "hold", "release",
-        "wait", "inspect", "say", "done", "task", "note", "focus", "open", "point", "ink", "copy",
+        "wait", "inspect", "say", "done", "task", "note", "focus", "open", "point", "ink", "copy", "tell",
     ]).union(inkVerbs)
     public static let maxElementID = 100_000
     public static let maxOpenChars = 200
@@ -275,6 +280,11 @@ public enum CommandParser {
                 return bad("point X Y takes an optional quoted label: point X Y \"label\"")
             }
             return ok(.pointAt(x: xy[0], y: xy[1], label: label))
+        }
+
+        if verb == "tell" {
+            if let result = AppScript.parse(rest) { return ParsedLine(raw: s, index: index, result: result) }
+            return verbWord.first?.isUppercase == true || !rest.contains("\"") ? nil : bad("tell needs an app: tell \"Notes\" to ...")
         }
 
         if inkVerbs.contains(verb) {

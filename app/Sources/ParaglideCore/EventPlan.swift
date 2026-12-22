@@ -195,6 +195,8 @@ public enum EventPlanner {
             return []  // acted on through accessibility, not planned as OS events
         case .open:
             return []  // done through NSWorkspace, not OS input events
+        case .tell:
+            return []  // the app does it itself, no input events
         case .copyRegion:
             return []  // writes the clipboard, not OS input events
         case .pointAt, .pointElement, .draw, .clearInk:

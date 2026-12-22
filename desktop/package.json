@@ -33,6 +33,7 @@
       "minimumSystemVersion": "14.0",
       "category": "public.app-category.productivity",
       "extendInfo": {
+        "NSAppleEventsUsageDescription": "Paraglide tells apps such as Spotify and Notes what to do, when you ask for it.",
         "NSCameraUsageDescription": "EcoGPT uses the camera only when you turn it on in a chat.",
         "NSMicrophoneUsageDescription": "EcoGPT listens while you talk to it, to Paraglide or in a chat.",
         "NSScreenCaptureUsageDescription": "Paraglide looks at your screen while it works on something.",

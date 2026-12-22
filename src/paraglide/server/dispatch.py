@@ -8,7 +8,7 @@ from contextlib import suppress
 from io import BytesIO
 
 from PIL import Image, ImageChops
-from .. import draw
+from .. import draw, scripting
 from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
 from ..brain.loop import GAVE_UP, STOPPED_BEFORE_SEND, Brain
@@ -397,11 +397,29 @@ class WireSink(Executor):
         observed = reply.get("observed")
         if cmd.verb == "open" and isinstance(observed, dict) and observed.get("open") in OPEN_KINDS:
             result.opened_kind = observed["open"]
+            result.launched = observed.get("launched") == "true"
+        if cmd.verb == "tell" and isinstance(observed, dict):
+            result.answer = scripting.answer(observed.get("answer"))
         if cmd.verb == "open" and s.mode == "drive" and isinstance(observed, dict):
             display = observed.get("opened_app")
             if isinstance(display, str) and display.isprintable() and len(display) <= 256:
                 result.opened_app = display
         return result
+
+    async def tell(self, app, statement):
+        """One question to an app outside the plan (Brain._tell): (answer, "")
+        or (None, why)."""
+        s = self.s
+        if s.local or s.mode not in ("background", "drive") or self.stopping():
+            return None, "unavailable"
+        s.serial += 1
+        key = s.cmd_id = s.sent_cmd_id = f"c_{s.serial:012d}"
+        item = dict(cmd_id=key, line=f'tell "{app}" to {statement}', mode=s.mode)
+        reply = await s.request(key, "computer.commands", 30, cmds=[item])
+        if not reply or reply.get("ok") is not True:
+            return None, str((reply or {}).get("error") or "no acknowledgement")
+        observed = reply.get("observed")
+        return scripting.answer(observed.get("answer") if isinstance(observed, dict) else ""), ""
 
 
 # Client refusals the planner can work around. Nothing was posted for any of
@@ -432,6 +450,16 @@ RECOVERY_HINTS["bad_command"] = (
     "this computer refused that line for the reason given. Fix what the reason names, or reach the same thing "
     "another way."
 )
+RECOVERY_HINTS["script_failed"] = (
+    "the app could not do that. Write the statement another way, or do it in the app's window."
+)
+RECOVERY_HINTS["script_denied"] = (
+    "macOS does not let Paraglide control that app. Do it in the app's window, and mention in done that it can be "
+    "allowed under System Settings, Privacy & Security, Automation."
+)
+RECOVERY_HINTS["script_timeout"] = (
+    "the app did not answer in time; macOS may be asking the user whether Paraglide may control it. Look at the screen."
+)
 # Only these: checked before anything is posted, and not there to protect the
 # user (as the refusals of password fields, lock and Force Quit are).
 MENDABLE = (
@@ -446,7 +474,17 @@ MENDABLE = (
     "the field is read-only",
     "this client cannot open",
 )
-DRIVE_RECOVERS = frozenset({"open_not_found", "open_not_front", "element_disabled", "bad_command"})
+DRIVE_RECOVERS = frozenset(
+    {
+        "open_not_found",
+        "open_not_front",
+        "element_disabled",
+        "bad_command",
+        "script_failed",
+        "script_denied",
+        "script_timeout",
+    }
+)
 MAX_RECOVERIES = 2  # refusals in a row before the task stops
 FOCUS_REPORT_LAG_S = 1.2  # a client.state this long after a focus move reflects it
 
