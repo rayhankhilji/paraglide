@@ -57,6 +57,7 @@ GUIDE_HISTORY = 6  # earlier question/answer pairs a Guide follow-up sees
 # with `connect_early`.
 WARM_VENDORS = {"chatgpt", "codex"}
 HOSTED_WARM_VENDORS = {"anthropic", "openai", "openrouter"}
+NEEDS_POINTER = "Dragging only works with your real pointer. May I use it from now on?"
 DECLINED = "Okay, I didn't do that. What should I do instead?"
 LAST_LINES_S = 2.0
 CONFIRMED_KEPT = 40  # steps a task that waits for an answer still knows it took
@@ -417,7 +418,15 @@ class Session:
         if getattr(cfg, "log_sessions", False):
             from ..telemetry import Telemetry
 
-            self.telemetry = Telemetry(cfg.runs_dir, self.clock, session_id=self.id)
+            try:
+                self.telemetry = Telemetry(cfg.runs_dir, self.clock, session_id=self.id, frames=cfg.log_frames)
+            except OSError as exc:
+                log(f"nothing is recorded: {cfg.runs_dir}: {exc.strerror}")
+
+    def printed(self, line: str) -> None:
+        log_reason(line)
+        if self.telemetry and self.cfg.log_frames:
+            self.telemetry.event("said", text=line)
 
     async def emit(self, kind, **data):
         if self.ws is not None:
@@ -1063,7 +1072,7 @@ class Session:
             clock=self.clock,
             tasks=self.tasks,
             gate=WireGate(self, decision),
-            printer=log_reason,
+            printer=self.printed,
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
             elements=self.elements if self.reads_elements else None,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
@@ -1150,7 +1159,7 @@ class Session:
     def waiting(self):
         """The task whose question the next words of the user answer."""
         w = self.talk.waiting
-        return w if w is not None and w.mode == self.mode else None
+        return w if w is not None and (w.mode == self.mode or (w.pointer and self.mode == "drive")) else None
 
     async def join(self, text):
         """The user speaks: to the task that is on, to the one that waits for
@@ -1264,7 +1273,7 @@ class Session:
         else:
             t = self.tasks.activate(key) if key else self.tasks.add(text, activate=True)
         if self.telemetry:
-            self.telemetry.event("task_start", task_id=t.id, mode=self.mode)
+            self.telemetry.event("task_start", task_id=t.id, mode=self.mode, text=t.title, wall=time.time())
         if user:
             self.user_tasks.add(t.id)
         self.stopped.discard(t.id)
@@ -1443,6 +1452,15 @@ class Session:
                 result.status, result.summary = "asked", DECLINED
                 b.dialogue += [("you", f"May I do this: {b.declined}?"), ("user", "No."), ("you", DECLINED)]
                 await self.emit("say", text=DECLINED)
+            wants_pointer = (
+                self.joins and routine is None and t.id in self.user_tasks and getattr(b, "wants_pointer", False)
+            )
+            if wants_pointer and result.status == "stopped" and not self.stopping:
+                result.status, result.summary = "asked", NEEDS_POINTER
+                b.dialogue.append(("you", NEEDS_POINTER))
+                await b.executor.speak()  # what it said before goes first
+                await self.emit("say", text=NEEDS_POINTER)
+                await self.emit("error", code="needs_pointer", message=NEEDS_POINTER)
             if result.status == "asked" and isinstance(getattr(b, "executor", None), WireSink):
                 await b.executor.speak()
             if b.cfg.guide:
@@ -1459,7 +1477,14 @@ class Session:
                 )
             ):
                 self.talk.waiting = Waiting(
-                    t.id, t.title, self.mode, True, b.dialogue, b.confirmed[-CONFIRMED_KEPT:], self.tasks.notes(t.id)
+                    t.id,
+                    t.title,
+                    self.mode,
+                    True,
+                    b.dialogue,
+                    b.confirmed[-CONFIRMED_KEPT:],
+                    self.tasks.notes(t.id),
+                    pointer=wants_pointer,
                 )
             else:
                 said = " ".join(b.said[-2:])
@@ -1545,7 +1570,7 @@ class Session:
         if user:
             self.user_tasks.add(t.id)
         if self.telemetry:
-            self.telemetry.event("task_start", task_id=t.id, mode=self.mode, instant=intent.kind)
+            self.telemetry.event("task_start", task_id=t.id, mode=self.mode, instant=intent.kind, wall=time.time())
         self.stopped.discard(t.id)
         self.asked.discard(t.id)
         self.current = t.id

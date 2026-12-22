@@ -40,6 +40,7 @@ export const CHOICES = {
   voice: { is: "", text: 120 }, // a system voice by name, or the best one
   rate: { is: 1.1, from: 0.8, to: 1.6 },
   trail: { is: true, of: [true, false] }, // the breath of wind behind the cursor
+  record: { is: true, of: [true, false] }, // each task with its screenshots, for `make logs`; to be off before others get the app
   about: { is: "", text: 1200 },
 };
 

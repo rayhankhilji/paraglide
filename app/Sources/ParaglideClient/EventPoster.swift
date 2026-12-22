@@ -112,6 +112,14 @@ public final class CGEventPoster: EventPoster {
         return fallback
     }
 
+    /// Events posted to a process skip the window server's hit test: without a
+    /// window number AppKit cannot route a click or a scroll.
+    func route(_ ev: CGEvent, to target: PostTarget, at point: CGPoint) {
+        guard case .process(let pid) = target, let wid = Self.windowID(pid: pid, at: point) else { return }
+        ev.setIntegerValueField(Self.windowUnderPointer, value: Int64(wid))
+        ev.setIntegerValueField(Self.windowThatCanHandle, value: Int64(wid))
+    }
+
     func tag(_ ev: CGEvent, flags: UInt64) {
         ev.setIntegerValueField(.eventSourceUserData, value: Paraglide.eventTag)
         ev.flags = CGEventFlags(rawValue: flags)
@@ -164,12 +172,7 @@ public final class CGEventPoster: EventPoster {
             if e.kind == .mouseDown || e.kind == .mouseUp {
                 ev.setIntegerValueField(.mouseEventClickState, value: Int64(e.clickState))
             }
-            if case .process(let pid) = target, let wid = Self.windowID(pid: pid, at: point) {
-                // Events posted to a process skip the window server's hit test;
-                // without a window number AppKit cannot route the click.
-                ev.setIntegerValueField(Self.windowUnderPointer, value: Int64(wid))
-                ev.setIntegerValueField(Self.windowThatCanHandle, value: Int64(wid))
-            }
+            route(ev, to: target, at: point)
             tag(ev, flags: e.flags)
             deliver(ev, target)
             lastPoint[target] = point
@@ -196,6 +199,7 @@ public final class CGEventPoster: EventPoster {
                 throw PostError.createFailed("scroll")
             }
             ev.location = point
+            route(ev, to: target, at: point)
             tag(ev, flags: e.flags)
             deliver(ev, target)
         }

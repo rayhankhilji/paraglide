@@ -105,6 +105,8 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         "provider",
         "rescue_provider",
         "keep_conversation",
+        "ask_pointer",
+        "log_frames",
         "stt",
         "stt_early",
         # Live mode streams screen frames and the microphone to live_provider,
@@ -231,6 +233,9 @@ class Config:
     # The app's sessions share one conversation (server/conversation.py), so an
     # answer still reaches the task that asked after the overlay was put away.
     keep_conversation: bool = False
+    # Background: ask for the real pointer when a step has to drag. The app
+    # that starts the brain sets it when it can switch (error `needs_pointer`).
+    ask_pointer: bool = False
     # Takes over, once, a task the planner is stuck on. "" = nobody.
     rescue_provider: str = ""
     # Ask before irreversible, high-risk actions (send, delete, pay,
@@ -302,6 +307,7 @@ class Config:
 
     # storage
     runs_dir: str = "runs"
+    log_frames: bool = False  # with log_sessions: also keep the screenshot each model call looked at
     log_sessions: bool = False  # serve: write one JSONL timing log per app session to runs_dir
     data_dir: str = str(Path.home() / ".paraglide")
     # Per-app notes (data_dir/app-notes.json, `paraglide notes`): sent to the

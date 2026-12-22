@@ -3,7 +3,7 @@
 A task that ends on a question waits here with everything said and done so
 far; the user's answer goes on with it. The app's overlay disconnects each
 time it is put away, so with `keep_conversation` this outlives a session.
-Only in memory, never on disk.
+In memory; on disk only as part of a session log the user turned on.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ class Waiting:
     confirmed: list[str]
     notes: list[str]
     since: float = field(default_factory=time.monotonic)
+    pointer: bool = False  # the question: may it use the real pointer (Drive) for this
 
 
 @dataclass

@@ -19,6 +19,9 @@ const LEAVES_MS = 1500;
 // in the request would have every click asked about.
 const LIMITS = { PARAGLIDE_MAX_TURNS: "80", PARAGLIDE_MAX_SECONDS: "1800", PARAGLIDE_RISK_TIMEOUT_S: "8" };
 
+/** Everything a task did, with what the model saw and wrote, in a folder on this computer. */
+const recording = (dir) => (dir ? { PARAGLIDE_LOG_SESSIONS: "1", PARAGLIDE_LOG_FRAMES: "1", PARAGLIDE_RUNS_DIR: dir } : {});
+
 /** The brain's Python and the client: bundled, or this checkout's builds. */
 export function locate(resources, checkout) {
   const first = (...paths) => paths.find(existsSync);
@@ -105,7 +108,7 @@ export class Engine extends EventEmitter {
         // Named, or the brain keeps these on its offline fallbacks.
         ...(options.decider ? ["--decider", options.decider] : []), ...(options.stt ? ["--stt", options.stt] : [])],
       // The brain exits when its stdin closes, so it never outlives the app.
-      { ...process.env, PYTHONPATH: "", PYTHONHOME: undefined, PYTHONDONTWRITEBYTECODE: this.paths.sealed ? "1" : undefined, ...options.keys, PARAGLIDE_OWNER_TOKEN: brain.token, PARAGLIDE_CONNECT_EARLY: "1", PARAGLIDE_HEAD_START: "1", PARAGLIDE_KEEP_CONVERSATION: "1", ...LIMITS, PARAGLIDE_RESCUE_PROVIDER: options.rescue, PARAGLIDE_EXIT_WITH_APP: "1" });
+      { ...process.env, PYTHONPATH: "", PYTHONHOME: undefined, PYTHONDONTWRITEBYTECODE: this.paths.sealed ? "1" : undefined, ...options.keys, PARAGLIDE_OWNER_TOKEN: brain.token, PARAGLIDE_CONNECT_EARLY: "1", PARAGLIDE_HEAD_START: "1", PARAGLIDE_KEEP_CONVERSATION: "1", PARAGLIDE_ASK_POINTER: "1", ...recording(options.runs), ...LIMITS, PARAGLIDE_RESCUE_PROVIDER: options.rescue, PARAGLIDE_EXIT_WITH_APP: "1" });
     for (const until = Date.now() + START_WAIT_MS; !(await answers(brain.port)); ) {
       if (brain !== this.brain) return false;
       if (child.exitCode !== null || Date.now() > until) return this.#fail(brain, "failed", child.said.at(-1));
@@ -135,6 +138,12 @@ export class Engine extends EventEmitter {
     if (run !== this.run) return relay.close();
     if (STAYS) run.client = this.#spawn(brain, this.paths.client, clientArgs(run.url, brain.options), process.env, () => run === this.run && this.rest("failed", run.client.said.at(-1)));
     else this.#say("ready");
+  }
+
+  /** The client again, in another mode; the brain, and what was said, stay. */
+  change(options) {
+    if (this.brain) this.brain.options = options;
+    this.rest("starting");
   }
 
   /** Give Paraglide a task. False when it can't take one now. */

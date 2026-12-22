@@ -322,8 +322,8 @@ function reply(text, fix) {
     const b = document.createElement("button");
     b.id = "fix";
     b.className = "button main";
-    b.textContent = { permissions: "Fix permissions", model: "Set it up", speech: "Open Settings", dictation: "Open Settings", microphone: "Open Settings" }[fix];
-    b.addEventListener("click", () => (eco.send("fix", fix === "microphone" ? "voice" : fix), hide()));
+    b.textContent = { permissions: "Fix permissions", model: "Set it up", speech: "Open Settings", dictation: "Open Settings", microphone: "Open Settings", pointer: "Use my pointer" }[fix];
+    b.addEventListener("click", () => (fix === "pointer" ? submit("Yes, use my pointer.", false) : (eco.send("fix", fix === "microphone" ? "voice" : fix), hide())));
     $("inner").append(b);
   }
   more = { kind: "reply" };
@@ -352,7 +352,7 @@ function problem(text, fix) {
 
 // ---- asking
 
-async function submit(voice) {
+async function submit(voice, spoke = voice !== undefined) {
   const hit = voice === undefined && more?.kind === "hits" ? hits[chosen] : null;
   const text = voice ?? $("text").value.trim();
   if (!text) return;
@@ -364,7 +364,7 @@ async function submit(voice) {
   $("text").value = "";
   glass.classList.remove("typed");
   more = null;
-  aloud = voice !== undefined;
+  aloud = spoke;
   const joins = working;
   adding = false;
   asked = confirm = null; // words are no yes
@@ -650,6 +650,7 @@ eco.on("answer", (text) => {
 });
 eco.on("problem", ({ text, fix }) => {
   if (!shown) return;
+  if (talking && fix === "pointer") return; // asked aloud: "yes" will do
   if (!talking || fix || realtime) return problem(text, fix);
   working = false; // said aloud, and it goes on listening
   speak(text);

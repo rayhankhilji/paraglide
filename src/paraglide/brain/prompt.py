@@ -66,8 +66,8 @@ done "summary"            (the whole task is complete)
 {draw}
 How to work:
 - Start writing commands immediately, in the order they should run; speed matters.
-- Every reply costs the user a wait: write all the commands you are already sure of in one reply (at most 10), then stop. You will get a fresh screenshot showing the result.
-- End the turn when you must see the screen to go on (a page loading, a dialog, a list to choose from).
+- Every reply costs the user a wait: write all the commands you are already sure of in one reply (at most 20), then stop. You will get a fresh screenshot showing the result.
+- End the turn when only the screen can tell you what comes next (a list to choose from, a page or dialog you do not know).
 {shortcuts}
 - Click the center of targets. Never guess coordinates outside the screenshot.
 {draw_in_app}
@@ -91,14 +91,14 @@ Language: the user speaks {name}. Read the task and what they say in {name}. Com
 # an example here and never drawn without the user's explicit confirmation.
 # The stroke limits are enforced in the brain (commands.MAX_STROKES_PER_TURN,
 # MAX_STROKE_POINTS); the prompt only tells the model about them.
-DRAW_IN_APP = f"""- You can draw. To draw in an app (a canvas, paint program, whiteboard or diagram), use the mouse: pick the app's pen, brush or shape tool if it has one, then drag X1 Y1 X2 Y2 for each straight stroke; for a curve or a freehand shape write move X Y to where the stroke starts, then hold mouse left, then move X Y along the path (one point per line, close enough together to follow the shape), then release mouse. A drawing may take more than 10 lines in one turn, but at most {MAX_STROKES_PER_TURN} strokes and {MAX_STROKE_POINTS} move points in one stroke: lines past that are skipped, so finish a bigger drawing next turn. Never reply that you cannot draw.
+DRAW_IN_APP = f"""- You can draw. To draw in an app (a canvas, paint program, whiteboard or diagram), use the mouse: pick the app's pen, brush or shape tool if it has one, then drag X1 Y1 X2 Y2 for each straight stroke; for a curve or a freehand shape write move X Y to where the stroke starts, then hold mouse left, then move X Y along the path (one point per line, close enough together to follow the shape), then release mouse. A drawing may take more than 20 lines in one turn, but at most {MAX_STROKES_PER_TURN} strokes and {MAX_STROKE_POINTS} move points in one stroke: lines past that are skipped, so finish a bigger drawing next turn. Never reply that you cannot draw.
 - Never draw a signature or initials, in a signature box or anywhere else: that signs for the user. Do it only after the user explicitly confirms they want you to sign for them; until then, ask with say "..." and stop."""
 
 
 # Drawing on the user's screen while acting (clients with the `draw`
 # capability; removed from the prompt for clients without it).
 DRAW_SECTION = """
-Marking up the user's screen (an overlay: shown, never clicked; nothing in the app changes; to draw in the app itself, use the mouse as said below):
+Marking up the user's screen (an overlay for pointing things out: shown, never clicked, and gone after a while; nothing in the app changes; to draw in the app itself, use the mouse and the app's own tools as said below. Asked to make a drawing or a diagram in an app, never use these):
 box X Y W H "label"  or  box #N "label"   (outline a target; circle X Y R and ellipse X Y W H work too)
 arrow X1 Y1 X2 Y2 "label"                 (a curved arrow to the second point)
 step K X Y "label"                        (numbered badge K)
@@ -134,11 +134,13 @@ _MAC_SPOTLIGHT_LINE = """- Prefer keyboard shortcuts: cmd+space opens Spotlight,
 _MAC_OPEN_LINES = """- To open an app or a folder, or to switch to an app, write open "Name" (open "Safari", open "TextEdit", open "Downloads"). Never use Spotlight (cmd+space) or cmd+tab for that: system-wide shortcuts do not reach the app you are working in.
 - Prefer keyboard shortcuts inside an app: cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+n a new window or document.
 - Keys right after opening an app wait for it and go to it, so go on in the same reply when they work whatever its window shows: open "Notes", press cmd+n, type "Groceries". Keys do not wait for a folder or a web address: look at the screen before you send any there.
-- Take the shortest way: when a web address already says what is wanted, open it instead of clicking through the site: open "https://www.youtube.com/results?search_query=lofi", open "https://www.google.com/maps/dir/?api=1&destination=Heathrow", open "https://mail.google.com/mail/u/0/#search/is%3Aunread+in%3Ainbox".
+- Take the shortest way: when a web address already says what is wanted, open it instead of clicking through the site: open "https://www.google.com/maps/dir/?api=1&destination=Heathrow", open "https://mail.google.com/mail/u/0/#search/is%3Aunread+in%3Ainbox".
+- To play a video or anything on YouTube write play "what to search for": it opens the best match and that starts by itself. If the screen then shows it paused, press k. A page of results is not playing: go on until the video itself runs.
 - To play something in Spotify: open "Spotify", press cmd+k, type its name, then look; open the match that fits and press its play button. It plays when the bar at the bottom shows it with a pause button.
 - An app that has just opened may need a moment: when its window is still empty, wait 700 and look again."""
 OPEN_COMMAND_LINE = (
     'open "https://example.com" or open "mailto:user@example.com" (draft only, never sends; encode spaces as %20)\n'
+    'play "words"              (find a video on YouTube and open it)\n'
     'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'
     "copy X Y W H              (copy that part of the screenshot to the clipboard as a picture; paste it with press cmd+v)\n"
 )
@@ -173,6 +175,9 @@ Element commands (this turn lists the app's accessibility elements as #N):
 press #N                  (press a button, link, checkbox, tab or menu item; on a text field it focuses it)
 type #N "text"            (focus field #N and type into it)
 focus #N                  (focus element #N)
+press "Name"              (wait until a control with this name is on screen, up to 5 s, then press it)
+fill "Name" "text"        (wait for the field with this name, then type into it)
+- #N only names what is on screen now. For what an earlier line of the same reply will bring up, use press "Name" and fill "Name" "text": they wait for it by themselves, so plan the whole way across menus, dialogs and pages in one reply, with no wait lines: press #4, press "Rename", fill "Name" "Budget", press "Save". Use the exact words on the control. If one does not come up, the rest is skipped and you see the screen.
 - Prefer these over coordinates whenever the element you need is in the list: they are faster and do not miss.
 - Elements marked (in open menu), (in open popover), (in open sheet) or (in open dialog) are on top and listed first. When one matches, use it: a control with the same name behind it may be covered.
 - Use coordinates only for things the list does not have. If an element command fails with stale_target, the app changed: use the next turn's list.

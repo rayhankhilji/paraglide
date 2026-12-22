@@ -90,3 +90,12 @@ def test_a_second_refusal_is_raised_not_looped():
 def test_a_500_mentioning_reasoning_is_not_retried():
     with pytest.raises(ProviderError):
         run(provider(), [httpx.Response(500, json=MANDATORY)])
+
+
+def test_a_claude_model_gets_cached_instructions_and_no_refused_request():
+    p = OpenRouterProvider("anthropic/claude-sonnet-5.6", "sk-or-test", "https://openrouter.ai/api/v1")
+    body = p.payload([Message("system", "rules"), Message("user", "go")], (), 600)
+    assert body["messages"][0]["content"] == [{"type": "text", "text": "rules", "cache_control": {"type": "ephemeral"}}]
+    assert body["reasoning"] == {"effort": "low", "exclude": True} and "temperature" not in body
+    other = provider("google/gemini-3.8-flash").payload([Message("system", "rules")], (), 600)
+    assert other["messages"][0]["content"] == "rules" and "temperature" in other

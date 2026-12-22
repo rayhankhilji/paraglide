@@ -97,8 +97,11 @@ import Testing
         var held = HeldState()
         let m = Mapping(shotW: 100, shotH: 100, display: DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 100, heightPt: 100, scale: 1))
         let evs = try EventPlanner.plan(.scroll(x: 5, y: 5, dx: 0, dy: 120), mapping: m, held: &held)
-        #expect(evs[1].dy == -3)
+        let turns = { (evs: [OSEvent]) in evs.filter { $0.kind == .scroll }.map(\.dy) }
+        #expect(turns(evs) == [-3])
+        // A long one goes as a wheel turns, not in one piece.
+        #expect(turns(try EventPlanner.plan(.scroll(x: 5, y: 5, dx: 0, dy: 400), mapping: m, held: &held)) == [-3, -3, -3, -1])
         let small = try EventPlanner.plan(.scroll(x: 5, y: 5, dx: 0, dy: -5), mapping: m, held: &held)
-        #expect(small[1].dy == 1)
+        #expect(turns(small) == [1])
     }
 }

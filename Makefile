@@ -6,6 +6,7 @@ CLI := $(PY) -m paraglide.cli
 
 help:
 	@echo "make ecogpt      EcoGPT.app with Paraglide inside: build, sign, install and open it (macOS)"
+	@echo "make logs        what the last 5 tasks did, step by step, copied to the clipboard (N=2: the last 2)"
 	@echo "make app         Python brain + Paraglide.app in one go (scripts/install.sh), signed with a"
 	@echo "                 stable identity so rebuilds keep macOS permissions (the build says which)"
 	@echo "make app-debug   same, with a faster debug build of the app"
@@ -28,6 +29,16 @@ help:
 
 ecogpt:
 	desktop/packaging/mac.sh
+
+# What the last tasks did, for finding out what went wrong: printed to a file
+# and, on a Mac, copied. It has what you typed, so look before you share it.
+.PHONY: logs
+logs:
+	@py=desktop/engine/python/bin/python3; [ -x $$py ] || py=$(PY); \
+	runs="$(HOME)/Library/Logs/EcoGPT/runs"; \
+	umask 077; mkdir -p build; $$py -P -m paraglide.story "$$runs" $(or $(N),5) > build/story.txt 2>&1 || { cat build/story.txt; exit 1; }; \
+	if command -v pbcopy >/dev/null; then pbcopy < build/story.txt; echo "Copied. Paste it into the chat."; else cat build/story.txt; fi; \
+	echo "Screenshots: $$runs"
 
 app:
 	PARAGLIDE_SIGNING=stable scripts/install.sh

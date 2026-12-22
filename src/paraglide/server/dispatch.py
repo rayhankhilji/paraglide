@@ -13,7 +13,16 @@ from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
 from ..brain.loop import STOPPED_BEFORE_SEND, Brain
 from ..clock import ActionTiming
-from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
+from ..commands import (
+    COORD_VERBS,
+    ELEMENT_REF_VERBS,
+    GUIDE_VERBS,
+    LATE_VERBS,
+    MUTATING,
+    Command,
+    describe_command,
+    parse_line,
+)
 from ..elements import _clean_text
 from ..platforms import resolve_platform
 from ..act.keys import normalize_key
@@ -474,6 +483,10 @@ REASONS = {
 PROTECTS = {"secure": "that is a password field", "system chord": "I never lock, log out or force quit"}
 
 
+def drags(cmd) -> bool:
+    return cmd.verb == "drag" or (cmd.verb == "hold" and cmd.args.get("key") == "mouse")
+
+
 def why_it_stopped(cmd, error) -> str:
     """For the user: which step, and the client's reason without the line
     itself, which can hold text the model typed."""
@@ -496,6 +509,7 @@ def client_to_session(at, frame):
 
 class SessionBrain(Brain):
     recording: Recording | None = None
+    wants_pointer = False  # a step in the background can only be done with the real pointer
     declined: str | None = None  # the step the user said no to, when that ended the run
     _recoveries = 0
     stops_on_refused_line = False  # _dispatch below stops or recovers on each line
@@ -586,7 +600,7 @@ class SessionBrain(Brain):
         return el
 
     async def _dispatch(self, cmd, timing, frame, assessment=None, plan=None):
-        if cmd.verb == "point" or self.refuses(cmd):
+        if cmd.verb == "point" or cmd.verb in LATE_VERBS or self.refuses(cmd):
             # Not sent to the client: the pointer lane returns lines, and each
             # one comes back through this method (cmd id, gate, client ack).
             # Guide mode refuses acting lines before they get a command id.
@@ -603,6 +617,20 @@ class SessionBrain(Brain):
             return  # past this turn's mouse-drawing limit: no command id, the run goes on next turn
         if self.refuses_long_type(cmd, timing, assessment):
             return  # too long for Windows Drive: no command id, the model splits it next turn
+        if s.cfg.ask_pointer and s.mode == "background" and drags(cmd):
+            # Apps take a drag from the real pointer only. Sent in the
+            # background it does nothing, again and again (a diagram in
+            # Freeform, 2 minutes): ask for the pointer instead.
+            self._not_run(cmd)
+            if assessment:
+                assessment.cancel()
+            self.wants_pointer = True
+            timing.dispatched_t = self.clock.now()
+            timing.extra.update(verdict="deny", error="needs_pointer")
+            self.confirmed.append(f"{cmd.as_written} (did not run: dragging needs the real pointer, in Drive mode)")
+            self._finish_timing(timing)
+            self.killswitch.trigger("it needs your pointer")
+            return
         if not s.local:
             self.executor.held.keys = list(s.state.get("held", []))
         s.serial += 1

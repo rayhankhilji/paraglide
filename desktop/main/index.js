@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import electron from "electron";
 import { Apps, launch, wanted } from "./apps.js";
@@ -7,6 +7,7 @@ import { Engine, STAYS, doctor, locate } from "./engine.js";
 import { CHOICES, MODELS, Settings } from "./settings.js";
 import { HOME, guard } from "./site.js";
 import { switchesInput } from "./keys.js";
+import { order } from "../ui/words.js";
 import { Log } from "./log.js";
 import { Ear, HEARS } from "./voice.js";
 
@@ -36,7 +37,9 @@ let talkKeys = null;
 let ear = null;
 let handsFree = false;
 let live = false; // the model itself hears and speaks
+const WAITS_MS = 14 * 60_000; // the brain waits 15 minutes for an answer
 let waiting = false; // it asked the user something
+let forPointer = 0; // namely, for the pointer: when
 let glass = null; // where the bar is in its window, and so where it takes clicks
 let taking = false; // it takes them now
 let inked = 0; // drawings on the screen
@@ -259,11 +262,13 @@ function wireEngine() {
       busy = data.state === "active" || data.state === "queued";
       if (!busy) landing = null;
       waiting = data.waiting === true;
+      if (busy) forPointer = 0;
     }
     if (type === "live.state") live = data.on;
     // While a task goes on, its Stop button has to stay.
     if (type === "error") {
       const text = data.message ?? "That didn't work. Try again.";
+      if (data.code === "needs_pointer") return (forPointer = Date.now()), tell(bar, "problem", { text, fix: "pointer" });
       return busy && data.code !== "client" ? tell(bar, "note", text) : tell(bar, "problem", { text });
     }
     // Before the client has it: the relay passes a message on after this.
@@ -301,13 +306,29 @@ function remember() {
   ].filter(Boolean).join("\n") });
 }
 
+const runs = () => join(app.getPath("logs"), "runs");
+const options = () => ({ ...settings.engineOptions(), runs: settings.get("record") ? runs() : undefined });
+
+/** The user lets it use the pointer from now on: the task that asked goes on. */
+async function usePointer(text) {
+  forPointer = 0;
+  await settings.set("where", "pointer");
+  try {
+    engine.change(options());
+  } catch {
+    // Said by take(): the key can't be read.
+  }
+  return take(text);
+}
+
 /** A changed setting counts from the next request on. */
 function restart() {
   engine.stop();
-  waiting = false; // the brain that asked is gone
+  waiting = false;
+  forPointer = 0; // the brain that asked is gone
   tell(bar, "forget");
   try {
-    engine.warm(settings.engineOptions());
+    engine.warm(options());
     if (bar.isVisible()) wake();
   } catch {
     // Said when it is needed: the bar asks for the key again.
@@ -317,7 +338,7 @@ function restart() {
 /** Starts what a task needs. False when the saved key can't be read. */
 function wake() {
   try {
-    engine.open(settings.engineOptions());
+    engine.open(options());
     return true;
   } catch {
     return false;
@@ -351,6 +372,7 @@ async function ready() {
 
 /** Do what was asked: { opened }, { problem, fix } or {}. */
 async function take(text) {
+  if (Date.now() - forPointer < WAITS_MS && (order(text) === "yes" || /^(yes,? )?use (my|the) pointer\W*$/i.test(text))) return usePointer(text);
   const mine = ++asked;
   tell(sky, "wipe");
   // Said to the task that is on, or an answer to it: that is for the model.
@@ -495,7 +517,7 @@ function wirePages() {
   on("focus", theBar, takeKeys);
   on("back", theBar, letGo);
   on("asks", theBar, () => powerMonitor.getSystemIdleTime() >= HANDS_FREE_S && takeKeys());
-  on("dismiss", theBar, () => ((waiting = false), engine.halt()));
+  on("dismiss", theBar, () => ((waiting = false), (forPointer = 0), engine.halt()));
   on("confirm", theBar, ({ confirm_id, approved }) => (engine.send("confirm.reply", { confirm_id, approved: approved === true }), letGo()));
   on("fix", theBar, (what) => (STEPS.includes(what) ? openWelcome(what) : Object.hasOwn(grant, what) && grant[what]()));
   answer("search", theBar, async (text) => {
@@ -540,7 +562,8 @@ function wirePages() {
   answer("set", theMain, async ({ name, value }) => {
     const problem = await settings.set(name, value);
     if (problem) return problem;
-    if (["speed", "ask", "where"].includes(name)) restart();
+    if (["speed", "ask", "where", "record"].includes(name)) restart();
+    if (name === "record" && !value) rmSync(runs(), { recursive: true, force: true });
     setUp();
     remember();
   });
@@ -634,7 +657,7 @@ app.whenReady().then(() => {
   // The first question shouldn't wait for the engine.
   if (settings.model) {
     try {
-      engine.warm(settings.engineOptions());
+      engine.warm(options());
     } catch {
       // Said when it is needed: the bar asks for the key again.
     }

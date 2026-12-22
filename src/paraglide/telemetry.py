@@ -1,8 +1,9 @@
 """Local-only JSONL log of timings and events. Nothing ever leaves the machine.
 
 One file per session under `runs/`. Each line is a JSON object with `t`
-(session seconds), `type` and fields. Frames are not stored, only their
-sizes and timestamps. Typed text is stored, so treat runs/ as private.
+(session seconds), `type` and fields. Typed text is stored, so treat runs/ as
+private. Frames are stored only with `log_frames`: the screenshot each model
+call looked at, next to the log, for the newest KEEP_SESSIONS sessions.
 """
 
 from __future__ import annotations
@@ -19,8 +20,27 @@ from typing import Any
 from .clock import SessionClock
 
 
+KEEP_SESSIONS = 20
+
+
+def _tidy(d: Path) -> None:
+    """Drop what `log_frames` kept (task-*) of all but the newest sessions."""
+    logs = sorted(d.glob("task-*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in logs[KEEP_SESSIONS:]:
+        for f in [*d.glob(f"{old.stem}.*.jpg"), old]:
+            f.unlink(missing_ok=True)
+
+
 class Telemetry:
-    def __init__(self, runs_dir: str | Path, clock: SessionClock, session_id: str | None = None, enabled: bool = True):
+    def __init__(
+        self,
+        runs_dir: str | Path,
+        clock: SessionClock,
+        session_id: str | None = None,
+        enabled: bool = True,
+        frames: bool = False,
+    ):
+        self.frames = frames
         self.clock = clock
         self.session_id = session_id or time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         self.enabled = enabled
@@ -31,21 +51,50 @@ class Telemetry:
             # Typed text lands here: a new runs dir and every log are owner-only.
             # An existing dir keeps the mode its owner gave it.
             d.mkdir(mode=0o700, parents=True, exist_ok=True)
-            self.path = d / f"{self.session_id}.jsonl"
-            fd = os.open(self.path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
-            self._fh = os.fdopen(fd, "a", encoding="utf-8")
+            self.path = d / f"{'task-' if frames else ''}{self.session_id}.jsonl"
+            if not frames:
+                self._open()
+
+    def _open(self) -> None:
+        fd = os.open(self.path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+        self._fh = os.fdopen(fd, "a", encoding="utf-8")
 
     def event(self, type_: str, **fields: Any) -> None:
-        if not self._fh:
+        if self.path is None:
             return
         rec = {"t": round(self.clock.now(), 4), "type": type_, **fields}
-        self._fh.write(json.dumps(rec, default=str) + "\n")
-        self._fh.flush()
+        try:
+            if self._fh is None:
+                if not self.frames:
+                    return
+                # Only now: an app that connects each time it is shown would
+                # push the tasks out with empty sessions.
+                _tidy(self.path.parent)
+                self._open()
+            self._fh.write(json.dumps(rec, default=str) + "\n")
+            self._fh.flush()
+        except OSError:
+            if not self.frames:
+                raise
+            self.path = None  # a full disk must not end the task
+
+    def frame(self, seq: int, jpeg: bytes) -> str | None:
+        """Keep a screenshot; the name of its file, or None."""
+        if not (self.frames and self.path):
+            return None
+        path = self.path.with_suffix(f".{seq}.jpg")
+        try:
+            with os.fdopen(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "wb") as fh:
+                fh.write(jpeg)
+        except OSError:
+            return None
+        return path.name
 
     def close(self) -> None:
         if self._fh:
             self._fh.close()
             self._fh = None
+        self.frames = False
 
 
 class RunRecordError(ValueError):

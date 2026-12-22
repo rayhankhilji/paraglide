@@ -13,6 +13,7 @@ provider remembers it for later turns.
 
 from __future__ import annotations
 
+import re
 from typing import AsyncIterator, Sequence
 
 from .base import Frame, Message, ProviderError, ToolSpec
@@ -22,6 +23,8 @@ from .openai_compatible import OpenAICompatibleProvider
 # top of the turn's own max_tokens. Billed only when used.
 REASONING_HEADROOM = 2048
 MANDATORY_REASONING = {"effort": "low", "exclude": True}
+# These always think. Asking them not to costs every task a refused request.
+_THINKS = re.compile(r"anthropic/claude-(?:opus-5\.[56]|sonnet-5\.[56]|fable-5(?:\.\d)?)$")
 
 
 def reasoning_mandatory(exc: ProviderError) -> bool:
@@ -34,6 +37,10 @@ class OpenRouterProvider(OpenAICompatibleProvider):
     vendor = "openrouter"
     # Set after OpenRouter said reasoning cannot be disabled for this model.
     reasoning_required = False
+
+    def __init__(self, model: str, *args, **kwargs):
+        super().__init__(model, *args, **kwargs)
+        self.reasoning_required = bool(_THINKS.match(model))
 
     def headers(self) -> dict[str, str]:
         if not self._key:
@@ -51,6 +58,12 @@ class OpenRouterProvider(OpenAICompatibleProvider):
             # Keep latency low: no reasoning tokens unless the model requires them.
             p["reasoning"] = {"enabled": False}
         p["usage"] = {"include": True}
+        if self.model.startswith("anthropic/"):
+            del p["temperature"]  # the newer ones refuse it
+            for m in p["messages"]:
+                if m["role"] == "system":
+                    # The same instructions go out every turn: cached, they are read, not reprocessed.
+                    m["content"] = [{"type": "text", "text": m["content"], "cache_control": {"type": "ephemeral"}}]
         return p
 
     async def stream(

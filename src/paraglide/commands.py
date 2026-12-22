@@ -65,6 +65,8 @@ VERBS = {
     "open",
     "ink",
     "copy",
+    "play",
+    "fill",
 } | INK_VERBS
 VERB_ALIASES = {
     "doubleclick": "double",
@@ -86,6 +88,10 @@ VERB_ALIASES = {
 # `focus #N`). They act on an accessibility element by its id in the table.
 ELEMENT_VERBS = {"el_press", "el_type", "el_focus"}
 MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "copy"} | ELEMENT_VERBS
+# Lines the brain turns into another one the moment they run: `press "Name"` and
+# `fill "Name" "text"` wait for that element to be on the screen, `play "..."`
+# looks the video up. What comes out is gated like any other line.
+LATE_VERBS = {"named", "play"}
 POINTER = {"move", "click", "double", "drag", "scroll", "inspect"}
 # Mouse drawing in one turn, enforced by the brain where lines run (not only
 # said in the prompt): at most this many strokes (a `drag` line, or a `hold
@@ -107,7 +113,7 @@ COORD_VERBS = POINTER | {"point_at", "circle", "arrow", "highlight", "copy"}
 # refused in code (brain and client), so a verb added later is refused until
 # it is listed here.
 GUIDE_VERBS = {"say", "done", "note", "task", "wait", "inspect"} | SHOW_VERBS
-STRING_VERBS = {"type", "say", "done", "note", "point", "open"}
+STRING_VERBS = {"type", "say", "done", "note", "point", "open", "play"}
 MAX_WAIT_MS = 10_000
 MIN_COPY_PX = 8  # copy X Y W H: smaller than this is a slip, not a picture
 MAX_TYPE_CHARS = 2_000
@@ -354,6 +360,34 @@ def _element_line(verb: str, verb_raw: str, verb_word: str, rest: str, raw: str,
     return Command(kind, args, line, index, source=raw if raw != line else None)
 
 
+MAX_NAME_CHARS = 120
+_NAMED = re.compile(r'^("(?:[^"\\]|\\.)*")\s*(.*)$', re.S)
+
+
+def _named_line(verb: str, rest: str, raw: str, index: int) -> Command | Rejected | None:
+    """`press "Name"`, `fill "Name" "text"`. None: not such a line. A key in
+    quotes (`press "cmd+k"`, `press "return"`) is that key; with a capital
+    (`press "Delete"`) it is the button that says so."""
+    m = _NAMED.match(rest)
+    if m is None:
+        return Rejected(raw, 'fill needs a name and a text: fill "Search" "lofi"', index) if verb == "fill" else None
+    name, tail = _unquote(m[1]).strip(), m[2].strip()
+    if not (0 < len(name) <= MAX_NAME_CHARS and name.isprintable()):
+        return Rejected(raw, f"a name is 1-{MAX_NAME_CHARS} printable chars", index)
+    if verb != "fill":
+        if verb == "press" and not tail and ("+" in name or name == name.lower()) and parse_combo(name):
+            return parse_line(f"press {name}", index=index)
+        return (
+            Rejected(raw, f'{verb} "Name" takes nothing after the name', index)
+            if tail
+            else Command("named", {"name": name, "text": None}, raw, index)
+        )
+    text = _unquote(tail) if len(tail) >= 2 and tail[0] == tail[-1] == '"' else ""
+    if not 0 < len(text) <= MAX_TYPE_CHARS:
+        return Rejected(raw, f'fill "Name" needs a quoted text of 1-{MAX_TYPE_CHARS} chars', index)
+    return Command("named", {"name": name, "text": text}, raw, index)
+
+
 def parse_line(
     line: str, *, width: int | None = None, height: int | None = None, index: int = 0, elements=None
 ) -> Parsed | None:
@@ -411,6 +445,17 @@ def parse_line(
             return bad('point X Y takes an optional quoted label: point X Y "label"')
         return Command("point_at", {"x": xy[0], "y": xy[1], "label": label}, raw, index)
 
+    if (verb == "fill" or (verb in {"press", "click"} and verb_raw in {"press", "click"})) and (
+        verb == "fill" or rest.startswith('"')
+    ):
+        if verb == "fill" and m.group(1)[0].isupper():
+            return None  # "Fill in the form..." is prose
+        if _unterminated_quote(rest):
+            return bad("unterminated quoted string")
+        if (named := _named_line(verb, rest, raw, index)) is not None:
+            return named
+        rest = _unquote(rest)
+
     if verb in INK_VERBS:
         return draw.parse(verb, verb_word, rest, raw, index, in_bounds, (width, height), elements, Command)
 
@@ -429,6 +474,8 @@ def parse_line(
             return bad(f"type text longer than {MAX_TYPE_CHARS} chars")
         if verb == "point" and not (text.strip() and len(text) <= MAX_POINT_CHARS and text.isprintable()):
             return bad(f"point needs one short instruction (1-{MAX_POINT_CHARS} printable chars)")
+        if verb == "play" and not (text.strip() and len(text) <= MAX_NAME_CHARS and text.isprintable()):
+            return bad(f"play needs what to search for (1-{MAX_NAME_CHARS} printable chars)")
         if verb == "open":
             if not (text.strip() and len(text) <= MAX_OPEN_CHARS and text.isprintable()):
                 return bad(f"open needs an app, folder or link (1-{MAX_OPEN_CHARS} printable chars)")

@@ -99,6 +99,47 @@ def _find(table: ElementTable, name: str, roles: frozenset[str], kind: str = "")
     return None if len(ties) > 1 else hits[0]
 
 
+# What an app adds to a name: "Inbox (3)", "Save ⌘S".
+_TAIL = re.compile(r"\s*(?:\(\d+\)|[⌃⌥⇧⌘]+\S{1,3})$")
+
+
+def same_name(a: str, b: str) -> bool:
+    return _key(a) == _key(b)
+
+
+def find(table: ElementTable, name: str, field: bool = False) -> list[int]:
+    """The elements a planner may mean by `name`: with exactly that name
+    ("Save" is not "Don't Save", nor "Delete" "Delete All"). A field may also
+    just have it in its name ("Search" for "Search mail"). One that is on top
+    (an open menu, a dialog) beats what is behind it. More than one id is a
+    tie: nothing is guessed."""
+    want = _key(name)
+    if not want:
+        return []
+    within = re.compile(rf"(?<!\w){re.escape(want)}(?!\w)")
+    hits: list[int] = []
+    close: list[int] = []
+    for n, el in table.elements.items():
+        if el["role"] not in FIELDS if field else el["role"] == "AXStaticText":
+            continue
+        names = {_key(el[k]) for k in ("title", "label", "placeholder", "help") if el.get(k)}
+        if want in names or want in {_key(_TAIL.sub("", x)) for x in names}:
+            hits.append(n)
+        elif field and any(map(within.search, names)):
+            close.append(n)
+    hits = hits or close
+    hits = [n for n in hits if table.elements[n].get("enabled") is not False]
+    if len(hits) > 1 and (top := [n for n in hits if table.elements[n].get("layer")]):
+        hits = top
+    if len(hits) > 1:
+        # A link and the picture or button in it are one target.
+        boxes = [tuple(table.elements[n][k] for k in "xywh") for n in hits]
+        x, y, w, h = max(boxes, key=lambda b: b[2] * b[3])
+        if all(x <= a and y <= b and a + c <= x + w and b + d <= y + h for a, b, c, d in boxes):
+            hits = hits[:1]
+    return hits
+
+
 def _literal(said: str) -> str:
     """The text to type when `said` spells it out, or ""."""
     if m := _QUOTED.match(said):

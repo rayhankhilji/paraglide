@@ -76,6 +76,7 @@ public struct HeldState: Equatable, Sendable {
 
 public enum EventPlanner {
     public static let scrollPxPerLine = 40
+    public static let scrollStep = 3, scrollStepMS = 8, scrollSettleMS = 25
     public static let typeChunk = 20  // CGEventKeyboardSetUnicodeString takes up to 20 UTF-16 units
 
     public enum PlanError: Error, Equatable { case noMapping }
@@ -122,7 +123,18 @@ public enum EventPlanner {
                 let l = -Int((Double(d) / Double(scrollPxPerLine)).rounded())
                 return l != 0 ? l : (d > 0 ? -1 : 1)
             }
-            return [OSEvent(.mouseMove, x: gx, y: gy, flags: f), OSEvent(.scroll, x: gx, y: gy, flags: f, dx: lines(dx), dy: lines(dy))]
+            // As a wheel turns: a few lines at a time, once the view under the
+            // pointer knows it is there. One event with it all is cut short or
+            // dropped by many apps.
+            var evs = [OSEvent(.mouseMove, x: gx, y: gy, flags: f), OSEvent(.sleep, ms: scrollSettleMS)]
+            var (left, down) = (lines(dx), lines(dy))
+            while left != 0 || down != 0 {
+                let (h, v) = (max(-scrollStep, min(scrollStep, left)), max(-scrollStep, min(scrollStep, down)))
+                evs.append(OSEvent(.scroll, x: gx, y: gy, flags: f, dx: h, dy: v))
+                (left, down) = (left - h, down - v)
+                if left != 0 || down != 0 { evs.append(OSEvent(.sleep, ms: scrollStepMS)) }
+            }
+            return evs
         case .type(let text):
             var evs: [OSEvent] = []
             var chunk = ""
