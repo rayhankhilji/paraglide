@@ -1,0 +1,50 @@
+"""What was asked and answered, apart from the connection it was said over.
+
+A task that ends on a question waits here with everything said and done so
+far; the user's answer goes on with it. The app's overlay disconnects each
+time it is put away, so with `keep_conversation` this outlives a session.
+Only in memory, never on disk.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+WAITING_TTL_S = 15 * 60
+
+
+@dataclass
+class Waiting:
+    """A task that ended on a question to the user."""
+
+    task_id: int
+    title: str
+    mode: str
+    user: bool  # the user started it (typed or spoken)
+    dialogue: list[tuple[str, str]]
+    confirmed: list[str]
+    notes: list[str]
+    since: float = field(default_factory=time.monotonic)
+
+
+@dataclass
+class Conversation:
+    # Acting modes: earlier tasks and how they ended, oldest first:
+    # (time.monotonic, mode, request, result, from_user).
+    history: list[tuple[float, str, str, str, bool]] = field(default_factory=list)
+    _waiting: Waiting | None = None
+
+    @property
+    def waiting(self) -> Waiting | None:
+        if self._waiting is not None and time.monotonic() - self._waiting.since > WAITING_TTL_S:
+            self._waiting = None
+        return self._waiting
+
+    @waiting.setter
+    def waiting(self, w: Waiting | None) -> None:
+        self._waiting = w
+
+    def clear(self) -> None:
+        self.history.clear()
+        self._waiting = None

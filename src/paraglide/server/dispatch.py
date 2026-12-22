@@ -191,6 +191,7 @@ class WireGate(SafetyGate):
             else (verdict.reason if verdict.reason.startswith("the focused element") else "")
         )
         what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
+        s.confirming = key
         approved = await s.request(
             key,
             "confirm.request",
@@ -200,10 +201,13 @@ class WireGate(SafetyGate):
             summary=what + (" (held: " + ", ".join(sorted(self.held)) + ")" if self.held else ""),
             countdown_s=60,
         )
+        s.confirming = None
+        self.declined = None if approved is True else what
         await s.label("Working")
         return approved is True
 
     async def finalize(self, cmd, v):
+        self.declined = None  # a no counts for the line it was said to
         v = self.ordered_verdict(cmd, v)
         s = self.s
         await s.emit(
@@ -480,6 +484,7 @@ def client_to_session(at, frame):
 
 class SessionBrain(Brain):
     recording: Recording | None = None
+    declined: str | None = None  # the step the user said no to, when that ended the run
     _recoveries = 0
     stops_on_refused_line = False  # _dispatch below stops or recovers on each line
 
@@ -640,7 +645,11 @@ class SessionBrain(Brain):
                 self._recoveries += 1
                 reason = error[:200] if error.startswith("bad_command") else error.split(":")[0]
                 self.feedback.append(f"{cmd.raw} did not run ({reason}): {hint}")
+            elif self.unheard:
+                # The user said something else instead of yes: that decides.
+                self.feedback.append(f"{cmd.raw} did not run. See what the user said.")
             else:
+                self.declined = getattr(self.gate, "declined", None) if not error else None
                 self.killswitch.trigger(why_it_stopped(cmd, error))
         elif cmd.verb == "note":
             await s.publish_tasks()
@@ -722,6 +731,10 @@ class SessionBrain(Brain):
 
     async def run(self, task):
         result = await super().run(task)
+        s = self.executor.s
+        if s.planner is self:
+            # Nothing reads what the user says from here on: Session.join waits.
+            s.planner, s.ending = None, s.job
         await self.report_updates()
         return result
 

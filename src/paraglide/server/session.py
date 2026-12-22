@@ -42,6 +42,7 @@ from ..tasks import TaskStore
 from ..tasks.routines import Recording
 from ..elements import ElementStore
 from ..types import Frame
+from .conversation import Conversation, Waiting
 from .dispatch import DryRunOnly, MissingKey, SessionBrain, WireGate, WireSink, scripted
 from . import routines
 
@@ -56,6 +57,9 @@ GUIDE_HISTORY = 6  # earlier question/answer pairs a Guide follow-up sees
 # with `connect_early`.
 WARM_VENDORS = {"chatgpt", "codex"}
 HOSTED_WARM_VENDORS = {"anthropic", "openai", "openrouter"}
+DECLINED = "Okay, I didn't do that. What should I do instead?"
+LAST_LINES_S = 2.0
+CONFIRMED_KEPT = 40  # steps a task that waits for an answer still knows it took
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
@@ -379,8 +383,12 @@ class Session:
         # "make it bigger" or "go back to the game" means something. Part of
         # the user's Memory: kept only while memory is on (memory.set with
         # text), dropped when it is cleared, when the mode changes and after
-        # HISTORY_TTL_S. In this session only; never in run logs.
-        self._history = []  # (brain clock, mode, request, result, from_user)
+        # HISTORY_TTL_S. Never on disk or in run logs.
+        self.talk = Conversation()  # the Hub hands the app's own from session to session
+        self.joins = False  # this client says `join`: the user can answer and speak up
+        self.ending = None  # the job whose planner is done
+        self.confirming = None  # the open confirm.request
+        self.planner = None  # the brain of the task that is on, from its start to its last line
         self.guide_history = []  # Guide mode: (question, what was said and shown), oldest first
         self.planning = None  # the Brain of the running task, for draw.event feedback
         self.draw_notes = []  # draw.event feedback that arrived between tasks (next task's hints)
@@ -818,6 +826,14 @@ class Session:
                 if draft:
                     self.begin(d["text"])
                     return
+                join = d.get("join", False)
+                if not isinstance(join, bool) or (join and set(d) - {"text", "join", "pointer"}):
+                    raise ValueError("invalid join flag")
+                if join and self.mode != "guide":
+                    self.joins = True
+                    self.request_pointer = _point(d.get("pointer"))
+                    await self.join(d["text"])
+                    return
                 spoken = d.get("spoken", False)
                 if not isinstance(spoken, bool) or (spoken and replay):
                     raise ValueError("invalid spoken flag")
@@ -867,6 +883,8 @@ class Session:
                 if d["confirm_id"] != getattr(self, "cmd_id", None):
                     self.resolve(d["confirm_id"], d["approved"] is True)
             case "computer.input.nack":
+                if d.get("scope") == "escape":
+                    self.talk.waiting = None  # nor go on with what it asked about
                 await self.stop()
                 if d.get("scope") == "escape":
                     await self.live_stop()  # Esc twice ends the live session too
@@ -883,7 +901,7 @@ class Session:
                 self.aloud = d.get("aloud", False)
                 self.memory = text.strip()
                 if not self.memory:  # Memory turned off or cleared: forget the earlier tasks too
-                    self._history.clear()
+                    self.talk.clear()
             case "answer.insert":
                 await self.insert_answer(d.get("text"))
             case "draw.event":
@@ -952,6 +970,7 @@ class Session:
             # "user": typed, spoken or re-activated in the app. The app's
             # memory keeps only these, never a task the model added.
             origin="user" if t.id in self.user_tasks else "model",
+            **({"waiting": True} if (w := self.talk.waiting) and w.task_id == t.id and t.status == "done" else {}),
         )
 
     def describe_mcp(self, t):
@@ -962,6 +981,7 @@ class Session:
         not read the task as done. "completed", "stopped", and None while it
         is active or queued. state, notes and task_id are unchanged."""
         d = self.describe(t)
+        d.pop("waiting", None)
         if d["state"] == "stopped":
             d["outcome"] = "stopped"
         elif d["state"] == "done":
@@ -1102,20 +1122,55 @@ class Session:
         """(request, result, from_user) of earlier tasks that still count:
         none with Memory off, none from another mode, none older than
         HISTORY_TTL_S. Whatever no longer counts is dropped for good."""
-        now = self.clock.now()
+        now = time.monotonic()
         if not self.memory:
-            self._history.clear()
-        self._history = [h for h in self._history if h[1] == self.mode and now - h[0] <= HISTORY_TTL_S]
-        return [(q, a, user) for _, _, q, a, user in self._history]
+            self.talk.history.clear()
+        self.talk.history[:] = [h for h in self.talk.history if h[1] == self.mode and now - h[0] <= HISTORY_TTL_S]
+        return [(q, a, user) for _, _, q, a, user in self.talk.history]
 
-    def remember(self, t, outcome):
+    def remember(self, request, outcome, user):
         """Keep a finished acting task for follow-ups, only while Memory is on."""
         if not self.memory:
-            self._history.clear()
+            self.talk.history.clear()
             return
         _ = self.history  # expire first
-        self._history.append((self.clock.now(), self.mode, t.title[:300], outcome[:400], t.id in self.user_tasks))
-        del self._history[:-TASK_HISTORY]
+        self.talk.history.append((time.monotonic(), self.mode, request[:600], outcome[:400], user))
+        del self.talk.history[:-TASK_HISTORY]
+
+    @property
+    def waiting(self):
+        """The task whose question the next words of the user answer."""
+        w = self.talk.waiting
+        return w if w is not None and w.mode == self.mode else None
+
+    async def join(self, text):
+        """The user speaks: to the task that is on, to the one that waits for
+        an answer, or else for a new one."""
+        if is_stop(text) and (self.turn_busy() or self.waiting):
+            if w := self.waiting:
+                self.talk.waiting = None
+                self.remember(w.title, "not finished (the user stopped it)", w.user)
+            await self.stop()
+            return
+        b = self.planner
+        if b is not None and self.turn_busy() and not self.stopping:
+            self.drop_draft()
+            b.hear(text)
+            # A question that was open is answered with these words, not with a yes.
+            if self.confirming is not None:
+                self.resolve(self.confirming, False)
+            return
+        if self.ending is not None and self.ending is self.job:
+            # Its last lines need no answer from the client: go on from there.
+            await asyncio.wait({self.job}, timeout=LAST_LINES_S)
+        if self.turn_busy():
+            await self.stop()  # an instant command, or a task saying its last
+        await self.start(text, user=True, resume=self.waiting)
+
+    def carry_on(self, b, w, text):
+        """Give this brain the conversation so far."""
+        b.dialogue = [*w.dialogue, ("user", text)]
+        b.confirmed = list(w.confirmed)
 
     def turn_busy(self):
         """True while a planner task or a Live `act` owns the single turn."""
@@ -1134,7 +1189,7 @@ class Session:
             envs = self.cfg.key_envs.get(vendor) or [vendor.upper() + "_API_KEY"]
             raise MissingKey(vendor, envs[0], self.platform)
 
-    async def start(self, text, mode=None, provider=None, decider=None, key=None, user=False):
+    async def start(self, text, mode=None, provider=None, decider=None, key=None, user=False, resume=None):
         """user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
         remember them. Live delegation, MCP clients and model-added tasks are not."""
@@ -1144,17 +1199,17 @@ class Session:
             # Its request is a moment from going out: this one goes instead.
             self.drafting.cancel()
         try:
-            return await self._start(text, key, mode, provider, decider, user, early)
+            return await self._start(text, key, mode, provider, decider, user, early, resume)
         finally:
             if early is not None:
                 early.drop_head_start()
 
-    async def _start(self, text, key, mode, provider, decider, user, early):
+    async def _start(self, text, key, mode, provider, decider, user, early, resume=None):
         if not text.strip():
             raise ValueError("empty task")
         self.validate_mode(mode or self.mode)
         routine = None
-        if user and key is None and provider is None:
+        if user and key is None and provider is None and resume is None:
             routine = routines.match(self.routines, text)
             if routine and (
                 not self.private_capture or routine.target != self.target_app or (mode or self.mode) == "guide"
@@ -1163,7 +1218,7 @@ class Session:
         # Instant commands ("scroll down", "next tab", ...) run without a model.
         # A task re-activated from the list or sent to a named provider is
         # always planned by the model.
-        if routine is None and key is None and provider is None:
+        if routine is None and key is None and provider is None and resume is None:
             # Browser shortcuts need the app input goes to: the target, else
             # the app the client reports in front (None when it does not say).
             front = self.state.get("frontmost_app")
@@ -1189,7 +1244,16 @@ class Session:
             raise
         if early is not None and key is None and provider is None and routine is None:
             b.head_start, early.head_start = early.head_start, None
-        t = self.tasks.activate(key) if key else self.tasks.add(text, activate=True)
+        self.talk.waiting = None
+        if resume is not None:
+            self.carry_on(b, resume, text)
+            t = self.tasks.activate(resume.task_id)
+            if t is None:  # asked in an earlier session
+                t = self.tasks.add(resume.title, activate=True)
+                for note in resume.notes:
+                    self.tasks.note(note, t.id)
+        else:
+            t = self.tasks.activate(key) if key else self.tasks.add(text, activate=True)
         if self.telemetry:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode)
         if user:
@@ -1197,11 +1261,19 @@ class Session:
         self.stopped.discard(t.id)
         self.asked.discard(t.id)
         self.current = t.id
-        if not routine and user:
+        self.planner = b if routine is None and not b.cfg.guide else None
+        if self.planner is not None and self.cfg.rescue_provider and not provider:
+            b.rescue = lambda: get_provider(self.cfg.rescue_provider, self.cfg)
+        if not routine and user and resume is None:
             self.record(b, t)
         self.job = asyncio.create_task(self.plan(b, t, routine))
-        self.job.add_done_callback(lambda _: b.drop_head_start())  # also when it is stopped before it begins
+        self.job.add_done_callback(lambda _: self.let_go(b))  # also when it is stopped before it begins
         return self.describe(t)
+
+    def let_go(self, b):
+        b.drop_head_start()
+        if self.planner is b:
+            self.planner = None
 
     def drop_draft(self):
         if self.drafting is not None:
@@ -1219,22 +1291,30 @@ class Session:
             return
         front = self.state.get("frontmost_app")
         app = self.target_app or (front if isinstance(front, str) else None)
+        w = self.waiting
         if (
-            routines.match(self.routines, text)
-            or instant.match(text, last_scroll=self.last_scroll, now=self.clock.now(), platform=self.platform, app=app)
-            or self.named_lines(text)
-            or scripted(self.cfg.provider)
+            scripted(self.cfg.provider)
+            or w is None
+            and (
+                routines.match(self.routines, text)
+                or instant.match(
+                    text, last_scroll=self.last_scroll, now=self.clock.now(), platform=self.platform, app=app
+                )
+                or self.named_lines(text)
+            )
         ):
             return  # no planner in these
         notes = self.draw_notes
         try:
             self.require_key(self.cfg.provider)
             self.draft = self.brain(planning=True)
+            if w is not None:
+                self.carry_on(self.draft, w, text)
         except Exception:
             return  # the request itself will say why
         finally:
             self.draw_notes = notes
-        self.drafting = asyncio.create_task(self.draft.begin(1, [], task=text))
+        self.drafting = asyncio.create_task(self.draft.begin(1, [], task=w.title if w else text))
 
     def record(self, b, t):
         """Keep this task's steps, to offer them as a routine when it is done."""
@@ -1341,11 +1421,34 @@ class Session:
                             b.private_hints.append(hint)
                             result = await b.run(routine.request)
                 finally:
-                    self.planning = None
+                    self.planning = self.planner = None
+            if (
+                self.joins
+                and routine is None
+                and getattr(b, "declined", None)
+                and result.status == "stopped"
+                and not self.stopping
+            ):
+                # A no to one step is not the end of the conversation.
+                result.status, result.summary = "asked", DECLINED
+                b.dialogue += [("you", f"May I do this: {b.declined}?"), ("user", "No."), ("you", DECLINED)]
+                await self.emit("say", text=DECLINED)
             if b.cfg.guide:
                 shown = "; ".join(b.confirmed)
                 self.guide_history.append((t.title[:300], shown[:600] or "(nothing)"))
                 del self.guide_history[:-GUIDE_HISTORY]
+            elif (
+                self.joins
+                and t.id in self.user_tasks
+                # Or it broke down on what the user just said.
+                and (
+                    result.status == "asked"
+                    or (result.status == "error" and b.dialogue[-1:] and b.dialogue[-1][0] == "user")
+                )
+            ):
+                self.talk.waiting = Waiting(
+                    t.id, t.title, self.mode, True, b.dialogue, b.confirmed[-CONFIRMED_KEPT:], self.tasks.notes(t.id)
+                )
             else:
                 said = " ".join(b.said[-2:])
                 outcome = result.summary or said or result.status
@@ -1355,11 +1458,12 @@ class Session:
                         if outcome != result.status
                         else f"not finished ({result.status})"
                     )
-                self.remember(t, outcome)
+                self.remember(getattr(b, "asked_for", t.title), outcome, t.id in self.user_tasks)
             # "asked": the model put a question to the user (spoken as a say
             # line); the user answers with a new request. Not a failure.
             if result.status in ("done", "asked"):
-                self.tasks.note(result.summary or result.status, t.id)
+                if self.talk.waiting is None:  # it knows its own question from the conversation
+                    self.tasks.note(result.summary or result.status, t.id)
                 if result.status == "asked":
                     self.asked.add(t.id)
                 if getattr(b, "recording", None) is not None:
@@ -1531,7 +1635,8 @@ class Session:
             else:
                 status = "done"
             if intent.kind == "named":
-                self.remember(t, "; ".join(b.confirmed) if status == "done" else f"not finished ({status})")
+                outcome = "; ".join(b.confirmed) if status == "done" else f"not finished ({status})"
+                self.remember(t.title, outcome, t.id in self.user_tasks)
         except NotNamedNow:
             # Nothing was sent: the model does it, as if no name had matched.
             status = "planned"

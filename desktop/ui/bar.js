@@ -15,6 +15,8 @@ const GLOBE = { ask: [14, 14, 32], run: [11, 11, 24], listen: [14, 14, 32], conf
 const DOT = 6.5;
 const DONE_STAYS_MS = 1800;
 const REPLY_STAYS_MS = 14_000;
+const ASKED_MS = 15 * 60_000; // the brain waits this long for an answer
+const PROMPT = $("text").placeholder;
 const SPOKE = 0.035; // louder than a quiet room
 const PAUSE_MS = 550; // this much silence ends a sentence
 const MORE_MS = 1200; // or this, when it can't have been all
@@ -45,6 +47,10 @@ let hearing = null;
 let spoken = ""; // what is being said aloud, or just was
 let speaking = 0;
 let working = false; // a task is on
+let adding = false; // and the user types something to it
+let asked = null; // it asked something: { text, at }, until the user answers
+let said = ""; // the last thing it said
+let aloud = false; // the last request was spoken
 let can = { mic: false, talk: false };
 const timers = {};
 const mic = new Mic();
@@ -124,6 +130,7 @@ const waiting = () => run("hear", "Listening");
 
 function ask() {
   live = "";
+  $("text").placeholder = adding ? "Add to it, or change it" : asked ? "Your answer" : PROMPT;
   shape("ask", more?.kind === "reply" ? 560 : 640);
 }
 
@@ -151,13 +158,46 @@ function show() {
 
 function open() {
   show();
+  if (asked && performance.now() - asked.at > ASKED_MS) asked = null;
+  if (asked) reply(asked.text);
   ask();
   $("text").focus();
 }
 
+/** It needs an answer: the question stays, and the task waits for it. */
+function asks() {
+  working = adding = false;
+  asked = { text: said, at: performance.now() };
+  if (talking) return speaking ? undefined : waiting();
+  chime(true);
+  if (more?.kind !== "reply") reply(said);
+  clearTimeout(timers.reply);
+  if (aloud && can.mic) return listen(true);
+  ask();
+  $("text").focus();
+  eco.send("asks"); // the keyboard, unless it is in use
+}
+
+/** Say something to the task that is on, while it waits. */
+function add() {
+  adding = true;
+  more = null;
+  ask();
+  $("text").focus();
+}
+function back(keep = false) {
+  adding = false;
+  if (!keep) {
+    $("text").value = "";
+    glass.classList.remove("typed");
+  }
+  eco.send("back");
+  run("busy", $("status").dataset.text ?? "On it");
+}
+
 function hide() {
   if (!shown) return;
-  shown = false;
+  shown = adding = working = false;
   quiet();
   clearTimeout(timers.reply);
   confirm = null;
@@ -174,7 +214,7 @@ function hide() {
 function quiet() {
   if (realtime) eco.invoke("talk", false);
   if (talking) eco.send("free", false);
-  talking = realtime = working = false;
+  talking = realtime = false;
   speaking = 0;
   spoken = "";
   hearing = null;
@@ -186,10 +226,12 @@ function quiet() {
 
 /** Whatever is going on, not any more. */
 function halt() {
-  if (confirm) answer(false);
+  confirm = null; // stopping is its own answer
+  asked = null;
+  adding = false;
   eco.send("stop");
+  working = false;
   if (talking && !realtime) {
-    working = false;
     hush();
     more = null;
     return waiting();
@@ -208,8 +250,10 @@ function hush() {
 }
 
 function leave() {
-  if (confirm) answer(false);
+  confirm = null;
   if (working) eco.send("stop");
+  if (asked) eco.send("dismiss");
+  asked = null;
   chime(false);
   quiet();
   hide();
@@ -245,7 +289,7 @@ async function suggest() {
   const text = $("text").value.trim();
   const mine = ++typing;
   glass.classList.toggle("typed", text !== "");
-  const found = text ? await eco.invoke("search", text) : [];
+  const found = text && !working && !asked ? await eco.invoke("search", text) : [];
   if (mine !== typing || state !== "ask") return;
   hits = found.map((h, i) => ({ kind: "site", ...h, i, hint: h.site ? "Website" : "Open" }));
   if (hits.length) hits.push({ kind: "ask", name: text, hint: "Ask Paraglide" });
@@ -284,11 +328,22 @@ function reply(text, fix) {
   }
   more = { kind: "reply" };
   clearTimeout(timers.reply);
-  if (!fix) timers.reply = setTimeout(() => state === "ask" && !$("text").value && hide(), REPLY_STAYS_MS + text.length * 45);
+  if (!fix) timers.reply = setTimeout(() => state === "ask" && !asked && !working && !$("text").value && hide(), REPLY_STAYS_MS + text.length * 45);
+}
+
+/** The microphone was opened and nothing came of it: back to where it was. */
+function unsaid(text, fix) {
+  quiet();
+  if (!working && text) return problem(text, fix);
+  if (!working && !asked) return hide();
+  if (!working) return reply(asked.text), ask();
+  back();
+  if (text) reply(text, fix), run("busy", $("status").dataset.text ?? "On it");
 }
 
 function problem(text, fix) {
   quiet();
+  working = adding = false;
   confirm = null;
   more = null;
   if (text) reply(text, fix);
@@ -297,9 +352,9 @@ function problem(text, fix) {
 
 // ---- asking
 
-async function submit(said) {
-  const hit = said === undefined && more?.kind === "hits" ? hits[chosen] : null;
-  const text = said ?? $("text").value.trim();
+async function submit(voice) {
+  const hit = voice === undefined && more?.kind === "hits" ? hits[chosen] : null;
+  const text = voice ?? $("text").value.trim();
   if (!text) return;
   typing++;
   if (hit && hit.kind !== "ask") {
@@ -309,8 +364,12 @@ async function submit(said) {
   $("text").value = "";
   glass.classList.remove("typed");
   more = null;
+  aloud = voice !== undefined;
+  const joins = working;
+  adding = false;
+  asked = confirm = null; // words are no yes
   working = true;
-  run("busy", "On it");
+  run("busy", joins ? "Got it" : "On it");
   const got = await eco.invoke("ask", text);
   if (got.stopped || !shown) return;
   if (got.opened) {
@@ -323,6 +382,7 @@ async function submit(said) {
     if (talking && !got.fix) return working = false, speak(got.problem);
     $("text").value = talking ? "" : text;
     glass.classList.toggle("typed", !talking);
+    if (joins) return unsaid(got.problem, got.fix);
     problem(got.problem, got.fix);
   }
 }
@@ -354,9 +414,9 @@ function words(text, small) {
 }
 
 /** One thing said, then done: the microphone button. */
-async function listen() {
+async function listen(answering = false) {
   show();
-  more = null;
+  if (!answering) more = null;
   live = "";
   words("Listening", true);
   shape("listen", 520);
@@ -368,13 +428,13 @@ async function attend() {
   const mine = (hearing = { since: 0, loud: 0, said: 0, text: "" });
   const trouble = await eco.invoke("listen");
   if (mine !== hearing) return false;
-  if (trouble) problem(trouble.problem, trouble.fix);
+  if (trouble) unsaid(trouble.problem, trouble.fix);
   return !trouble;
 }
 
 async function openMic() {
   const works = await mic.open(hear);
-  if (!works && shown) problem("EcoGPT can't use the microphone yet.", "microphone");
+  if (!works && shown) unsaid("EcoGPT can't use the microphone yet.", "microphone");
   return works;
 }
 
@@ -390,13 +450,13 @@ function hear({ pcm, peak }) {
     if (!speaking) hearing.spoke = true;
   }
   const { text } = hearing;
-  const unsaid = unfinished(text);
-  if (now - hearing.said > DRAFT_MS && !unsaid && mayDraft(text)) eco.send("draft", (hearing.drafted = text));
-  const pause = hearing.whole ? WHOLE_MS : unsaid ? MORE_MS : PAUSE_MS;
+  const partial = unfinished(text);
+  if (now - hearing.said > DRAFT_MS && !partial && mayDraft(text)) eco.send("draft", (hearing.drafted = text));
+  const pause = hearing.whole ? WHOLE_MS : partial ? MORE_MS : PAUSE_MS;
   if (hearing.spoke && now - hearing.loud > pause && now - hearing.said > pause * 0.8) heardAll();
   else if (hearing.spoke || now - hearing.since < (talking ? FRESH_MS : NOBODY_MS)) return;
   else if (talking) attend();
-  else hide();
+  else unsaid();
 }
 
 /** Worth asking the model about already: a new request, and not for the bar. */
@@ -427,8 +487,9 @@ function heard(text) {
   if (spoken && isEcho(text, spoken)) return;
   const means = order(text);
   if (means === "leave") return leave();
-  if (confirm) return ["yes", "no", "stop"].includes(means) ? answer(means === "yes") : undefined;
   if (means === "stop") return halt();
+  if (confirm && (means === "yes" || means === "no")) return answer(means === "yes");
+  confirm = null; // neither: the task hears it, and does not take it for a yes
   hush();
   submit(text);
 }
@@ -481,11 +542,11 @@ $("text").addEventListener("pointerdown", () => {
   eco.send("focus");
 });
 document.querySelector("form").addEventListener("submit", (e) => (e.preventDefault(), submit()));
-$("mic").addEventListener("click", listen);
+$("mic").addEventListener("click", () => listen(Boolean(asked)));
 $("talk").addEventListener("click", talk);
 $("stop").addEventListener("click", halt);
 $("leave").addEventListener("click", leave);
-$("cancel").addEventListener("click", () => (quiet(), hide()));
+$("cancel").addEventListener("click", () => unsaid());
 $("send").addEventListener("click", heardAll);
 $("yes").addEventListener("click", () => answer(true));
 $("no").addEventListener("click", () => answer(false));
@@ -494,7 +555,12 @@ addEventListener("keydown", (e) => {
     if (confirm) answer(false);
     else if (talking) leave();
     else if (state === "run") halt();
-    else hide();
+    else if (working) back();
+    else {
+      if (asked) eco.send("dismiss");
+      asked = null;
+      hide();
+    }
   }
   if (more?.kind === "hits" && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
     e.preventDefault();
@@ -502,17 +568,27 @@ addEventListener("keydown", (e) => {
   }
 });
 // Clicking anywhere else puts it away, unless it has something to do or show.
-addEventListener("blur", () => state === "ask" && more?.kind !== "reply" && !speaking && shown && hide());
+addEventListener("blur", () => {
+  if (adding && state === "ask") return back(true); // its Stop button again; the words are kept
+  if (state === "ask" && !working && !asked && more?.kind !== "reply" && !speaking && shown) hide();
+});
 
 // ---- the engine
 
-// The shortcut opens it, stops it, or puts it away.
+// The shortcut opens it, lets the user say something to the task that is on,
+// or puts it away.
 eco.on("toggle", () => {
   if (!shown) return open();
   if (talking) return leave();
+  if (confirm) return;
+  if (adding) return back();
+  if (state === "run" && working) return add();
   if (state !== "ask") return halt();
+  if (asked && document.activeElement !== $("text")) return $("text").focus();
   hide();
 });
+$("status").addEventListener("click", () => state === "run" && working && !talking && (eco.send("focus"), add()));
+eco.on("forget", () => (asked = null));
 eco.on("talk", talk);
 eco.on("leave", () => shown && (talking ? leave() : hide()));
 eco.on("fill", (text) => {
@@ -531,7 +607,7 @@ eco.on("heard", ({ text, final, whole }) => {
   if (final) {
     if (!shown) return;
     if (text.trim()) return heard(text.trim());
-    if (!talking) problem("Paraglide didn't catch that. Try again, or type it.");
+    if (!talking) unsaid("Paraglide didn't catch that. Try again, or type it.");
     return;
   }
   if (!hearing || text === hearing.text) return;
@@ -546,7 +622,7 @@ eco.on("heard", ({ text, final, whole }) => {
   if (order(text) === "stop" && (working || confirm)) return heardAll(); // at once
   if (!confirm) run("hear", text, true);
 });
-eco.on("deaf", ({ problem: why, fix }) => problem(why, fix));
+eco.on("deaf", ({ problem: why, fix }) => unsaid(why, fix));
 eco.on("voice", (pcm) => {
   if (realtime) level.to(clamp(speaker.play(pcm) * 1.6));
 });
@@ -587,12 +663,14 @@ eco.on("event", ({ type, data }) => {
     realtime = false;
     return can.mic ? attend() : problem(`Speech isn't available right now. ${data.error ?? ""}`.trim());
   }
+  if (type === "say") said = data.text;
   if (type === "say" && !realtime) {
     if (talking) return speak(data.text);
     reply(data.text);
-    return working ? run("busy", $("status").dataset.text ?? "On it") : ask();
+    return working && !adding ? run("busy", $("status").dataset.text ?? "On it") : ask();
   }
   if (type === "confirm.request") {
+    adding = false;
     const length = data.countdown_s * 1000;
     confirm = { id: data.confirm_id, length, until: performance.now() + length };
     $("ask-what").textContent = question(data.summary);
@@ -607,14 +685,15 @@ eco.on("event", ({ type, data }) => {
   }
   // Answered some other way, or the task ended under it: the question goes.
   const ended = type === "task.updated" && isOver(data);
-  if (ended) working = false;
+  if (ended && data.waiting && !realtime) return (confirm = null), asks();
+  if (ended) working = adding = false;
   if (type === "task.updated" && !ended) why = "";
   if (confirm && (ended || (type === "computer.safety.finished" && data.withdrawn))) {
     confirm = null;
     run("busy", "Working");
   }
   if (realtime) return confirm ? undefined : heardLive(type, data);
-  if (confirm || state === "listen") return;
+  if (confirm || adding || state === "listen") return;
   if (type === "computer.commands") {
     const step = data.steps.filter((s) => !isQuiet(s.line)).at(-1);
     if (step) run("busy", describe(step.line));

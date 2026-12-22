@@ -422,6 +422,9 @@ pub struct TaskUpdated {
     pub task_id: Value,
     pub state: String,
     pub title: String,
+    /// It ended on a question to the user.
+    #[serde(default)]
+    pub waiting: bool,
 }
 
 /// A decoded brain event. Events this skeleton does not act on stay `Other`.

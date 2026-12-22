@@ -67,6 +67,7 @@ from .stream_guard import StreamGuard
 # A screen that has not reacted for this long often never will: the next
 # request goes out, and is dropped if the screen reacts after all.
 HEAD_START_AFTER_S = 0.3
+QUESTION_MARKS = "?？؟"
 CARET_WIDE = 4  # a blinking caret is this wide at most, a checkbox is not
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
 # How long a run or batch that ends on an error, a cancel or a closed
@@ -481,6 +482,14 @@ class Brain:
         self.confirmed: list[str] = []
         self.feedback: list[str] = []
         self.transcript: list[str] = []
+        # What was said since the task began, in order: ("user" or "you", text).
+        self.dialogue: list[tuple[str, str]] = []
+        self._heard = 0  # how much of it the planner has seen
+        self._turn_task: asyncio.Task | None = None
+        self._redirected = False  # the turn was dropped for what the user just said
+        self._told = False  # the last turns only said something, and it was no question
+        # A stronger planner for a task this one is stuck on: () -> Provider.
+        self.rescue: Callable[[], Provider] | None = None
         self.hints: list[str] = []
         # Hints that go to the model but stay out of run logs (the user's memory).
         self.private_hints: list[str] = []
@@ -581,6 +590,30 @@ class Brain:
                 self._log("refocus", line="", result="pending_cleared", reason=reason)
         self.interrupted.set()
         self._log("interrupt", reason=reason)
+
+    @property
+    def asked_for(self) -> str:
+        """The task as the user has put it by now, on one line."""
+        said = [" ".join(text.split()) for who, text in self.dialogue if who == "user"]
+        return self.task + (f" (then the user said: {' / '.join(said)})" if said else "")
+
+    @property
+    def unheard(self) -> bool:
+        """The user said something the planner has not seen yet."""
+        return self._heard < len(self.dialogue)
+
+    def hear(self, text: str) -> None:
+        """The user says something while the task goes on: the next request to
+        the planner has it. Lines written before it that have not run never do."""
+        self.dialogue.append(("user", text))
+        turn = self._turn_task
+        if turn is None or turn.done():
+            return
+        if self._turn_commands == 0:
+            self._redirected = True
+            turn.cancel()
+        else:
+            self.interrupt("new words")
 
     def add_utterance(self, text: str) -> None:
         """Final transcript. If the task started from a partial, upgrade it."""
@@ -1395,7 +1428,7 @@ class Brain:
             self._done_summary = cmd.args["text"] or "done"
 
         if assessment is None:
-            context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
+            context = f"Task: {self.asked_for}\nRecent: {'; '.join(self.confirmed[-4:])}"
             plan = self._plan(cmd)
             assessment = asyncio.ensure_future(self.gate.assess(cmd, frame, context, **plan))
         mouse = cmd.verb in ("hold", "release") and cmd.args.get("key") == "mouse"
@@ -1461,7 +1494,7 @@ class Brain:
             # and the user if it asks), then send it without the flag.
             self.print(f"  {cmd.raw}: AX focus failed, checking it the normal way")
             self._log("fast_path_fallback", line=cmd.raw)
-            context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
+            context = f"Task: {self.asked_for}\nRecent: {'; '.join(self.confirmed[-4:])}"
             again = await self.gate.assess(cmd, frame, context, allow_fast=False, **(plan or {}))
             verdict = await self._finalize(cmd, again)
             timing.extra["verdict"] = verdict.action
@@ -1763,6 +1796,7 @@ class Brain:
             tasks_summary=self.tasks.summary(),
             notes=self.tasks.notes(a.id) if a and a.status != "done" else [],  # notes(None) includes every task
             transcript=self.transcript,
+            dialogue=self.dialogue,
             cursor_px=cursor_px,
             hints=self.hints,
             dry_run=self.cfg.dry_run,
@@ -1887,6 +1921,7 @@ class Brain:
             ):
                 t.feedback_t = request_t
         messages, images, logged = self._question(turn, frames, table, self.feedback)
+        self._heard = len(self.dialogue)
         self.feedback = []
         self.extra_images = []
         self.print(
@@ -1984,7 +2019,7 @@ class Brain:
                     line_done_t=now,
                 )
                 self.print(f"cmd {turn}.{n_cmds}  {p.raw}")
-                context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
+                context = f"Task: {self.asked_for}\nRecent: {'; '.join(self.confirmed[-4:])}"
                 plan = self._plan(p)
                 assessment = asyncio.create_task(self.gate.assess(p, frame, context, **plan))
                 assessments.append(assessment)
@@ -2105,9 +2140,21 @@ class Brain:
         return n_cmds, stopped or self.killswitch.stopped
 
     def _asked(self) -> bool:
-        """This turn said something and did nothing else: no action, no wait,
-        no pointing or inspecting, no done."""
-        return "say" in self._turn_verbs and self._turn_verbs <= {"say", "note", "task"}
+        """This turn put a question to the user: it said something and did
+        nothing else, no action, no wait, no pointing or inspecting, no done.
+        "Opening Spotify" is no question: a planner that stops there is told to
+        go on, once."""
+        if "say" not in self._turn_verbs or not self._turn_verbs <= {"say", "note", "task"}:
+            self._told = False
+            return False
+        if self._told or any(mark in self.said[-1] for mark in QUESTION_MARKS):
+            return True
+        self._told = True
+        self.feedback.append(
+            f"You said {self.said[-1][:200]!r} and did nothing, so nothing happened. Take the next step now. If that "
+            "was all the user wanted, write done. If you need the user, ask one question with say."
+        )
+        return False
 
     def _repeats(self, cmd: Command) -> bool:
         """Record an action line; True when it should not run: the last two
@@ -2183,7 +2230,7 @@ class Brain:
                 continue
             plan = "; ".join(self.confirmed[-6:]) or self.task
             answers = await self._decide(
-                [dq.needs_replan()], text=f"Task: {self.task}\nPlan so far: {plan}", images=[f]
+                [dq.needs_replan()], text=f"Task: {self.asked_for}\nPlan so far: {plan}", images=[f]
             )
             if answers and (answers[0].probability or 0) >= 0.6:
                 self.print(f"needs_replan p={answers[0].probability:.2f}: stopping this turn")
@@ -2415,7 +2462,7 @@ class Brain:
         changes = getattr(self.ring, "changes", 0)
         answers = await self._decide(
             [dq.step_done()],
-            text=f"Task: {self.task}\nExpected effect: everything the task asks for is complete."
+            text=f"Task: {self.asked_for}\nExpected effect: everything the task asks for is complete."
             + await self._app_state(frame),
             images=[frame],
         )
@@ -2448,7 +2495,7 @@ class Brain:
             return None
         answers = await self._decide(
             [dq.step_done()],
-            text=f"Task: {self.task}\nExpected effect: {summary}" + await self._app_state(frame),
+            text=f"Task: {self.asked_for}\nExpected effect: {summary}" + await self._app_state(frame),
             images=[frame],
         )
         if not answers or answers[0].probability is None:
@@ -2464,7 +2511,14 @@ class Brain:
         A run that acts holds the acting lock (safety/acting.py) throughout."""
         with self.acting():
             try:
-                return await self._run(task)
+                result = await self._run(task)
+                while True:
+                    if self.unheard and result.status not in ("stopped", "error"):
+                        result = await self._run(task)  # said while the last step was being checked
+                    elif result.status == "stuck" and self.rescue is not None:
+                        result = await self._rescued(task, result)
+                    else:
+                        return result
             except BaseException:
                 for w in self._watchers:
                     w.cancel()
@@ -2484,8 +2538,29 @@ class Brain:
         Guide); AgentActing when another run holds it."""
         return acting() if not self.cfg.dry_run and not self.cfg.guide else nullcontext()
 
+    async def _rescued(self, task: str, stuck: RunResult) -> RunResult:
+        """The rest of the task with the stronger planner, once."""
+        rescue, self.rescue = self.rescue, None
+        try:
+            self.provider = rescue()
+            self.space = coordinate_space(self.provider, self.cfg.coordinate_space)
+        except Exception as exc:
+            self._log("rescue", error=error_text(exc, limit=200))
+            return stuck
+        self.print(f"stuck: {self.provider.name} goes on")
+        self._log("rescue", provider=self.provider.name)
+        self._prev_actions = []
+        self.feedback.append(
+            f"Another model got stuck here ({stuck.error}). Look at the screen afresh and take another way."
+        )
+        result = await self._run(task)
+        # Not on this key, or busy: what stopped the task is still the reason.
+        return stuck if result.status == "error" and self._model_failed and not result.commands else result
+
     async def _run(self, task: str) -> RunResult:
         self.task = task
+        self._done_summary = None
+        self._repeat_streak = self._refused_streak = 0
         start = self.clock.now()
         if self.tasks.active() is None:
             if self.note_task_id is None:
@@ -2553,7 +2628,8 @@ class Brain:
             # _turn hands these to the model and clears them; a turn planned
             # again after a model blip gets them back.
             feedback_before, images_before = list(self.feedback), list(self.extra_images)
-            turn_task = asyncio.create_task(self._turn(turn))
+            self._redirected = False
+            turn_task = self._turn_task = asyncio.create_task(self._turn(turn))
             if early is not None:
                 try:
                     p = await early
@@ -2574,6 +2650,15 @@ class Brain:
                 self._hold = None
             try:
                 n, stopped = await turn_task
+            except asyncio.CancelledError:
+                if not self._redirected or asyncio.current_task().cancelling():
+                    turn_task.cancel()
+                    raise
+                # Nothing of it ran: the same turn again, with the new words.
+                self._redirected = False
+                self.feedback, self.extra_images = feedback_before, images_before
+                turn -= 1
+                continue
             except Exception as exc:
                 unreadable = self._model_failed and unreadable_reply(exc)
                 if unreadable and not reread and self._turn_commands == 0 and not self.killswitch.stopped:
@@ -2641,6 +2726,8 @@ class Brain:
                 # turn would only ask again on the same screen; the user
                 # answers with a new request.
                 result.status, result.summary = "asked", self.said[-1]
+                self.dialogue.append(("you", self.said[-1]))
+                self._heard += 1
                 self._log("asked", turn=turn, said=self.said[-1])
                 break
             if self._done_summary is not None:

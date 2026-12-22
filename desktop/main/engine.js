@@ -15,7 +15,9 @@ const ESCAPE_SETTLES_MS = 400;
 const LEAVES_MS = 1500;
 // A task ends when it is done, or goes round in circles: these only catch one
 // that would go on for good.
-const LIMITS = { PARAGLIDE_MAX_TURNS: "80", PARAGLIDE_MAX_SECONDS: "1800" };
+// A check of a step gets the time to come back: without it, words like "reply"
+// in the request would have every click asked about.
+const LIMITS = { PARAGLIDE_MAX_TURNS: "80", PARAGLIDE_MAX_SECONDS: "1800", PARAGLIDE_RISK_TIMEOUT_S: "8" };
 
 /** The brain's Python and the client: bundled, or this checkout's builds. */
 export function locate(resources, checkout) {
@@ -103,7 +105,7 @@ export class Engine extends EventEmitter {
         // Named, or the brain keeps these on its offline fallbacks.
         ...(options.decider ? ["--decider", options.decider] : []), ...(options.stt ? ["--stt", options.stt] : [])],
       // The brain exits when its stdin closes, so it never outlives the app.
-      { ...process.env, PYTHONPATH: "", PYTHONHOME: undefined, PYTHONDONTWRITEBYTECODE: this.paths.sealed ? "1" : undefined, ...options.keys, PARAGLIDE_OWNER_TOKEN: brain.token, PARAGLIDE_CONNECT_EARLY: "1", PARAGLIDE_HEAD_START: "1", ...LIMITS, PARAGLIDE_EXIT_WITH_APP: "1" });
+      { ...process.env, PYTHONPATH: "", PYTHONHOME: undefined, PYTHONDONTWRITEBYTECODE: this.paths.sealed ? "1" : undefined, ...options.keys, PARAGLIDE_OWNER_TOKEN: brain.token, PARAGLIDE_CONNECT_EARLY: "1", PARAGLIDE_HEAD_START: "1", PARAGLIDE_KEEP_CONVERSATION: "1", ...LIMITS, PARAGLIDE_RESCUE_PROVIDER: options.rescue, PARAGLIDE_EXIT_WITH_APP: "1" });
     for (const until = Date.now() + START_WAIT_MS; !(await answers(brain.port)); ) {
       if (brain !== this.brain) return false;
       if (child.exitCode !== null || Date.now() > until) return this.#fail(brain, "failed", child.said.at(-1));
@@ -120,6 +122,7 @@ export class Engine extends EventEmitter {
     if (!(await this.warm(options)) || run !== this.run) return;
     const brain = (run.brain = this.brain);
     const relay = (run.relay = new Relay({ brainUrl: `ws://127.0.0.1:${brain.port}/v1/session`, ownerToken: brain.token, draws: STAYS }));
+    relay.hold(this.held === true);
     relay.on("message", (type, data) => this.emit("message", type, data));
     for (const name of ["move", "draw", "voice", "blocked", "escaped", "landed"]) relay.on(name, (d) => this.emit(name, d));
     if (STAYS) {
@@ -137,7 +140,9 @@ export class Engine extends EventEmitter {
   /** Give Paraglide a task. False when it can't take one now. */
   ask(text) {
     const run = this.run;
-    if (STAYS || run?.relay?.ready) return this.send("input.text.append", { text });
+    // Lines from before these words must not run after them.
+    run?.relay?.handBack();
+    if (STAYS || run?.relay?.ready) return this.send("input.text.append", { text, join: true });
     if (!run?.url || run.task) return false;
     run.task = this.#spawn(run.brain, this.paths.client, clientArgs(run.url, run.brain.options, text), process.env, (code) => {
       const said = run.task.said.at(-1);
@@ -203,6 +208,12 @@ export class Engine extends EventEmitter {
       c.stdin.end();
       c.kill();
     }
+  }
+
+  /** The user is typing to Paraglide: its own clicks and keys wait. */
+  hold(yes) {
+    this.held = yes;
+    this.run?.relay?.hold(yes);
   }
 
   /** Stop the task, keep the engine. */

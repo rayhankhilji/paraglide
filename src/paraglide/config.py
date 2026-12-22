@@ -103,6 +103,8 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # Where the screen and the voice go: a cloned repo must not pick
         # another company than the one the user chose.
         "provider",
+        "rescue_provider",
+        "keep_conversation",
         "stt",
         "stt_early",
         # Live mode streams screen frames and the microphone to live_provider,
@@ -226,6 +228,11 @@ class Config:
     # `draft`) and while the screen settles. A few more requests, each dropped
     # unless the turn would have asked the same (brain/head_start.py).
     head_start: bool = False
+    # The app's sessions share one conversation (server/conversation.py), so an
+    # answer still reaches the task that asked after the overlay was put away.
+    keep_conversation: bool = False
+    # Takes over, once, a task the planner is stuck on. "" = nobody.
+    rescue_provider: str = ""
     # Ask before irreversible, high-risk actions (send, delete, pay,
     # credentials). False: ask only before quit and close shortcuts; deny
     # rules still apply. Only the app

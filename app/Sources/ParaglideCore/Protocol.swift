@@ -381,6 +381,8 @@ public struct InputTextAppend: Codable, Equatable, Sendable {
     /// What the user has said so far: the planner may be asked early, and
     /// nothing starts or runs.
     public var draft: Bool? = nil
+    /// Said to the task that is on or waits for an answer, else a new task.
+    public var join: Bool? = nil
     public init(text: String, replay: Bool? = nil, spoken: Bool? = nil) {
         self.text = text
         self.replay = replay
@@ -648,6 +650,8 @@ public struct TaskUpdated: Codable, Equatable, Sendable {
     /// "user" when the user started it (typed, spoken, re-activated); "model"
     /// for a task the model added. Memory keeps only "user" tasks.
     public var origin: String?
+    /// It ended on a question to the user; the answer goes on with it.
+    public var waiting: Bool? = nil
     public init(taskID: String, state: String, title: String, notes: [String]? = nil, origin: String? = nil) {
         self.task_id = taskID
         self.state = state
@@ -676,6 +680,7 @@ public struct TaskUpdated: Codable, Equatable, Sendable {
             notes = nil
         }
         origin = try? c.decode(String.self, forKey: .origin)
+        waiting = try? c.decode(Bool.self, forKey: .waiting)
         routine = try? c.decode(RoutinePlan.self, forKey: .routine)
     }
 }

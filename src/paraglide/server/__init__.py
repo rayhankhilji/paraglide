@@ -24,6 +24,7 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly, MissingKey
+from .conversation import Conversation
 from .session import Session
 
 
@@ -102,6 +103,7 @@ class Hub:
         # starting block is per process, so a task id from before a brain
         # restart cannot name a task of the new process either (public #1159).
         self.task_ids = functools.partial(next, itertools.count(_task_id_start()))
+        self.talk = Conversation()  # the app's, over all its sessions
         self._nonces = set()  # owner nonces already used: a proof is good once
         self._control_tasks: set[asyncio.Task] = set()  # control requests in flight
 
@@ -149,6 +151,8 @@ class Hub:
                 return
             s.owner = proof is not None
             s.owner_proof = proof
+            if s.owner and self.cfg.keep_conversation:
+                s.talk = self.talk
             await s.create(first["data"])
             self.sessions.add(s)
             async for msg in ws:

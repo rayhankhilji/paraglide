@@ -4,9 +4,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { WebSocket } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import { Engine, locate } from "../main/engine.js";
-import { toDesktop } from "../main/relay.js";
+import { Relay, toDesktop } from "../main/relay.js";
 
 test("a frame pixel lands on the right display", () => {
   const displays = [{ id: 1, width_pt: 1512, height_pt: 982, origin: [0, 0] }, { id: 2, width_pt: 1920, height_pt: 1080, origin: [1512, 0] }];
@@ -45,4 +45,48 @@ test("the real brain and client run a task, rest, and wake at once", { skip: !bu
     assert.equal(engine.state, "off");
   }
   assert.ok(moves.length > 0, "the cursor was told where to go");
+});
+
+test("while the user types to Paraglide its keys wait, and a stop drops them", async (t) => {
+  const brainEnd = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+  await once(brainEnd, "listening");
+  const relay = new Relay({ brainUrl: `ws://127.0.0.1:${brainEnd.address().port}/` });
+  const client = new WebSocket(await relay.listen());
+  t.after(() => (relay.close(), client.terminate(), brainEnd.clients.forEach((c) => c.terminate()), brainEnd.close()));
+  const [brain] = await once(brainEnd, "connection");
+  const got = [];
+  client.on("message", (raw) => got.push(JSON.parse(raw)));
+  if (client.readyState !== WebSocket.OPEN) await once(client, "open");
+  const say = (type, data) => brain.send(JSON.stringify({ type, data }));
+  const line = (id, text) => say("computer.commands", { cmds: [{ cmd_id: id, line: text }] });
+  /** The commands that came through before a message sent now. */
+  const settled = async () => {
+    say("clock.report", {});
+    while (!got.some((m) => m.type === "clock.report")) await new Promise((ok) => setTimeout(ok, 2));
+    return got.splice(0).flatMap((m) => m.data.cmds?.map((c) => c.cmd_id) ?? []);
+  };
+  say("session.created", {});
+  relay.hold(true);
+  line("a", 'say "one moment"');
+  line("b", "press return");
+  assert.deepEqual(await settled(), ["a"], "words pass, keys do not");
+  relay.hold(false);
+  assert.deepEqual(await settled(), ["b"]);
+  relay.hold(true);
+  line("c", "press return");
+  await settled();
+  say("computer.label.updated", { label: "Paused" });
+  await settled();
+  relay.hold(false);
+  assert.deepEqual(await settled(), [], "nothing runs after a stop");
+
+  relay.hold(true);
+  line("d", "click 5 5");
+  await settled();
+  const answer = once(brain, "message");
+  relay.handBack(); // the user said "no, don't"
+  relay.hold(false);
+  const { results } = JSON.parse((await answer)[0]).data;
+  assert.deepEqual(results.map((r) => [r.cmd_id, r.ok, r.error]), [["d", false, "stale_target"]]);
+  assert.deepEqual(await settled(), [], "what it was going to do before is not done after");
 });

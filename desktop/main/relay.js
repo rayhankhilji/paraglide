@@ -21,10 +21,13 @@ export function toDesktop(target, frame, displays) {
 }
 
 const KEPT_FRAMES = 64;
+const HELD_MS = 15_000; // the brain waits 30 s for a line
 const BLOCKED = "input_blocked"; // macOS dropped a click
 const AUDIO_IN = 2;
 const VOICE_OUT = 3;
 const HEAD_BYTES = 13;
+
+const acts = (line) => !/^\s*(?:say|done|note|task|inspect|wait)\b/i.test(line) && !isDrawing(line);
 
 /** Events: open, message(type, data) with `at` on commands that have a place, move({ x, y }), draw(drawing), voice(pcm), escaped, blocked, closed(reason). */
 export class Relay extends EventEmitter {
@@ -38,6 +41,34 @@ export class Relay extends EventEmitter {
     this.drawings = new Map(); // sent to the client, not answered yet
     this.displays = [];
     this.audioSeq = 0;
+    this.held = []; // lines for the client that wait: [message, timer]
+  }
+
+  /** While the user types to Paraglide, no line reaches the client. One that
+   * waits too long is handed back, and planned again on what is there then. */
+  hold(yes) {
+    this.holding = yes;
+    if (yes) return;
+    for (const [m, timer] of this.held.splice(0)) {
+      clearTimeout(timer);
+      if (this.client?.readyState === WebSocket.OPEN) this.client.send(JSON.stringify(m));
+    }
+  }
+  #forget() {
+    for (const [, timer] of this.held.splice(0)) clearTimeout(timer);
+  }
+  #keep(m) {
+    this.held.push([m, setTimeout(() => this.handBack(m), HELD_MS)]);
+    return null;
+  }
+  /** What waits (or only `one` of it) never runs: the brain plans again. */
+  handBack(one) {
+    for (const [m, timer] of this.held.filter(([m]) => !one || m === one)) {
+      clearTimeout(timer);
+      const results = m.data.cmds.map(({ cmd_id }) => ({ cmd_id, at: this.clientNow ?? 0, ok: false, error: "stale_target" }));
+      this.send("computer.command.results", { results });
+    }
+    this.held = one ? this.held.filter(([m]) => m !== one) : [];
   }
 
   async listen() {
@@ -66,6 +97,7 @@ export class Relay extends EventEmitter {
       if (out !== null && client.readyState === WebSocket.OPEN) client.send(out, { binary });
     });
     const end = (why) => {
+      this.#forget();
       client.close();
       brain.close();
       if (this.client !== client) return;
@@ -81,6 +113,7 @@ export class Relay extends EventEmitter {
 
   #fromClient(raw) {
     const m = JSON.parse(raw);
+    if (typeof m.ts === "number") this.clientNow = m.ts;
     if (m.type === "session.create") {
       this.displays = m.data.displays ?? [];
       if (this.draws) m.data.capabilities = [...(m.data.capabilities ?? []), "draw"];
@@ -144,7 +177,10 @@ export class Relay extends EventEmitter {
       const drawing = place(`box ${x} ${y} ${w} ${h}`, (px, py) => toDesktop({ x: px, y: py }, this.#frame(), this.displays));
       if (drawing) this.emit("draw", { ...drawing, ms: m.data.ttl_ms });
     }
+    // The task ended or was stopped: what still waits must not run after it.
+    if (m.type === "computer.label.updated" && ["Paused", "Listening"].includes(m.data.label)) this.#forget();
     this.emit("message", m.type, m.data);
+    if (m.type === "computer.commands" && this.holding && m.data.cmds.some((c) => acts(c.line))) return this.#keep(m);
     // The interface asks the user; the client would answer from a fixed policy.
     return m.type === "confirm.request" ? null : raw;
   }
@@ -162,6 +198,7 @@ export class Relay extends EventEmitter {
   }
 
   send(type, data = {}) {
+    if (type === "computer.input.nack") this.#forget();
     if (!this.ready || this.brain?.readyState !== WebSocket.OPEN) return false;
     this.brain.send(JSON.stringify({ type, data }));
     return true;

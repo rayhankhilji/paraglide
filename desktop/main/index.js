@@ -10,7 +10,7 @@ import { switchesInput } from "./keys.js";
 import { Log } from "./log.js";
 import { Ear, HEARS } from "./voice.js";
 
-const { BrowserWindow, Menu, Tray, WebContentsView, app, globalShortcut, desktopCapturer, ipcMain, nativeImage, nativeTheme, screen, session, shell, systemPreferences } = electron;
+const { BrowserWindow, Menu, Tray, WebContentsView, app, globalShortcut, desktopCapturer, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences } = electron;
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MAC = process.platform === "darwin";
@@ -21,6 +21,7 @@ const BAR = { width: 760, height: 640 };
 const CLICK_LANDS_MS = 25_000; // at most: until the client says it has clicked
 const HAND_RESTS_MS = 310; // just less than the client waits for, before it clicks
 const POINTER_MS = 16;
+const HANDS_FREE_S = 2; // typing nothing for this long: a question may take the keyboard
 const READY_WAIT_MS = 30_000;
 const page = (name) => join(ROOT, "ui", `${name}.html`);
 const local = { preload: join(ROOT, "main/preload.cjs"), contextIsolation: true, sandbox: true };
@@ -35,7 +36,7 @@ let talkKeys = null;
 let ear = null;
 let handsFree = false;
 let live = false; // the model itself hears and speaks
-let dropped = false; // the task that was stopped for a newer one has yet to say so
+let waiting = false; // it asked the user something
 let glass = null; // where the bar is in its window, and so where it takes clicks
 let taking = false; // it takes them now
 let inked = 0; // drawings on the screen
@@ -142,6 +143,8 @@ function makeOverlays() {
   bar = overlay("bar", BAR);
   sky = overlay("sky", { focusable: false, enableLargerThanScreen: true, roundedCorners: false }); // over the menu bar too
   sky.setIgnoreMouseEvents(true);
+  bar.on("blur", () => engine.hold(false));
+  bar.on("hide", () => engine.hold(false));
   for (const win of [bar, sky]) win.webContents.once("did-finish-load", setUp);
   mouse(false);
 }
@@ -155,6 +158,7 @@ const setUp = () => {
 /** While Paraglide types, its keys must reach the app underneath, and its own
  * text box must not look like a password being typed. */
 function letGo() {
+  engine.hold(false);
   if (MAC) bar.setFocusable(false);
   bar.blur();
   mouse(false);
@@ -202,6 +206,8 @@ function watchPointer() {
 }
 
 function takeKeys() {
+  // What the user types here must not mix with what Paraglide types.
+  engine.hold(true);
   if (MAC) bar.setFocusable(true);
   bar.show();
   bar.focus();
@@ -241,7 +247,7 @@ function wireEngine() {
   // Points on the desktop, as the cursor's window counts them.
   const here = (at) => ({ x: at.x - sky.getBounds().x, y: at.y - sky.getBounds().y });
   engine.on("state", (state, detail) => {
-    if (state !== "starting") busy = dropped = live = false;
+    if (state !== "starting") busy = live = false;
     if (state === "ready") remember();
     if (state === "off") tell(bar, "off");
     trouble = PROBLEMS[state]?.(detail) ?? null;
@@ -252,7 +258,7 @@ function wireEngine() {
     if (type === "task.updated") {
       busy = data.state === "active" || data.state === "queued";
       if (!busy) landing = null;
-      if (dropped && !busy) return void (dropped = false);
+      waiting = data.waiting === true;
     }
     if (type === "live.state") live = data.on;
     // While a task goes on, its Stop button has to stay.
@@ -298,6 +304,8 @@ function remember() {
 /** A changed setting counts from the next request on. */
 function restart() {
   engine.stop();
+  waiting = false; // the brain that asked is gone
+  tell(bar, "forget");
   try {
     engine.warm(settings.engineOptions());
     if (bar.isVisible()) wake();
@@ -345,13 +353,9 @@ async function ready() {
 async function take(text) {
   const mine = ++asked;
   tell(sky, "wipe");
-  // Asked while something else is going on: this instead.
-  if (busy && STAYS) {
-    dropped = true;
-    engine.halt();
-  }
-  // Opening something by name needs no model, no key and no permission.
-  const open = wanted(text);
+  // Said to the task that is on, or an answer to it: that is for the model.
+  // Else, opening something by name needs no model, no key and no permission.
+  const open = STAYS && (busy || waiting) ? null : wanted(text);
   const target = open && apps.find(open.name);
   if (target) {
     launch(shell, target);
@@ -360,8 +364,9 @@ async function take(text) {
   const problem = await ready();
   if (mine !== asked) return { stopped: true };
   if (problem) return problem;
-  letGo();
-  if (!engine.ask(text.slice(0, 4000))) return { problem: "Paraglide is still busy with the last thing." };
+  const taken = engine.ask(text.slice(0, 4000));
+  letGo(); // after it: this lets waiting lines through
+  if (!taken) return { problem: "Paraglide is still busy with the last thing." };
   return {};
 }
 
@@ -488,6 +493,9 @@ function wirePages() {
   on("stop", theBar, () => (asked++, (landing = null), engine.halt(), tell(sky, "wipe", true)));
   on("free", theBar, (yes) => ((handsFree = yes === true), handsFree && letGo(), remember()));
   on("focus", theBar, takeKeys);
+  on("back", theBar, letGo);
+  on("asks", theBar, () => powerMonitor.getSystemIdleTime() >= HANDS_FREE_S && takeKeys());
+  on("dismiss", theBar, () => ((waiting = false), engine.halt()));
   on("confirm", theBar, ({ confirm_id, approved }) => (engine.send("confirm.reply", { confirm_id, approved: approved === true }), letGo()));
   on("fix", theBar, (what) => (STEPS.includes(what) ? openWelcome(what) : Object.hasOwn(grant, what) && grant[what]()));
   answer("search", theBar, async (text) => {
@@ -646,6 +654,7 @@ app.on("activate", openApp);
 app.on("window-all-closed", () => {});
 app.on("before-quit", () => (quitting = true));
 app.on("will-quit", () => {
+  clearInterval(watching); // the bar it asks about is gone, and an error would hold the app open
   globalShortcut.unregisterAll();
   engine?.stop();
 });

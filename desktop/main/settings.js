@@ -144,6 +144,8 @@ export class Settings {
     const key = this.#key(this.data.model);
     return {
       provider: models ? `${this.data.model}:${this.uses}` : "fake:demo",
+      // The fast one is quick but gives up sooner: then the next one takes over.
+      rescue: models && this.uses === models.fast[0] ? `${this.data.model}:${models.balanced[0]}` : undefined,
       decider, stt: STAYS ? stt : undefined,
       keys: env && key ? { [env]: key } : {},
       // Many apps ignore clicks sent to them in the background, so the real
