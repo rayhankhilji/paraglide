@@ -1,6 +1,10 @@
 """OpenRouter: one key, most models. Any model id OpenRouter lists works,
 e.g. openrouter:google/gemini-3.1-flash-lite or openrouter:qwen/qwen2.5-vl-72b-instruct.
 
+`model@Host` asks for that host first (`openrouter:qwen/qwen3.8-27b@Cerebras`): the
+same model answers ten times faster on one than on another. When it is down or
+full OpenRouter goes on to the next.
+
 Reasoning is off by default for latency. Some models cannot turn it off
 (OpenRouter lists them with `reasoning.mandatory`: gemini-3.5-flash-lite,
 gemini-3.8-flash and the Gemini 4 models, among others) and answer HTTP 400
@@ -39,6 +43,7 @@ class OpenRouterProvider(OpenAICompatibleProvider):
     reasoning_required = False
 
     def __init__(self, model: str, *args, **kwargs):
+        model, _, self.host = model.partition("@")
         super().__init__(model, *args, **kwargs)
         self.reasoning_required = bool(_THINKS.match(model))
 
@@ -58,6 +63,8 @@ class OpenRouterProvider(OpenAICompatibleProvider):
             # Keep latency low: no reasoning tokens unless the model requires them.
             p["reasoning"] = {"enabled": False}
         p["usage"] = {"include": True}
+        if self.host:
+            p["provider"] = {"order": [self.host]}
         if self.model.startswith("anthropic/"):
             del p["temperature"]  # the newer ones refuse it
             for m in p["messages"]:

@@ -63,7 +63,9 @@ make ecogpt    # build, sign, install and open EcoGPT.app
 
 ## Where your data goes
 
-From when you begin to ask until the task ends, the company whose key you use receives your request, a picture of the screen, the names of the buttons and fields on it, and what an app answers when Paraglide asks it something. Looking something up on the web needs an OpenRouter key and sends the question there. There is no telemetry. Speech becomes text on your Mac unless you use an OpenAI key. Values in password fields are never read.
+From when you begin to ask until the task ends, the company whose key you use receives your request, a picture of the screen, the names of the buttons and fields on it, and what an app answers when Paraglide asks it something. Looking something up on the web needs an OpenRouter key and sends the question there. There is no telemetry. Values in password fields are never read.
+
+**With an OpenRouter key**, two more things go there. Your requests are planned by a quick model (Qwen, run by Cerebras) before a stronger one is asked. And while Paraglide listens, the sound from your microphone goes to a speech service (AssemblyAI or Cohere), with the names in your contacts so that it spells them right; what Paraglide says is spoken by ElevenLabs. In hands-free it listens the whole time, so that is everything said in the room. To keep your voice on your Mac, choose **On this Mac** under Settings > Hearing and speaking. With an OpenAI key, speech goes to OpenAI. With an Anthropic key, it stays on your Mac.
 
 **Detailed log** keeps your last 20 sessions on your Mac, with screenshots, for finding out what went wrong. It is off until you turn it on. The known gaps are in [SECURITY.md](SECURITY.md).
 
@@ -91,7 +93,7 @@ paraglide mcp        # its tools, for any MCP client
 
 Settings are in `~/.config/paraglide/config.toml`; `src/paraglide/config.py` explains each one. Keys come from the environment, as listed in `.env.example`. The Windows and Linux clients are previews, and EcoGPT on those systems only shows what it would do.
 
-### Voice that stays on your Mac
+### Speech recognition on this computer, for the command line
 
 `--stt whisper-local` sends audio only to a [whisper.cpp](https://github.com/ggml-org/whisper.cpp) server on this computer:
 

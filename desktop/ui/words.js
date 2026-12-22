@@ -39,7 +39,7 @@ const isButton = (line) => /^press #\d+/i.test(line.trim());
 export const isClick = (line) => ["click", "double"].includes(verbOf(line)) || isButton(line);
 
 /** Not something the user would see happen. */
-export const isQuiet = (line) => QUIET.has(verbOf(line));
+export const isQuiet = (line) => QUIET.has(verbOf(line)) || /^tell "[^"]*" to (?:get|count|exists|if it is running then get)\b/.test(line);
 
 export function describe(line) {
   if (isButton(line)) return VERBS.click;

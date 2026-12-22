@@ -41,7 +41,7 @@ import Testing
 
     @Test func aLongAnswerDoesNotHangIt() throws {
         let fake = try script("head -c 300000 /dev/zero | tr '\\0' x")
-        #expect(AppScriptRun(app: "Notes", statement: "get notes", osascript: fake).run().answer?.count == 6000)
+        #expect(AppScriptRun(app: "Notes", statement: "get notes", osascript: fake).run().answer?.count == 24_000)
     }
 
     @Test func saysWhatWentWrong() throws {

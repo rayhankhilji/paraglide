@@ -23,7 +23,7 @@
   },
   "x-modes": ["dry-run", "background", "drive", "guide"],
   "x-default-mode": "dry-run",
-  "x-capabilities": ["ax.query", "ax.elements", "ax.elements.front", "live", "voice.out", "draw", "draw.visible", "routines", "tell", "sheets"],
+  "x-capabilities": ["ax.query", "ax.elements", "ax.elements.front", "live", "voice.out", "draw", "draw.visible", "routines", "tell", "sheets", "names"],
   "x-client-errors": ["stale_target", "no_frame_mapping", "no_target_app", "off_target_window", "off_target_element", "element_disabled", "background_focus", "input_blocked", "bad_command", "draw_limit", "draw_secure_field", "draw_paused", "script_failed", "script_denied", "script_timeout"],
   "x-observed-via": ["ax-press", "ax-focus", "ax-insert", "ax-value", "ax-confirm", "pid-events", "hid-events", "dry-run", "noop", "overlay", "script"],
   "x-tell": {
@@ -79,7 +79,7 @@
           "task.activate", "task.dismiss", "task.finish", "confirm.reply", "client.state", "media.frame.meta",
           "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "sheet.event", "routines.set",
           "session.created", "computer.label.updated", "computer.commands", "computer.safety.started",
-          "computer.safety.finished", "confirm.request", "ink.draw", "sheet.update", "say", "task.updated", "clock.report", "error",
+          "computer.safety.finished", "confirm.request", "ink.draw", "sheet.update", "say", "speech.names", "task.updated", "clock.report", "error",
           "live.state", "live.transcript", "live.activity", "ax.query"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
@@ -114,6 +114,7 @@
         {"if": {"properties": {"type": {"const": "ink.draw"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/InkDraw"}}}},
         {"if": {"properties": {"type": {"const": "sheet.update"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SheetUpdate"}}}},
         {"if": {"properties": {"type": {"const": "say"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/Say"}}}},
+        {"if": {"properties": {"type": {"const": "speech.names"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SpeechNames"}}}},
         {"if": {"properties": {"type": {"const": "task.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/TaskUpdated"}}}},
         {"if": {"properties": {"type": {"const": "clock.report"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/ClockReport"}}}},
         {"if": {"properties": {"type": {"const": "error"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/Error"}}}},
@@ -227,7 +228,8 @@
       "description": "The user's local memory (recent tasks, stated preferences) as planner context. The brain keeps it in the session only, adds it to the planner prompt, and leaves it out of run logs. Empty clears it.",
       "type": "object", "required": ["text"], "additionalProperties": false,
       "properties": {"text": {"type": "string", "maxLength": 2000},
-        "aloud": {"type": "boolean", "description": "The user is hands-free: they talk, and hear every say line. The planner then answers and reports in one short spoken sentence. Absent: false."}},
+        "aloud": {"type": "boolean", "description": "The user is hands-free: they talk, and hear every say line. The planner then answers and reports in one short spoken sentence. Absent: false."},
+        "open_mic": {"type": "boolean", "description": "The microphone stays open between requests, so what is said to other people, calls and television arrive as input too. The brain then judges whether words are meant for it (task.updated aside). Absent: false."}},
       "examples": [{"text": "Stated preferences: I use Arc"}, {"text": ""}, {"text": "", "aloud": true}]
     },
     "AnswerInsert": {
@@ -515,6 +517,13 @@
       "properties": {"text": {"type": "string"}},
       "examples": [{"text": "This is a dry run."}]
     },
+    "SpeechNames": {
+      "x-events": ["speech.names"], "x-direction": "brain-to-client", "x-swift": "SpeechNames",
+      "description": "Names the user may say: first names of their contacts and the like, for the recognizer to spell right. Only to clients with the capability names. Replaces the earlier list.",
+      "type": "object", "required": ["names"], "additionalProperties": false,
+      "properties": {"names": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 60}}},
+      "examples": [{"names": ["Maya", "Kofi", "Bea"]}]
+    },
     "TaskUpdated": {
       "x-events": ["task.updated"], "x-direction": "brain-to-client", "x-swift": "TaskUpdated",
       "type": "object", "required": ["task_id", "state", "title"], "additionalProperties": false,
@@ -525,7 +534,8 @@
         "notes": {"oneOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string"}]},
         "routine": {"$ref": "#/$defs/RoutinePlan", "description": "A candidate for the user to review and explicitly save, only on successful user tasks."},
         "origin": {"enum": ["user", "model"], "description": "user: typed, spoken or re-activated in the app; model: added by the model, delegated by the Live model or started by an MCP client; re-activation keeps the origin. Memory keeps only user tasks."},
-        "waiting": {"type": "boolean", "description": "true, with state done: the task ended on a question to the user, the last say. input.text.append with join answers it and the task goes on. Absent: false."}
+        "waiting": {"type": "boolean", "description": "true, with state done: the task ended on a question to the user, the last say. input.text.append with join answers it and the task goes on. Absent: false."},
+        "aside": {"type": "boolean", "description": "true, with state done: the words were not meant for Paraglide (memory.set open_mic). Nothing was done or said, and there is nothing to show. Absent: false."}
       },
       "examples": [{"task_id": 1, "state": "active", "title": "show me a dry run", "notes": [], "origin": "user"}, {"task_id": 1, "state": "done", "title": "reply to Sam", "notes": [], "origin": "user", "waiting": true}]
     },

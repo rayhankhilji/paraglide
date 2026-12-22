@@ -53,6 +53,7 @@ addEventListener("focus", () => $("settings").hidden || refresh());
 const NOTES = {
   speed: { fast: "The cheapest model. A little quicker, and it makes more mistakes.", balanced: "Makes fewer mistakes than Fast. A little slower, and it costs more.", smart: "The strongest model, for hard tasks. Slowest, and costs the most." },
   ask: { risky: "It asks before it sends, buys, or deletes something.", never: "It sends, buys and deletes without asking. It still asks before it closes or quits something." },
+  speech: { cloud: "Quicker, spells names right, and sounds like a person. While it listens, what the microphone hears goes to OpenRouter's speech services.", here: "Your voice stays on this Mac. It mishears more, and sounds like a computer." },
   where: { pointer: "It moves your pointer. Move the mouse to take it back.", background: "You keep your pointer and go on working. Some apps ignore clicks they get this way." },
 };
 let now;
@@ -90,9 +91,10 @@ async function refresh() {
   company(picked ?? now.model ?? "anthropic");
   for (const el of [$("may"), $("may-title")]) el.hidden = !now.may;
   for (const s of all("[data-may]")) may(s, now.may?.[s.dataset.may]);
+  $("speech-row").hidden = !now.canCloud;
   $("talk-now").disabled = !now.mac;
   $("talk-note").textContent = now.mac ? 'It listens until you say "goodbye". Say "stop" to interrupt.' : "Only on a Mac for now.";
-  $("voice-note").textContent = `What it answers with.${now.mac ? " Your Mac has more under Accessibility, Spoken Content." : ""}`;
+  $("voice-note").textContent = `What it answers with.${now.mac && !now.cloud ? " Your Mac has more under Accessibility, Spoken Content." : ""}`;
 }
 document.fonts.ready.then(() => all(".pick").forEach(slide));
 new ResizeObserver(() => all(".pick").forEach(slide)).observe($("column"));
@@ -140,22 +142,46 @@ for (const s of all("[data-switch]")) {
 // ---- voice
 
 function fillVoices() {
-  const list = voices();
-  $("voice-row").hidden = !list.length;
-  $("voice").replaceChildren(new Option("Best on this computer", ""), ...list.map((v) => new Option(v.name)));
-  $("voice").value = list.some((v) => v.name === now?.voice) ? now.voice : "";
+  const here = voices();
+  const online = Object.entries(now?.cloud ?? {});
+  $("voice-row").hidden = !here.length && !online.length;
+  const list = here.map((v) => new Option(v.name));
+  $("voice").replaceChildren(...(online.length
+    ? [...online.map(([id, name]) => new Option(name, id)), ...(list.length ? [Object.assign(document.createElement("optgroup"), { label: "On this Mac" })] : [])]
+    : [new Option("Best on this computer", ""), ...list]));
+  $("voice").querySelector("optgroup")?.append(...list);
+  $("voice").value = now?.voice ?? "";
+  if ($("voice").selectedIndex < 0) $("voice").selectedIndex = 0;
 }
 speechSynthesis.addEventListener("voiceschanged", () => now && fillVoices());
-function sample() {
+const SAMPLE = "Done. Your summary is in Notes.";
+let sound;
+async function sample() {
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance("Done. Your summary is in Notes.");
+  sound?.close();
+  sound = null;
+  if (Object.hasOwn(now.cloud ?? {}, $("voice").value)) {
+    const pcm = await eco.invoke("sample", SAMPLE);
+    if (pcm) {
+      const ints = new Int16Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + (pcm.byteLength & ~1)));
+      sound = new AudioContext({ sampleRate: 24000 });
+      const b = sound.createBuffer(1, ints.length, 24000);
+      b.copyToChannel(Float32Array.from(ints, (v) => v / 32768), 0);
+      const from = sound.createBufferSource();
+      from.buffer = b;
+      from.connect(sound.destination);
+      from.start();
+      return;
+    }
+  }
+  const u = new SpeechSynthesisUtterance(SAMPLE);
   u.voice = voices().find((v) => v.name === $("voice").value) ?? voices()[0] ?? null;
   u.rate = Number($("rate").value);
   speechSynthesis.speak(u);
 }
 $("hear").addEventListener("click", sample);
-$("voice").addEventListener("change", () => (set("voice", $("voice").value), sample()));
-$("rate").addEventListener("change", () => (set("rate", Number($("rate").value)), sample()));
+$("voice").addEventListener("change", () => set("voice", $("voice").value).then(sample));
+$("rate").addEventListener("change", () => set("rate", Number($("rate").value)).then(sample));
 $("talk-now").addEventListener("click", () => eco.send("talk-now"));
 $("about").addEventListener("change", () => set("about", $("about").value.trim()));
 

@@ -23,7 +23,7 @@ from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
-from ..brain.loop import REFUSED_STUCK
+from ..brain.loop import REFUSED_STUCK, RunResult
 from ..brain.prompt import ALOUD_HINT, BACKGROUND_HINT
 from ..commands import PIXELS
 from ..config import split_spec
@@ -32,8 +32,12 @@ from ..capture.ring import FrameRing
 from ..clock import SessionClock
 from ..commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
+from ..direct.lane import SCREEN, DirectLane, used_apps
+from ..direct.meant import meant, second_look
+from ..direct.orders import is_order
 from ..providers import get_provider
 from ..providers._http import warm
+from ..providers.base import ProviderError
 from ..redact import error_text, redact
 from ..safety.acting import AgentActing, LockUnavailable
 from ..safety import egress
@@ -60,6 +64,9 @@ WARM_VENDORS = {"chatgpt", "codex"}
 HOSTED_WARM_VENDORS = {"anthropic", "openai", "openrouter"}
 NEEDS_POINTER = "Dragging only works with your real pointer. May I use it from now on?"
 DECLINED = "Okay, I didn't do that. What should I do instead?"
+ROOM_S = 8.0  # what the room said this long ago tells who is talking now
+HALF_S = 8.0  # words that come within this go on with a half sentence
+HALF_WAIT_S = 2.4  # and when none do, it is taken as it is
 LAST_LINES_S = 2.0
 CONFIRMED_KEPT = 40  # steps a task that waits for an answer still knows it took
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
@@ -339,6 +346,7 @@ class Session:
         self.early = None
         self.draft = None  # a brain already asking about what is being said (begin)
         self.drafting = None
+        self.reading, self.ahead = None, 0  # their own things, read while they speak (read_ahead)
         self.warming = None  # the chosen provider getting ready (warm_provider)
         self.display = 0
         self.live = None
@@ -412,6 +420,14 @@ class Session:
         # the app with memory.set. Held in this session only, never written
         # here; it reaches only the planner prompt.
         self.memory = ""
+        self.told_names: list[str] = []
+        self.room: tuple[str, float] | None = None  # what was said last that was not for it, and when
+        self.overhearing = None
+        self.half = None  # (words, when): a sentence whose end is still to come
+        self.halving = None  # the timer that takes it as it is
+        self.all_said = ""  # the words after which nothing more came
+        self.open_mic = False  # it hears everybody in the room (memory.set)
+        self.asides = set()  # tasks that were words for somebody else
         self.aloud = False  # the user hears the replies (memory.set)
         self.user_tasks = set()  # task ids the user started in the app (origin "user")
         self.routines = {}  # supplied by this client only, never read from another session
@@ -546,6 +562,14 @@ class Session:
             **({"owner_proof": self.owner_proof} if self.owner_proof else {}),
         )
         await self.emit("computer.label.updated", label=self.status)
+        if (
+            self.owner
+            and self.cfg.direct_provider
+            and "tell" in self.capabilities
+            and self.mode in ("background", "drive")
+            and resolve_platform(self.platform) == "macos"
+        ):
+            self.reading = asyncio.create_task(self.read_ahead())
         vendor = split_spec(self.cfg.provider)[0]
         if self.warming is None and (
             vendor in WARM_VENDORS or self.cfg.connect_early and vendor in HOSTED_WARM_VENDORS
@@ -901,6 +925,8 @@ class Session:
                     current = getattr(self, "cmd_id", None)
                     if current is not None and isinstance(r, dict) and r.get("cmd_id") == current:
                         self.resolve(current, r)
+                    elif isinstance(r, dict) and str(r.get("cmd_id")).startswith("r_"):
+                        self.resolve(r["cmd_id"], r)  # read_ahead
             case "confirm.reply":
                 if d["confirm_id"] != getattr(self, "cmd_id", None):
                     self.resolve(d["confirm_id"], d["approved"] is True)
@@ -918,8 +944,9 @@ class Session:
                 text = d.get("text")
                 if not isinstance(text, str) or len(text) > MAX_MEMORY_CHARS:
                     raise ValueError("invalid memory")
-                if not isinstance(d.get("aloud", False), bool):
+                if not all(isinstance(d.get(k, False), bool) for k in ("aloud", "open_mic")):
                     raise ValueError("invalid memory")
+                self.open_mic = d.get("open_mic", False)
                 self.aloud = d.get("aloud", False)
                 self.memory = text.strip()
                 if not self.memory:  # Memory turned off or cleared: forget the earlier tasks too
@@ -1050,7 +1077,11 @@ class Session:
             ok = False
             try:
                 b = self.brain(model=NoModel())
-                ok = await b.press(sheet.lines(action), f"The user pressed {what!r}")
+                lines = sheet.lines(action)
+                if any(is_order(line) for line in lines):
+                    ok = await DirectLane(self, b).press(lines, f"The user pressed {what!r}")
+                else:
+                    ok = await b.press(lines, f"The user pressed {what!r}")
                 kind = sheet.parts.get(part, {}).get("kind")
                 if ok and kind not in ("song", "slider", "choice"):
                     sheet.did.append(repr(what))
@@ -1113,11 +1144,13 @@ class Session:
                 if routine and data["state"] == "done":
                     # Always sent, even when "done" already went out without it.
                     data["routine"] = candidate.payload()
+                if t.id in self.asides and data["state"] == "done":
+                    data["aside"] = True
                 await self.emit("task.updated", **data)
                 self._published_tasks[t.id] = version
             for key in self.tasks.prune(DONE_TASKS_KEPT):
                 self._published_tasks.pop(key, None)
-                for ids in (self.stopped, self.asked, self.user_tasks):
+                for ids in (self.stopped, self.asked, self.user_tasks, self.asides):
                     ids.discard(key)
 
     @property
@@ -1254,6 +1287,7 @@ class Session:
     async def join(self, text):
         """The user speaks: to the task that is on, to the one that waits for
         an answer, or else for a new one."""
+        text = self.joined(text)
         if is_stop(text) and (self.turn_busy() or self.waiting):
             if w := self.waiting:
                 self.talk.waiting = None
@@ -1263,6 +1297,12 @@ class Session:
         b = self.planner
         if b is not None and self.turn_busy() and not self.stopping:
             self.drop_draft()
+            if self.open_mic and (lane := getattr(b, "lane", None)) and lane.goes_on(text):
+                return
+            if verdict := self.judge(text, onto=b, log=b._log):
+                # Said while it works: to it, or to somebody who came in?
+                self.overhearing = asyncio.create_task(self.overheard(b, text, verdict))
+                return
             b.hear(text)
             # A question that was open is answered with these words, not with a yes.
             if self.confirming is not None:
@@ -1274,6 +1314,72 @@ class Session:
         if self.turn_busy():
             await self.stop()  # an instant command, or a task saying its last
         await self.start(text, user=True, resume=self.waiting)
+
+    def joined(self, text, keep=False):
+        """With the half sentence before it, when they only paused for breath."""
+        if text != self.all_said:
+            self.all_said = ""
+        if self.halving is not None:
+            self.halving.cancel()
+            self.halving = None
+        half = self.half
+        if half is None or time.monotonic() - half[1] > HALF_S:
+            self.half = None
+            return text
+        if keep:  # they are still talking
+            self.half = (half[0], time.monotonic())
+            self.halving = asyncio.create_task(self.unhalve(2 * HALF_WAIT_S))
+        else:
+            self.half = None
+        if text.strip().lower().startswith(half[0].strip(" .?!…").lower()):
+            return text
+        return half[0].rstrip(" .?!…,") + " " + (text[:1].lower() + text[1:] if text[1:2].islower() and not text.startswith("I ") else text)
+
+    async def unhalve(self, wait):
+        """Nothing more came: that was all they said."""
+        await asyncio.sleep(wait)
+        half, self.half, self.halving = self.half, None, None
+        if half is not None and not self.turn_busy():
+            # Kept with the words: the task that answers them starts later than this.
+            self.all_said = half[0]
+            await self.join(half[0])
+
+    @property
+    def just_before(self) -> str:
+        """What the open microphone heard last and nobody answered."""
+        return self.room[0] if self.open_mic and self.room and time.monotonic() - self.room[1] < ROOM_S else ""
+
+    def judge(self, text, dialogue=(), log=None, onto=None, order=None):
+        """Who these words were for (direct/meant.py), being found out; None when there is no question."""
+        if not self.open_mic or self.all_said == text or self.sheets.pressed or not self.cfg.direct_provider:
+            return None
+        before = [(q, a) for q, a, _ in self.history[-3:]]
+        if asked := next((t for who, t in reversed(dialogue) if who == "you"), None):
+            before.append((next(t for who, t in dialogue if who == "user"), f"asked: {asked}"))
+        elif onto is not None:  # said while it works on something
+            before.append((onto.task, "it is on this now"))
+        last = next((h[0] for h in reversed(self.talk.history) if h[1] == self.mode), None)
+        since = 0.0 if asked or onto is not None else time.monotonic() - last if last is not None else None
+        stronger = self.cfg.rescue_provider or self.cfg.provider
+        shown = "; ".join(p.title for p in self.sheets.open.values())[:200]
+        music = self.talk.known.music or {}
+        if "playing" in str(music.get("state", "")):
+            shown = "; ".join(filter(None, [shown, "music is playing"]))
+        shown = "; ".join(filter(None, [shown, *self.talk.known.knows(text)]))
+        if order is not None:
+            return asyncio.create_task(second_look(text, get_provider(stronger, self.cfg), order, before, self.just_before, since, log, shown))
+        providers = [get_provider(s.strip(), self.cfg) for s in self.cfg.direct_provider.split(",")]
+        return asyncio.create_task(meant(text, providers, lambda: get_provider(stronger, self.cfg), before, self.just_before, since, log, shown))
+
+    async def overheard(self, b, text, verdict):
+        if await verdict == "other":
+            self.room = (text, time.monotonic())
+        elif self.planner is b and self.turn_busy() and not self.stopping:
+            b.hear(text)
+            if self.confirming is not None:
+                self.resolve(self.confirming, False)
+        else:
+            await self.join(text)  # it was done in the meantime
 
     def carry_on(self, b, w, text):
         """Give this brain the conversation so far."""
@@ -1311,6 +1417,9 @@ class Session:
         finally:
             if early is not None:
                 early.drop_head_start()
+                if lane := getattr(early, "lane", None):
+                    if self.planner is None:
+                        lane.drop()
 
     async def _start(self, text, key, mode, provider, decider, user, early, resume=None):
         if not text.strip():
@@ -1374,7 +1483,8 @@ class Session:
             b.rescue = lambda: get_provider(self.cfg.rescue_provider, self.cfg)
         if not routine and user and resume is None:
             self.record(b, t)
-        self.job = asyncio.create_task(self.plan(b, t, routine))
+        lane = getattr(early, "lane", None) if key is None and provider is None and routine is None else None
+        self.job = asyncio.create_task(self.plan(b, t, routine, lane))
         self.job.add_done_callback(lambda _: self.let_go(b))  # also when it is stopped before it begins
         return self.describe(t)
 
@@ -1388,6 +1498,8 @@ class Session:
             self.drafting.cancel()
         if self.draft is not None:
             self.draft.drop_head_start()
+            if lane := getattr(self.draft, "lane", None):
+                lane.drop()
         self.draft = self.drafting = None
 
     def begin(self, text):
@@ -1395,6 +1507,7 @@ class Session:
         answer if `text` is what they end up saying. Until then nothing is
         checked, shown or run, and nothing here is an error."""
         self.drop_draft()
+        text = self.joined(text, keep=True)
         if not self.cfg.head_start or self.turn_busy() or not text.strip():
             return
         front = self.state.get("frontmost_app")
@@ -1422,6 +1535,11 @@ class Session:
             return  # the request itself will say why
         finally:
             self.draw_notes = notes
+        lane = self.lane(self.draft, text) if w is None else None
+        if lane is not None:
+            self.draft.lane = lane
+            self.drafting = asyncio.create_task(lane.begin(text))
+            return
         self.drafting = asyncio.create_task(self.draft.begin(1, [], task=w.title if w else text))
 
     def record(self, b, t):
@@ -1507,7 +1625,65 @@ class Session:
             await self.label("Listening")
             await self.publish_tasks()
 
-    async def plan(self, b, t, routine=None):
+    def lane(self, b, text):
+        """The direct lane for a request that needs no look at the screen, or None (direct/lane.py)."""
+        spec = self.cfg.direct_provider
+        if not spec or not b.cfg.tells or b.cfg.dry_run or b.cfg.guide:
+            return None
+        if SCREEN.search(text) and not self.sheets.pressed and not self.open_mic:
+            return None
+        stronger = self.cfg.rescue_provider or self.cfg.provider
+        lane = DirectLane(
+            self,
+            b,
+            *(get_provider(s.strip(), self.cfg) for s in spec.split(",")),
+            stronger=(lambda: get_provider(stronger, self.cfg)) if stronger != spec else None,
+        )
+        lane.all_said = self.all_said == text
+        return lane
+
+    async def read_ahead(self):
+        """The user pressed the shortcut and speaks: their calendar and the rest, read by then."""
+
+        async def ask(app, statement):
+            self.ahead += 1
+            key = f"r_{self.ahead}"  # not one of the task's own lines: those are counted
+            item = dict(cmd_id=key, line=f'tell "{app}" to {statement}', mode=self.mode)
+            reply = await self.request(key, "computer.commands", 10, cmds=[item])
+            if not reply or reply.get("ok") is not True:
+                return None, str((reply or {}).get("error") or "no acknowledgement")
+            seen = reply.get("observed")
+            return str(seen.get("answer") or "") if isinstance(seen, dict) else "", ""
+
+        with suppress(Exception):
+            await self.talk.known.ahead(ask, used_apps(self.cfg.data_dir), self.tell_names)
+
+    async def tell_names(self):
+        """The app's recognizer spells the names right that it was told."""
+        if "names" in self.capabilities and (names := self.talk.known.spoken_names()) != self.told_names:
+            self.told_names = names
+            await self.emit("speech.names", names=names)
+
+    async def direct(self, b, t, early=None):
+        if t.id not in self.user_tasks:
+            return None
+        text = b.dialogue[-1][1] if b.dialogue else t.title
+        lane = early or self.lane(b, text)
+        if lane is None:
+            return None
+        lane.b, b.lane = b, lane
+        try:
+            result = await lane.run(t.title)
+            await self.tell_names()
+            return result
+        except ProviderError as exc:
+            log(f"direct lane: {error_text(exc, limit=200)}")
+            if not await lane.for_us():
+                b.aside = True
+                return RunResult("done", "", 0, 0)
+            return None  # the other planner may still answer
+
+    async def plan(self, b, t, routine=None, early=None):
         candidate = None
         try:
             await self.publish_tasks()
@@ -1518,7 +1694,7 @@ class Session:
                 self.planning = b
                 try:
                     if routine is None:
-                        result = await b.run(t.title)
+                        result = await self.direct(b, t, early) or await b.run(t.title)
                     else:
                         result = await routines.replay(b, routine)
                         if result is None:
@@ -1558,6 +1734,13 @@ class Session:
                 shown = "; ".join(b.confirmed)
                 self.guide_history.append((t.title[:300], shown[:600] or "(nothing)"))
                 del self.guide_history[:-GUIDE_HISTORY]
+            elif getattr(b, "aside", False):
+                self.asides.add(t.id)
+                if not getattr(b, "half", None):
+                    self.room = (b.task, time.monotonic())
+                if half := getattr(b, "half", None):
+                    self.half = (half, time.monotonic())
+                    self.halving = asyncio.create_task(self.unhalve(HALF_WAIT_S))
             elif (
                 self.joins
                 and t.id in self.user_tasks
@@ -2096,6 +2279,8 @@ class Session:
                 self.warming.cancel()  # a half-started app-server is closed by shared_client
                 with suppress(asyncio.CancelledError):
                     await self.warming
+            if self.reading:
+                self.reading.cancel()
             await self.stop(False)
 
     async def call(self, op, **args):

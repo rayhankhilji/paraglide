@@ -31,7 +31,8 @@ APPS = (
 )
 _NAMES = {a.lower(): a for a in APPS} | {"chrome": "Google Chrome", "apple music": "Music"}
 MAX_STATEMENT = 1500
-MAX_ANSWER = 6000
+MAX_ANSWER = 24000  # what the client sends back
+MAX_SHOWN = 6000  # what a planner reads of it as it is
 
 _LINE = re.compile(r'(?:application\s+)?"([^"\\]{1,60})"\s+to\s+(\S.*)$', re.S)
 # Comments, line continuations, raw event codes and |names|: ways to write a
@@ -181,6 +182,11 @@ def _values(source: str):
     return None if len(stack[0]) != 1 or (bare and stack[0][0] != "") else stack[0][0]
 
 
+def values(text: str):
+    """An answer as Python lists and strings, line breaks and all; None when it is no plain value."""
+    return _values(re.sub(r"\\\\|\\n", lambda m: "\n" if m[0] == "\\n" else m[0], text))
+
+
 def _flat(value) -> list[str]:
     return [x for v in value for x in _flat(v)] if isinstance(value, list) else [value]
 
@@ -188,8 +194,9 @@ def _flat(value) -> list[str]:
 def answer(text: object, statement: str = "") -> str:
     """What the app said. `get {id, subject} of messages` brings a list of ids
     and a list of subjects: put together here, a line for each message."""
-    line = " ".join("".join(c if c.isprintable() else " " for c in text).split()) if isinstance(text, str) else ""
-    line = line[:MAX_ANSWER]
+    line = re.sub(r"\\\\|\\n", lambda m: " " if m[0] == "\\n" else m[0], text) if isinstance(text, str) else ""
+    line = " ".join("".join(c if c.isprintable() else " " for c in line).split())
+    line = line[:MAX_SHOWN]
     value = _values(line)
     if isinstance(value, str):
         return value

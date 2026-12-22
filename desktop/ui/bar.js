@@ -4,7 +4,8 @@
 // Hands-free it stays, small, and everything goes by voice.
 import { Spring, animator, clamp, swapText } from "./motion.js";
 import { Mic, Speaker, chime } from "./speech.js";
-import { UNCONFIRMED, describe, isEcho, isQuiet, order, question, unfinished } from "./words.js";
+import { Turn, meaning, own } from "./turns.js";
+import { UNCONFIRMED, describe, isQuiet, order, question } from "./words.js";
 
 const $ = (id) => document.getElementById(id);
 const glass = $("glass");
@@ -19,14 +20,7 @@ const CAPTION = 200; // letters: a longer answer gets a box to read it in
 const REPLY_STAYS_MS = 14_000;
 const ASKED_MS = 15 * 60_000; // the brain waits this long for an answer
 const PROMPT = $("text").placeholder;
-const SPOKE = 0.035; // louder than a quiet room
-const PAUSE_MS = 550; // this much silence ends a sentence
-const NOISY_MS = 1000; // no new words for this long ends one too: music plays, a café talks
-const MORE_MS = 1200; // or this, when it can't have been all
-const DRAFT_MS = 280; // words that stand this long already go to the model
-const WHOLE_MS = 320; // or this, when there is nothing left to say
-const NOBODY_MS = 9000;
-const FRESH_MS = 45_000; // a recognizer that heard nothing for this long is replaced
+const DUCK_MS = 120; // somebody speaks over it for this long: it lowers its voice, and listens
 const TAIL = 58; // of a long sentence, the end is what is being said now
 
 const size = { w: new Spring(640), h: new Spring(60), show: new Spring(0, 0.18, 0.9), gx: new Spring(14), gy: new Spring(14), gs: new Spring(32) };
@@ -48,7 +42,8 @@ let chosen = 0;
 let typing = 0;
 let talking = false; // hands-free
 let realtime = false; // the model itself hears and speaks
-let hearing = null;
+let hearing = null; // whose turn it is (turns.js), while it listens
+let held = []; // sentences that wait until the user has finished theirs
 let spoken = ""; // what is being said aloud, or just was
 let speaking = 0;
 let working = false; // a task is on
@@ -255,6 +250,7 @@ function quiet() {
   speaking = until = 0;
   spoken = "";
   hearing = null;
+  release(false);
   level.to(0);
   mic.close();
   speaker.hush();
@@ -410,11 +406,14 @@ async function submit(voice, spoke = voice !== undefined) {
   more = null;
   aloud = spoke;
   hush();
+  release(false);
   const joins = working;
   adding = false;
   asked = confirm = null; // words are no yes
   working = true;
-  run("busy", joins ? "Got it" : "On it");
+  // The room talks too: until something comes of it, these are only words.
+  if (talking) run("busy", text, { heard: true });
+  else run("busy", joins ? "Got it" : "On it");
   const got = await eco.invoke("ask", { text, aloud });
   if (got.stopped || !shown) return;
   if (got.opened) {
@@ -474,7 +473,7 @@ async function listen(answering = false) {
 
 /** Ready for the next sentence. False when nothing here can hear. */
 async function attend() {
-  const mine = (hearing = { since: 0, loud: 0, said: 0, text: "" });
+  const mine = (hearing = new Turn(talking));
   const trouble = await eco.invoke("listen");
   if (mine !== hearing) return false;
   if (trouble) unsaid(trouble.problem, trouble.fix);
@@ -493,26 +492,20 @@ function hear({ pcm, peak }) {
   eco.send("audio", pcm);
   if (!speaking) level.to(clamp(peak * 2.4));
   if (realtime) return;
-  hearing.since ||= now; // not before: macOS may first have asked for the microphone
-  if (peak > SPOKE) {
-    hearing.loud = now;
-    if (!speaking) hearing.spoke = true;
-  }
-  const { text } = hearing;
-  const partial = unfinished(text);
-  if (now - hearing.said > DRAFT_MS && !partial && mayDraft(text)) eco.send("draft", (hearing.drafted = text));
-  const pause = hearing.whole ? WHOLE_MS : partial ? MORE_MS : PAUSE_MS;
-  const quietNow = now - hearing.loud > pause && now - hearing.said > pause * 0.8;
-  if (hearing.spoke && (quietNow || (text && now - hearing.said > Math.max(NOISY_MS, pause * 1.4)))) heardAll();
-  else if (text || now - hearing.since < (talking ? FRESH_MS : NOBODY_MS)) return;
-  else if (talking) attend();
-  else if (hearing.spoke) heardAll();
-  else unsaid();
+  const what = hearing.hear(peak, now, speaking > 0);
+  if (speaking) speaker.duck(hearing.over > DUCK_MS);
+  if (what === "over") heardAll();
+  else if (what === "fresh") attend();
+  else if (what === "nobody") unsaid();
+  else if (what === "draft" && !working && !confirm && !speaking && meaning(hearing.text, spoken, false, true) === "words") eco.send("draft", hearing.text);
 }
 
-/** Worth asking the model about already: a new request, and not for the bar. */
-const mayDraft = (text) =>
-  text && text !== hearing.drafted && !hearing.whole && !working && !confirm && !speaking && !order(text) && !(spoken && isEcho(text, spoken));
+/** Its own words wait while the user is in the middle of a sentence. False:
+ * what they said then made them pointless. */
+const mayTalk = () => (talking && !realtime && hearing?.speaking ? new Promise((ok) => held.push(ok)) : true);
+function release(yes) {
+  for (const ok of held.splice(0)) ok(yes);
+}
 
 /** The sentence is over. Its words are there already; only without any does
  * the recognizer get to say its last. */
@@ -535,8 +528,9 @@ function heardAll() {
 function heard(text) {
   if (!talking) return submit(text);
   attend();
-  if (spoken && isEcho(text, spoken)) return;
-  const means = order(text);
+  const means = meaning(text, spoken, false, !working && !confirm && !speaking);
+  release(!means);
+  if (!means) return;
   if (means === "leave") return leave();
   if (means === "stop") return halt();
   if (confirm && (means === "yes" || means === "no")) return answer(means === "yes");
@@ -565,6 +559,7 @@ async function talk() {
 
 /** Aloud, with the words on screen while they are said. */
 async function speak(text) {
+  if (!(await mayTalk())) return;
   speaking++;
   spoken = `${spoken} ${text}`.slice(-600);
   if (text.length <= CAPTION) caption(text);
@@ -574,7 +569,7 @@ async function speak(text) {
     run(working ? "busy" : "say", working ? $("status").dataset.text ?? "On it" : "Speaking");
   }
   let beat = 0.3;
-  const pulse = setInterval(() => level.to(beat * (0.4 + 0.6 * Math.random())), 90);
+  const pulse = setInterval(() => level.to(speaker.level === null ? beat * (0.4 + 0.6 * Math.random()) : clamp(speaker.level * 1.8)), 60);
   await speaker.say(text, () => (beat = 0.6));
   clearInterval(pulse);
   if (!speaking || --speaking) return;
@@ -672,23 +667,26 @@ eco.on("setup", (it) => {
   $("mic").hidden = !can.mic;
   $("talk").hidden = !can.talk;
   $("talk").title = can.speak ? `Hands-free  ${can.speak}` : "Hands-free";
-  Object.assign(speaker, { name: can.voice, rate: can.rate });
+  Object.assign(speaker, { name: can.voice, rate: can.rate, cloud: can.cloud });
 });
-eco.on("heard", ({ text, final, whole }) => {
+eco.on("piece", (piece) => speaker.piece(piece));
+eco.on("heard", ({ text, final, settled, whole }) => {
+  if (spoken) text = own(text, spoken);
   if (final) {
     if (!shown) return;
     if (text.trim()) return heard(text.trim());
     if (!talking) unsaid("Paraglide didn't catch that. Try again, or type it.");
     return;
   }
-  if (!hearing || text === hearing.text) return;
+  if (!hearing || !text) return;
+  if (text === hearing.text) return hearing.words(text, performance.now(), { whole, settled });
   if (speaking) {
     // Its own voice, or the user talking over it?
-    if (isEcho(text, spoken) || (!order(text) && text.trim().split(/\s+/).length < 2)) return;
+    if (!meaning(text, spoken, true)) return;
     hush();
     more = null;
   }
-  Object.assign(hearing, { text, whole, said: performance.now(), loud: Math.max(hearing.loud, performance.now() - PAUSE_MS / 2), spoke: true });
+  hearing.words(text, performance.now(), { whole, settled });
   if (!talking) return words(text, false);
   if (order(text) === "stop" && (working || confirm)) return heardAll(); // at once
   if (!confirm) run("hear", text, { heard: true });
@@ -767,6 +765,11 @@ eco.on("event", ({ type, data }) => {
   }
   // Answered some other way, or the task ended under it: the question goes.
   const ended = type === "task.updated" && isOver(data);
+  if (ended && data.aside && !realtime) {
+    // Said to somebody else, or only half of it yet: as if nothing was.
+    working = false;
+    return talking ? speaking || confirm || waiting() : hide();
+  }
   if (ended && data.waiting && !realtime) return (confirm = null), asks();
   if (ended) {
     working = adding = false;
@@ -774,6 +777,10 @@ eco.on("event", ({ type, data }) => {
     if (data.state !== "done") until = 0;
   }
   if (type === "task.updated" && !ended) why = "";
+  if (type === "task.updated" && data.state === "active" && talking && !realtime && !working) {
+    working = true; // half a sentence, and nothing more came: it goes on with what it has
+    if (!confirm && !speaking) run("busy", "On it");
+  }
   if (confirm && (ended || (type === "computer.safety.finished" && data.withdrawn))) {
     confirm = null;
     run("busy", "Working");

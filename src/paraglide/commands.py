@@ -278,7 +278,8 @@ def _unterminated_quote(text: str) -> bool:
 
 
 def _clean(line: str) -> str:
-    s = line.translate(_SMART).strip()
+    # Curly quotes beside straight ones are part of what is quoted.
+    s = (line if '"' in line else line.translate(_SMART)).strip()
     s = _PREFIX.sub("", s, count=1)
     s = s.rstrip("`").strip()
     # click(10, 20) / click 10,20 -> click 10 20

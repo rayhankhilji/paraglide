@@ -307,6 +307,7 @@ class WireSink(Executor):
         # last await before a line is posted.
         self.stopping = lambda: False
         self.releasing = lambda: False
+        self.answered = ""  # what the last tell line brought, word for word
         self.unsaid: list[str] = []  # say lines the user has not got yet
 
     async def speak(self):
@@ -415,15 +416,16 @@ class WireSink(Executor):
             result.launched = observed.get("launched") == "true"
         if cmd.verb == "tell" and isinstance(observed, dict):
             result.answer = scripting.answer(observed.get("answer"), cmd.args["do"])
+            self.answered = str(observed.get("answer") or "")
         if cmd.verb == "open" and s.mode == "drive" and isinstance(observed, dict):
             display = observed.get("opened_app")
             if isinstance(display, str) and display.isprintable() and len(display) <= 256:
                 result.opened_app = display
         return result
 
-    async def tell(self, app, statement):
+    async def tell(self, app, statement, raw=False):
         """One question to an app outside the plan (Brain._tell): (answer, "")
-        or (None, why)."""
+        or (None, why). raw: as osascript printed it."""
         s = self.s
         if s.local or s.mode not in ("background", "drive") or self.stopping():
             return None, "unavailable"
@@ -434,7 +436,10 @@ class WireSink(Executor):
         if not reply or reply.get("ok") is not True:
             return None, str((reply or {}).get("error") or "no acknowledgement")
         observed = reply.get("observed")
-        return scripting.answer(observed.get("answer") if isinstance(observed, dict) else ""), ""
+        said = observed.get("answer") if isinstance(observed, dict) else ""
+        if raw:
+            return str(said or "")[: scripting.MAX_ANSWER], ""
+        return scripting.answer(said), ""
 
 
 # Client refusals the planner can work around. Nothing was posted for any of

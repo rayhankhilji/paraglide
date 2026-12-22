@@ -2,22 +2,24 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import electron from "electron";
 import { STAYS } from "./engine.js";
+import { SPEECH } from "./speech.js";
 
 const { net, safeStorage } = electron;
 
 // models: what plans, by speed, the newest first. The company's own list
 // says which of them a key can use. decider: what judges a click before it
 // happens; without one, the offline word list would ask about nearly every
-// click on screen.
+// click on screen. direct: who writes the orders that need no screen, the
+// quickest first, and who is asked as well when that one is late.
 export const MODELS = {
   anthropic: {
-    name: "Anthropic", decider: "structured:anthropic:claude-haiku-5-5", env: "ANTHROPIC_API_KEY",
+    name: "Anthropic", decider: "structured:anthropic:claude-haiku-5-5", direct: "anthropic:claude-haiku-5-5", env: "ANTHROPIC_API_KEY",
     models: { fast: ["claude-haiku-5-5"], balanced: ["claude-sonnet-5-6", "claude-sonnet-5-5"], smart: ["claude-opus-5-6", "claude-opus-5-5"] },
     hint: "sk-ant-…", page: "https://platform.claude.com/settings/keys",
     check: "https://api.anthropic.com/v1/models?limit=1000", headers: (key) => ({ "x-api-key": key, "anthropic-version": "2023-06-01" }),
   },
   openai: {
-    name: "OpenAI", decider: "openai:gpt-6-luna", env: "OPENAI_API_KEY",
+    name: "OpenAI", decider: "openai:gpt-6-luna", direct: "openai:gpt-6-luna", env: "OPENAI_API_KEY",
     models: { fast: ["gpt-6-luna"], balanced: ["gpt-6.1-terra"], smart: ["gpt-6.1-sol", "gpt-6-sol"] },
     stt: "openai:gpt-4o-mini-transcribe", live: "openai-realtime:gpt-realtime-2.1",
     hint: "sk-…", page: "https://platform.openai.com/api-keys",
@@ -25,6 +27,7 @@ export const MODELS = {
   },
   openrouter: {
     name: "OpenRouter", decider: "structured:openrouter:anthropic/claude-haiku-5.5", env: "OPENROUTER_API_KEY",
+    direct: "openrouter:qwen/qwen3.8-27b@Cerebras,openrouter:anthropic/claude-haiku-5.5",
     models: { fast: ["anthropic/claude-haiku-5.5"], balanced: ["anthropic/claude-sonnet-5.6", "anthropic/claude-sonnet-5.5"], smart: ["anthropic/claude-opus-5.6", "anthropic/claude-opus-5.5"] },
     hint: "sk-or-…", page: "https://openrouter.ai/settings/keys",
     check: "https://openrouter.ai/api/v1/key", list: "https://openrouter.ai/api/v1/models", headers: (key) => ({ authorization: `Bearer ${key}` }),
@@ -37,7 +40,8 @@ export const CHOICES = {
   speed: { is: "balanced", of: ["fast", "balanced", "smart"] },
   ask: { is: "risky", of: ["risky", "never"] }, // never: only before quitting or closing something
   where: { is: "pointer", of: ["pointer", "background"] },
-  voice: { is: "", text: 120 }, // a system voice by name, or the best one
+  speech: { is: "cloud", of: ["cloud", "here"] }, // who hears and speaks; cloud needs a key that can (speech.js)
+  voice: { is: "", text: 120 }, // a voice by name, or the best one
   rate: { is: 1.1, from: 0.8, to: 1.6 },
   trail: { is: true, of: [true, false] }, // the breath of wind behind the cursor
   record: { is: false, of: [true, false] }, // each task with its screenshots and typed text, for `make logs`
@@ -136,6 +140,11 @@ export class Settings {
     if (name === "speed") return this.setSpeed(value);
     this.save({ [name]: value });
   }
+  /** The key that hears and speaks, when one does and the user wants it to.
+   * Throws when the system won't hand it back. */
+  get speechKey() {
+    return this.get("speech") === "cloud" && Object.hasOwn(SPEECH, this.data.model ?? "") ? this.#key(this.data.model) : null;
+  }
   /** Whether Paraglide may use this computer, not only show what it would do. */
   get acts() {
     return STAYS && Boolean(this.model?.env);
@@ -146,13 +155,13 @@ export class Settings {
   }
   /** Throws when the system won't hand the key back. */
   engineOptions() {
-    const { models, env, decider, stt } = this.model ?? MODELS.demo;
+    const { models, env, decider, direct, stt } = this.model ?? MODELS.demo;
     const key = this.#key(this.data.model);
     return {
       provider: models ? `${this.data.model}:${this.uses}` : "fake:demo",
       // The fast one is quick but gives up sooner: then the next one takes over.
       rescue: models && this.uses === models.fast[0] ? `${this.data.model}:${models.balanced[0]}` : undefined,
-      decider, stt: STAYS ? stt : undefined,
+      direct, decider, stt: STAYS ? stt : undefined,
       keys: env && key ? { [env]: key } : {},
       // Many apps ignore clicks sent to them in the background, so the real
       // pointer is the default. Touching the mouse takes it back.

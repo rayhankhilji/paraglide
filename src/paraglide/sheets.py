@@ -90,10 +90,21 @@ def _name(value) -> str:
 
 
 def _lines(value) -> list[str]:
-    lines = value if isinstance(value, list) else [value]
+    from .direct import orders
+
+    try:
+        lines = [orders.line(x) if isinstance(x, dict) else x for x in (value if isinstance(value, list) else [value])]
+    except orders.Wrong as why:
+        raise Bad(str(why)) from None
     if not lines or len(lines) > 6 or not all(isinstance(x, str) and x.strip() for x in lines):
         raise Bad("do takes one to six lines")
     for line in (x.strip() for x in lines):
+        if orders.is_order(line):
+            try:
+                orders.parse(line)
+            except orders.Wrong as why:
+                raise Bad(str(why)) from None
+            continue
         if not line.startswith(DIRECT) or "\n" in line or len(line) > 2000:
             raise Bad('do takes tell "App" to ..., play ... or open ... lines; for anything else use ask')
         if line.startswith("tell "):
@@ -249,7 +260,7 @@ def parse(verb: str, rest: str) -> dict | str:
         if m is None:
             return 'write show name "Title"'
         title = json.loads(m[2]) if _json_ok(m[2]) else m[2][1:-1]
-        name = m[1] or m[3] or re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:24].strip("-")
+        name = next((n for n in (m[1], m[3]) if n and n not in ("name", "panel", "title")), None) or re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:24].strip("-")
         return {"id": name if ID.match(name) else "panel", "title": _text(title, 120)}
     if verb == "hide":
         name = re.sub(r"^name\s+", "", rest).lstrip("@").strip('" ')

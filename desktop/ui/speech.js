@@ -56,10 +56,46 @@ export function chime(up) {
 export class Speaker {
   name = "";
   rate = 1.1;
+  cloud = false; // a voice that comes in pieces, from desktop/main/speech.js
   sources = new Set();
   until = 0;
-  /** Say it with the system's voice; resolves when it is said or cut off. */
-  say(text, onWord) {
+  asked = 0;
+  line = {}; // what is still to be said; another one after hush()
+  /** Say it; resolves when it is said or cut off. One after the other. */
+  async say(text, onWord) {
+    if (!this.cloud) return this.system(text, onWord);
+    const { line } = this;
+    // The next sentence is fetched while this one can still be heard.
+    const fetched = (line.fetched ?? Promise.resolve(true)).then(() => {
+      if (line !== this.line) return true;
+      this.id = ++this.asked;
+      return eco.invoke("speak", { id: this.id, text });
+    });
+    line.fetched = fetched.catch(() => false);
+    const ok = await line.fetched;
+    if (line !== this.line) return;
+    await this.played(line);
+    if (!ok && line === this.line) await this.system(text, onWord);
+  }
+  async played(line) {
+    while (line === this.line && this.context && this.until > this.context.currentTime) await new Promise((ok) => setTimeout(ok, 25));
+  }
+  piece({ id, pcm }) {
+    if (id === this.id) this.play(pcm);
+  }
+  /** How loud it is now, 0 to 1; null when nobody can tell. */
+  get level() {
+    if (!this.sources.size) return null;
+    this.meter.getFloatTimeDomainData(this.wave);
+    return Math.max(...this.wave.map(Math.abs));
+  }
+  /** Quieter while the user may be about to say something. */
+  duck(yes) {
+    if (this.ducked === (this.ducked = yes) || !this.gain) return;
+    this.gain.gain.setTargetAtTime(yes ? 0.25 : 1, this.context.currentTime, yes ? 0.03 : 0.12);
+  }
+  /** With a voice of this computer. */
+  system(text, onWord) {
     return new Promise((done) => {
       const u = new SpeechSynthesisUtterance(text);
       this.current = u; // or it can be collected mid-sentence, and never end
@@ -74,6 +110,13 @@ export class Speaker {
   /** Live audio, PCM16, one piece after the other. Returns how loud it is. */
   play(bytes) {
     const c = (this.context ??= new AudioContext({ sampleRate: RATE }));
+    if (!this.gain) {
+      this.gain = c.createGain();
+      this.meter = c.createAnalyser();
+      this.meter.fftSize = 1024;
+      this.wave = new Float32Array(1024);
+      this.gain.connect(this.meter).connect(c.destination);
+    }
     const pcm = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 1);
     if (!pcm.length) return 0;
     const buffer = c.createBuffer(1, pcm.length, RATE);
@@ -82,7 +125,7 @@ export class Speaker {
     for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs((out[i] = pcm[i] / 32768)));
     const source = c.createBufferSource();
     source.buffer = buffer;
-    source.connect(c.destination);
+    source.connect(this.gain);
     this.until = Math.max(this.until, c.currentTime + 0.03);
     source.start(this.until);
     this.until += buffer.duration;
@@ -92,6 +135,10 @@ export class Speaker {
   }
   hush() {
     speechSynthesis.cancel();
+    if (this.cloud) eco.send("hush");
+    this.line = {};
+    this.id = null;
+    this.duck(false);
     for (const s of this.sources) s.stop();
     this.sources.clear();
     this.until = 0;

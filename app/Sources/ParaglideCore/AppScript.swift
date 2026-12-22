@@ -111,7 +111,7 @@ public final class AppScriptRun: @unchecked Sendable {
 
     /// Long enough to answer macOS when it asks whether this app may be controlled.
     public static let limit: TimeInterval = 20
-    static let maxAnswer = 6000
+    static let maxAnswer = 24_000
 
     private let process = Process()
     private let lock = NSLock()
@@ -195,7 +195,11 @@ public final class AppScriptRun: @unchecked Sendable {
     }
 
     static func line(_ text: String) -> String {
-        let plain = text.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : String($0) }.joined()
+        // A line break inside a text stays one, written the way AppScript writes it.
+        let whole = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let kept = whole.replacingOccurrences(of: "\n", with: whole.contains("\"") ? "\\n" : " ")
+        let plain = kept.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : String($0) }.joined()
         return String(plain.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(maxAnswer))
     }
 

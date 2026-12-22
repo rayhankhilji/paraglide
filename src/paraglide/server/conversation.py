@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
+from ..direct.known import Known
 from ..sheets import Sheets
 
 WAITING_TTL_S = 15 * 60
@@ -37,6 +38,7 @@ class Conversation:
     # (time.monotonic, mode, request, result, from_user).
     history: list[tuple[float, str, str, str, bool]] = field(default_factory=list)
     sheets: Sheets = field(default_factory=Sheets)  # the panels on the user's screen, and what their buttons do
+    known: Known = field(default_factory=Known)  # their own things, as last read (direct/known.py)
     _waiting: Waiting | None = None
 
     @property

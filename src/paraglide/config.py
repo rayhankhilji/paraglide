@@ -104,6 +104,7 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # another company than the one the user chose.
         "provider",
         "rescue_provider",
+        "direct_provider",
         "keep_conversation",
         "ask_pointer",
         "log_frames",
@@ -238,6 +239,10 @@ class Config:
     ask_pointer: bool = False
     # Takes over, once, a task the planner is stuck on. "" = nobody.
     rescue_provider: str = ""
+    # Takes what needs no look at the screen (direct/): mail, days, tasks, notes,
+    # files, messages, music, questions. "" = everything goes to `provider`.
+    # "a,b": b is asked too when a is late with its first word, or down.
+    direct_provider: str = ""
     # Ask before irreversible, high-risk actions (send, delete, pay,
     # credentials). False: ask only before quit and close shortcuts; deny
     # rules still apply. Only the app that started this brain can turn it off

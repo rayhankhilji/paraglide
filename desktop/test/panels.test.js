@@ -34,7 +34,7 @@ test("panels go to the interface and never to the client", async (t) => {
   if (client.readyState !== WebSocket.OPEN) await once(client, "open");
   client.send(JSON.stringify({ type: "session.create", data: { displays: [], capabilities: ["tell"] } }));
   const [raw] = await once(brain, "message");
-  assert.deepEqual(JSON.parse(raw).data.capabilities, ["tell", "draw", "sheets"]);
+  assert.deepEqual(JSON.parse(raw).data.capabilities, ["tell", "draw", "sheets", "names"]);
   for (const [type, data] of [["session.created", {}], ["sheet.update", { op: "show", id: "a", title: "A" }], ["clock.report", {}]]) brain.send(JSON.stringify({ type, data }));
   while (!got.includes("clock.report")) await new Promise((ok) => setTimeout(ok, 2));
   assert.deepEqual(got, ["session.created", "clock.report"]);

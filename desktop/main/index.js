@@ -10,6 +10,7 @@ import { switchesInput } from "./keys.js";
 import { order, trouble as inWords } from "../ui/words.js";
 import { Log } from "./log.js";
 import { Tasks } from "./tasks.js";
+import { CloudEar, SPEECH, Voice } from "./speech.js";
 import { Ear, HEARS } from "./voice.js";
 
 const { BrowserWindow, Menu, Tray, WebContentsView, app, globalShortcut, desktopCapturer, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences } = electron;
@@ -25,6 +26,7 @@ const HAND_RESTS_MS = 310; // just less than the client waits for, before it cli
 const POINTER_MS = 16;
 const HANDS_FREE_S = 2; // typing nothing for this long: a question may take the keyboard
 const READY_WAIT_MS = 30_000;
+const DEAF_MS = 60_000;
 const LINGERS_MS = 45_000;
 const page = (name) => join(ROOT, "ui", `${name}.html`);
 const local = { preload: join(ROOT, "main/preload.cjs"), contextIsolation: true, sandbox: true };
@@ -39,6 +41,11 @@ let settings, engine, log, apps, main, site, bar, sky, sheets, welcome, tray;
 let shortcut = null;
 let talkKeys = null;
 let ear = null;
+let before = null; // the ear before it, for what that had not written down yet
+let names = []; // people the user may speak of
+let deafUntil = 0; // the service that hears did not answer: this computer hears until then
+let voice = null;
+let saying = new AbortController();
 let handsFree = false;
 let live = false; // the model itself hears and speaks
 const WAITS_MS = 14 * 60_000; // the brain waits 15 minutes for an answer
@@ -163,8 +170,21 @@ function makeOverlays() {
 const setUp = () => {
   const { stt, live } = settings.model ?? {};
   tell(sky, "setup", { trail: settings.get("trail") });
-  tell(bar, "setup", { voice: settings.get("voice"), rate: settings.get("rate"), mic: HEARS || Boolean(STAYS && stt), talk: HEARS || Boolean(STAYS && live), open: shortcut && nameOf(shortcut), speak: talkKeys && nameOf(talkKeys) });
+  const key = speechKey();
+  const chosen = settings.get("voice");
+  // A voice of this computer, picked by name, stays the one.
+  const { voices } = SPEECH.openrouter;
+  voice = key && (!chosen || Object.hasOwn(voices, chosen)) ? new Voice(key, chosen || Object.keys(voices)[0], { rate: settings.get("rate") }) : null;
+  tell(bar, "setup", { voice: chosen, cloud: Boolean(voice), rate: settings.get("rate"), mic: HEARS || Boolean(key) || Boolean(STAYS && stt), talk: HEARS || Boolean(STAYS && live), open: shortcut && nameOf(shortcut), speak: talkKeys && nameOf(talkKeys) });
 };
+
+function speechKey() {
+  try {
+    return settings.speechKey;
+  } catch {
+    return null; // said when a task needs it
+  }
+}
 
 /** While Paraglide types, its keys must reach the app underneath, and its own
  * text box must not look like a password being typed. */
@@ -318,6 +338,7 @@ function wireEngine() {
       waiting = data.waiting === true;
       if (tasks.busy) forPointer = 0;
     }
+    if (type === "speech.names") return void ((names = data.names), ear && (ear.names = known()));
     if (type === "live.state") live = data.on;
     if (type === "confirm.request" && !bar.isVisible()) showQuietly(); // a panel's button can need a yes
     if (type === "sheet.update") {
@@ -360,7 +381,7 @@ function wireEngine() {
 /** What the model should know about this person and this moment. It is also
  * what lets it remember the last few tasks: "now the other one". */
 function remember() {
-  engine.send("memory.set", { aloud: handsFree || spoken, text: [
+  engine.send("memory.set", { aloud: handsFree || spoken, ...(handsFree ? { open_mic: true } : {}), text: [
     "I use Paraglide in the EcoGPT desktop app.",
     settings.get("about") && `About me: ${settings.get("about")}`,
   ].filter(Boolean).join("\n") });
@@ -453,17 +474,43 @@ async function take(text) {
   return {};
 }
 
+/** Names no recognizer spells right by itself. */
+const known = () => [...new Set([...names, ...apps.all.map((a) => a.name)])];
+// "Open Spotify" is all there is to say: no need to wait for more.
+const isAll = (text) => {
+  const open = wanted(text);
+  return Boolean(open && !open.more && apps.find(open.name));
+};
+
 /** Turn what the microphone hears into words. */
 async function listen() {
+  const last = ear ?? before;
   ear?.drop();
-  ear = null;
+  ear = before = null;
+  const key = Date.now() > deafUntil && speechKey();
+  if (key) {
+    const mine = (ear = new CloudEar(key, {
+      names: known(), after: last instanceof CloudEar ? last : undefined,
+      heard: (text, final, settled) => {
+        if (final && ear === mine) ear = null;
+        tell(bar, "heard", { text, final, settled, whole: isAll(text) });
+      },
+      failed: async (why) => {
+        log.add(`speech: ${why}`);
+        if (ear === mine) ear = null;
+        deafUntil = Date.now() + DEAF_MS;
+        // This computer takes over, or says why it can't.
+        const problem = HEARS || settings.model?.stt ? await listen() : { problem: "Paraglide can't hear you right now. Check your connection, or type it." };
+        if (problem) tell(bar, "deaf", problem);
+      },
+    }));
+    return null;
+  }
   if (!HEARS || !engine.paths.client) return ready();
   const mine = (ear = new Ear(engine.paths.client, apps.all.map((a) => a.name), {
     heard: (text, final) => {
       if (final && ear === mine) ear = null;
-      // "Open Spotify" is all there is to say: no need to wait for more.
-      const open = wanted(text);
-      tell(bar, "heard", { text, final, whole: Boolean(open && !open.more && apps.find(open.name)) });
+      tell(bar, "heard", { text, final, whole: isAll(text) });
     },
     failed: (why) => {
       if (ear === mine) ear = null;
@@ -553,7 +600,7 @@ function wirePages() {
   const powers = () => ({
     model: settings.model && settings.data.model,
     models: Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, { name: m.name, hint: m.hint, live: Boolean(m.live), key: !m.env || Boolean(settings.data.keys?.[id]) }])),
-    acts: settings.acts, voice: HEARS, mac: MAC,
+    acts: settings.acts, voice: HEARS, mac: MAC, canCloud: Boolean(settings.model) && Object.hasOwn(SPEECH, settings.data.model), cloud: speechKey() ? SPEECH[settings.data.model].voices : null,
   });
 
   on("room", theBar, (r) => {
@@ -572,7 +619,9 @@ function wirePages() {
   on("hidden", theBar, () => {
     asked++;
     ear?.drop();
-    ear = null;
+    ear = before = null;
+    saying.abort();
+    saying = new AbortController();
     bar.hide();
     if (panels.length) restLater();
     else engine.rest();
@@ -612,7 +661,20 @@ function wirePages() {
     ear = null; // hands-free, the next one is already on its way
     done.finish();
   });
-  on("deafen", theBar, () => (ear?.drop(), (ear = null)));
+  on("deafen", theBar, () => ((before = ear), ear?.drop(), (ear = null)));
+  // A sentence aloud, in pieces as they come. False: the bar uses this computer's voice.
+  answer("speak", theBar, async ({ id, text }) => {
+    if (!voice) return false;
+    const { signal } = saying;
+    try {
+      await voice.say(String(text), (pcm) => signal.aborted || tell(bar, "piece", { id, pcm }), signal);
+      return true;
+    } catch (e) {
+      if (!signal.aborted) log.add(`voice: ${e.message}`);
+      return signal.aborted;
+    }
+  });
+  on("hush", theBar, () => (saying.abort(), (saying = new AbortController())));
   answer("talk", theBar, async (on) => {
     if (!on) return engine.send("live.stop");
     const provider = settings.model?.live;
@@ -641,6 +703,16 @@ function wirePages() {
     if (name === "record" && !value) rmSync(runs(), { recursive: true, force: true });
     setUp();
     remember();
+  });
+  answer("sample", theMain, async (text) => {
+    const pieces = [];
+    try {
+      await voice?.say(String(text), (pcm) => pieces.push(pcm));
+    } catch (e) {
+      log.add(`voice: ${e.message}`);
+      return null;
+    }
+    return pieces.length ? Buffer.concat(pieces) : null;
   });
   // Our own shortcuts would fire while a new one is being pressed.
   on("recording", theMain, (yes) => (yes === true ? globalShortcut.unregisterAll() : takeShortcuts()));

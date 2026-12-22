@@ -40,6 +40,7 @@ public enum EventType {
     public static let confirmRequest = "confirm.request"
     public static let inkDraw = "ink.draw"
     public static let sheetUpdate = "sheet.update"
+    public static let speechNames = "speech.names"
     public static let say = "say"
     public static let taskUpdated = "task.updated"
     public static let clockReport = "clock.report"
@@ -620,6 +621,7 @@ public struct InkDraw: Codable, Equatable, Sendable {
 }
 
 public struct SayEvent: Codable, Equatable, Sendable { public var text: String }
+public struct SpeechNames: Codable, Equatable, Sendable { public var names: [String] }
 
 public struct RoutineStep: Codable, Equatable, Sendable {
     public var action: String
@@ -655,6 +657,8 @@ public struct TaskUpdated: Codable, Equatable, Sendable {
     public var origin: String?
     /// It ended on a question to the user; the answer goes on with it.
     public var waiting: Bool? = nil
+    /// The words were not meant for Paraglide: nothing to show.
+    public var aside: Bool? = nil
     public init(taskID: String, state: String, title: String, notes: [String]? = nil, origin: String? = nil) {
         self.task_id = taskID
         self.state = state
@@ -684,6 +688,7 @@ public struct TaskUpdated: Codable, Equatable, Sendable {
         }
         origin = try? c.decode(String.self, forKey: .origin)
         waiting = try? c.decode(Bool.self, forKey: .waiting)
+        aside = try? c.decode(Bool.self, forKey: .aside)
         routine = try? c.decode(RoutinePlan.self, forKey: .routine)
     }
 }

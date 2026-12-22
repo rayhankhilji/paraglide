@@ -116,7 +116,7 @@ export class Relay extends EventEmitter {
     if (typeof m.ts === "number") this.clientNow = m.ts;
     if (m.type === "session.create") {
       this.displays = m.data.displays ?? [];
-      if (this.draws) m.data.capabilities = [...(m.data.capabilities ?? []), "draw", "sheets"];
+      if (this.draws) m.data.capabilities = [...(m.data.capabilities ?? []), "draw", "sheets", "names"];
       if (this.ownerToken) {
         this.nonce = randomBytes(32).toString("hex");
         m.data = { ...m.data, owner_nonce: this.nonce, owner_proof: proof(this.ownerToken, "app", this.nonce) };
@@ -183,7 +183,7 @@ export class Relay extends EventEmitter {
     if (m.type === "computer.commands" && this.holding && m.data.cmds.some((c) => acts(c.line))) return this.#keep(m);
     // The interface asks the user; the client would answer from a fixed policy.
     // And it is the interface that draws the panels.
-    return ["confirm.request", "sheet.update"].includes(m.type) ? null : raw;
+    return ["confirm.request", "sheet.update", "speech.names"].includes(m.type) ? null : raw;
   }
 
   #frame(seq) {
