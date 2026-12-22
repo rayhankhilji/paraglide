@@ -1139,7 +1139,23 @@ public final class ClientSession {
     func runDraw(_ cmd: WireCommand, _ spec: DrawSpec, mapping: Mapping?, element: (node: AXNode, frame: CGRect)?, ticket: UUID) {
         func done(_ out: ExecOutcome) { if generation == ticket { finish(cmd, out) } }
         guard let o = overlay else {
-            done(ExecOutcome(ok: true, via: "overlay", postedAt: clock.now()))
+            // The app that hosts this client draws it, once this says it may.
+            let ok = ExecOutcome(ok: true, via: "overlay", postedAt: clock.now())
+            guard spec.shape != .erase,
+                  let place = DrawGeometry.place(spec, mapping: mapping, element: element?.frame, bounds: nil) else {
+                done(ok)
+                return
+            }
+            let target = config.targetApp
+            axWork.async { [weak self] in
+                guard let self else { return }
+                let pid = target.flatMap { Apps.find($0)?.processIdentifier } ?? element?.node.pid
+                let found = self.drawLookup(CGPoint(x: place.rect.midX, y: place.rect.midY), pid, element == nil)
+                let covers = SecureFields.covers(place, shape: spec.shape, fields: found.fields)
+                DispatchQueue.main.async {
+                    done(covers ? ExecOutcome(ok: false, error: "draw_secure_field: never drawn over a password field", via: "none") : ok)
+                }
+            }
             return
         }
         let store = o.drawing.store

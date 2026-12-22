@@ -32,11 +32,11 @@ export function locate(resources, checkout) {
 // one task and exit.
 export const STAYS = process.platform === "darwin";
 
-export function clientArgs(url, { mode }, text) {
-  if (STAYS) {
+export function clientArgs(url, { mode, confirmations = true }, text, stays = STAYS) {
+  if (stays) {
     // Our own cursor and bar must not end up in what the model sees.
     return ["connect", "--brain", url, "--mode", mode, "--host-pid", String(process.pid), "--fps", "10", "--pointer-tolerance", "assistive",
-      ...(mode === "drive" ? ["--drive-consent"] : [])];
+      ...(mode === "drive" ? ["--drive-consent"] : []), ...(confirmations ? [] : ["--confirmations", "off"])];
   }
   // --yes: the user agreed to the recipients in the app, before this.
   return ["--brain", url, "--mode", mode, "--text", text, "--seconds", "3600", "--yes"];
@@ -65,7 +65,7 @@ const answers = (port) => new Promise((ok) => {
   const s = connect(port, "127.0.0.1", () => (s.destroy(), ok(true))).once("error", () => ok(false));
 });
 
-/** Events: state(name, detail), message(type, data), move({ x, y }), ink(drawing), voice(pcm), blocked, line(text). */
+/** Events: state(name, detail), message(type, data), move({ x, y }), draw(drawing), voice(pcm), blocked, escaped, line(text). */
 export class Engine extends EventEmitter {
   state = "off";
 
@@ -98,7 +98,7 @@ export class Engine extends EventEmitter {
         // Named, or the brain keeps these on its offline fallbacks.
         ...(options.decider ? ["--decider", options.decider] : []), ...(options.stt ? ["--stt", options.stt] : [])],
       // The brain exits when its stdin closes, so it never outlives the app.
-      { ...process.env, PYTHONPATH: "", PYTHONHOME: undefined, PYTHONDONTWRITEBYTECODE: this.paths.sealed ? "1" : undefined, ...options.keys, PARAGLIDE_OWNER_TOKEN: brain.token, PARAGLIDE_EXIT_WITH_APP: "1" });
+      { ...process.env, PYTHONPATH: "", PYTHONHOME: undefined, PYTHONDONTWRITEBYTECODE: this.paths.sealed ? "1" : undefined, ...options.keys, PARAGLIDE_OWNER_TOKEN: brain.token, PARAGLIDE_CONNECT_EARLY: "1", PARAGLIDE_EXIT_WITH_APP: "1" });
     for (const until = Date.now() + START_WAIT_MS; !(await answers(brain.port)); ) {
       if (brain !== this.brain) return false;
       if (child.exitCode !== null || Date.now() > until) return this.#fail(brain, "failed", child.said.at(-1));
@@ -114,9 +114,9 @@ export class Engine extends EventEmitter {
     this.#say("starting");
     if (!(await this.warm(options)) || run !== this.run) return;
     const brain = (run.brain = this.brain);
-    const relay = (run.relay = new Relay({ brainUrl: `ws://127.0.0.1:${brain.port}/v1/session`, ownerToken: brain.token }));
+    const relay = (run.relay = new Relay({ brainUrl: `ws://127.0.0.1:${brain.port}/v1/session`, ownerToken: brain.token, draws: STAYS }));
     relay.on("message", (type, data) => this.emit("message", type, data));
-    for (const name of ["move", "ink", "voice", "blocked"]) relay.on(name, (d) => this.emit(name, d));
+    for (const name of ["move", "draw", "voice", "blocked", "escaped"]) relay.on(name, (d) => this.emit(name, d));
     if (STAYS) {
       relay.on("open", () => this.#say("ready"));
       relay.on("closed", () => run === this.run && this.rest("failed", run.client?.said.at(-1)));

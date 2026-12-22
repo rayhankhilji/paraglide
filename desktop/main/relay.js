@@ -4,6 +4,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { WebSocket, WebSocketServer } from "ws";
+import { isDrawing, place } from "./draw.js";
 
 const proof = (token, role, nonce) =>
   createHmac("sha256", token).update(`paraglide owner ${role}\n${nonce}`).digest("hex");
@@ -25,13 +26,16 @@ const AUDIO_IN = 2;
 const VOICE_OUT = 3;
 const HEAD_BYTES = 13;
 
-/** Events: open, message(type, data) with `at` on commands that have a place, move({ x, y }), ink(drawing), voice(pcm), escaped, blocked, closed(reason). */
+/** Events: open, message(type, data) with `at` on commands that have a place, move({ x, y }), draw(drawing), voice(pcm), escaped, blocked, closed(reason). */
 export class Relay extends EventEmitter {
-  constructor({ brainUrl, ownerToken }) {
+  /** `draws`: this client leaves the drawing to us, and says when it may be shown. */
+  constructor({ brainUrl, ownerToken, draws = false }) {
     super();
     this.brainUrl = brainUrl;
     this.ownerToken = ownerToken;
+    this.draws = draws;
     this.frames = new Map();
+    this.drawings = new Map(); // sent to the client, not answered yet
     this.displays = [];
     this.audioSeq = 0;
   }
@@ -79,11 +83,12 @@ export class Relay extends EventEmitter {
     const m = JSON.parse(raw);
     if (m.type === "session.create") {
       this.displays = m.data.displays ?? [];
+      if (this.draws) m.data.capabilities = [...(m.data.capabilities ?? []), "draw"];
       if (this.ownerToken) {
         this.nonce = randomBytes(32).toString("hex");
         m.data = { ...m.data, owner_nonce: this.nonce, owner_proof: proof(this.ownerToken, "app", this.nonce) };
-        return JSON.stringify(m);
       }
+      return JSON.stringify(m);
     } else if (m.type === "media.frame.meta") {
       this.frames.set(m.data.seq, m.data);
       if (this.frames.size > KEPT_FRAMES) this.frames.delete(this.frames.keys().next().value);
@@ -91,6 +96,12 @@ export class Relay extends EventEmitter {
       if (m.data.scope === "escape") this.emit("escaped");
     } else if (m.type === "computer.command.results") {
       if (m.data.results?.some((r) => r.error?.startsWith(BLOCKED))) this.emit("blocked");
+      for (const r of m.data.results ?? []) {
+        const drawing = this.drawings.get(r.cmd_id);
+        this.drawings.delete(r.cmd_id);
+        // Not over a password field: only the client can see where those are.
+        if (drawing && r.ok) this.emit("draw", drawing);
+      }
     } else if (m.type === "ax.elements") {
       if (!m.data.unchanged) this.table = m.data;
     }
@@ -117,11 +128,21 @@ export class Relay extends EventEmitter {
     }
     if (m.type === "computer.commands") {
       for (const c of m.data.cmds) {
-        const { target, frame } = c.element ? this.#element(c.element) : { target: c.target, frame: this.#frame(c.frame_seq ?? m.data.frame_seq) };
-        c.at = toDesktop(target, frame, this.displays);
+        const { target, frame, box } = c.element ? this.#element(c.element) : { target: c.target, frame: this.#frame(c.frame_seq ?? m.data.frame_seq) };
+        const at = (x, y) => toDesktop({ x, y }, frame, this.displays);
+        c.at = target ? at(target.x, target.y) : null;
+        if (!isDrawing(c.line)) continue;
+        c.draws = true;
+        const [a, b] = box ? [at(box.x, box.y), at(box.x + box.w, box.y + box.h)] : [];
+        const drawing = place(c.line, at, a && { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y });
+        if (drawing) this.drawings.set(c.cmd_id, drawing);
       }
     }
-    if (m.type === "ink.draw") this.#ink(m.data);
+    if (m.type === "ink.draw" && m.data.shape === "rect") {
+      const { x, y, w, h } = m.data.params;
+      const drawing = place(`box ${x} ${y} ${w} ${h}`, (px, py) => toDesktop({ x: px, y: py }, this.#frame(), this.displays));
+      if (drawing) this.emit("draw", { ...drawing, ms: m.data.ttl_ms });
+    }
     this.emit("message", m.type, m.data);
     // The interface asks the user; the client would answer from a fixed policy.
     return m.type === "confirm.request" ? null : raw;
@@ -136,20 +157,7 @@ export class Relay extends EventEmitter {
     const e = this.table?.table === table && this.table.elements.find((x) => x.n === n);
     if (!e) return {};
     const [width, height] = this.table.frame ?? [];
-    return { target: { x: e.x + e.w / 2, y: e.y + e.h / 2 }, frame: { ...this.#frame(this.table.frame_seq), width, height } };
-  }
-
-  #ink({ shape, params: p, color, ttl_ms }) {
-    const frame = this.#frame();
-    const at = (x, y) => toDesktop({ x, y }, frame, this.displays);
-    const zero = at(0, 0);
-    if (!zero && shape !== "clear") return;
-    const out = { ...p };
-    for (const [x, y] of [["x", "y"], ["x1", "y1"], ["x2", "y2"]]) {
-      if (p[x] !== undefined) ({ x: out[x], y: out[y] } = at(p[x], p[y]));
-    }
-    for (const side of ["w", "h", "r"]) if (p[side] !== undefined) out[side] = at(p[side], p[side])[side === "h" ? "y" : "x"] - zero[side === "h" ? "y" : "x"];
-    this.emit("ink", { shape, params: out, color, ttl_ms });
+    return { target: { x: e.x + e.w / 2, y: e.y + e.h / 2 }, box: e, frame: { ...this.#frame(this.table.frame_seq), width, height } };
   }
 
   send(type, data = {}) {

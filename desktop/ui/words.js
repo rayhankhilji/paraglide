@@ -5,6 +5,26 @@ const VERBS = {
   wait: "Waiting for the app", copy: "Copying", box: "Showing you", circle: "Showing you", arrow: "Showing you", highlight: "Showing you", answer: "Writing",
 };
 
+const say = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+const LEAVE = /^(?:(?:ok |okay |hey )?(?:paraglide )?(?:stop listening|good ?bye|bye(?: bye)?|go away|that's all|that is all|that'll be all|i'm done|we're done|turn off)(?: paraglide| thanks| thank you| now)?)$/;
+const STOP = /^(?:(?:ok |okay |no |hey )?(?:paraglide )?(?:stop|stop it|stop that|stop talking|cancel|cancel that|wait|hold on|never ?mind|be quiet|quiet|shut up|pause)(?: paraglide| please| stop| now)?)$/;
+const YES = /^(?:yes|yeah|yep|yup|sure|ok|okay|allow|allow it|do it|go ahead|yes please|yes do it|yes go ahead|send it|confirm)$/;
+const NO = /^(?:no|nope|no thanks|don't|do not|don't do it|no don't|skip it|not now|deny)$/;
+
+/** What a few spoken words mean to the bar itself: stop, leave, yes, no, or
+ * nothing, and then they are for the model. */
+export function order(text) {
+  const t = say(text);
+  return LEAVE.test(t) ? "leave" : STOP.test(t) ? "stop" : YES.test(t) ? "yes" : NO.test(t) ? "no" : null;
+}
+
+/** The microphone picked up Paraglide's own voice. */
+export function isEcho(heard, spoken) {
+  const words = say(heard).split(" ").filter(Boolean);
+  const own = new Set(say(spoken).split(" "));
+  return words.filter((w) => own.has(w)).length >= words.length * 0.6;
+}
+
 const QUIET = new Set(["say", "done", "note", "task", "ink"]);
 const verbOf = (line) => line.trim().split(/\s/, 1)[0].toLowerCase();
 

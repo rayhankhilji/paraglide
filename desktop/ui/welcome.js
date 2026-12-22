@@ -69,7 +69,7 @@ async function lead() {
   if (mine === "model") glider.fly(spot(document.querySelector("#models [aria-checked=true]"), 0.84, 0.72), { length: 320, bend: 0.16 });
   if (mine === "permissions") point(320);
   if (mine === "ready") {
-    await glider.fly(spot($("keys").lastElementChild ?? $("finish"), 0.8, 0.66), { length: 420, bend: 0.2 });
+    await glider.fly(spot($("keys").lastElementChild ?? $("finish"), 0.86, 0.62), { length: 420, bend: 0.2 });
     glider.click();
   }
 }
@@ -254,15 +254,50 @@ function tellHow() {
   $("how").textContent = (facts.shortcut ? "Press this from any app, then type what you want." : "Another app uses the shortcut. Open Paraglide from the EcoGPT window instead.")
     + (facts.acts ? "" : " For now it only shows what it would do.");
 }
-for (const k of (facts.shortcut ?? "").replace("⌃", "Control ").replace("⌥", "Option ").replace("Ctrl", "Control").split(" ").filter(Boolean)) {
-  $("keys").append(Object.assign(document.createElement("kbd"), { textContent: k }));
+// Keys as they are printed on this keyboard, by what the browser calls them.
+const mac = eco.platform === "darwin";
+const PRINTED = { "⌃": ["control", "⌃", "Control"], "⌥": ["option", "⌥", "Alt"], "⇧": ["shift", "⇧", "Shift"], "⌘": ["command", "⌘", "Meta"], Ctrl: ["Ctrl", "", "Control"], Alt: ["Alt", "", "Alt"], Shift: ["Shift", "", "Shift"], Space: ["space", "", " "] };
+const caps = new Map();
+for (const k of (facts.shortcut ?? "").split(/\s|(?<=[⌃⌥⇧⌘])/).filter(Boolean)) {
+  const [name, sign, key] = PRINTED[k] ?? [k, "", k.toLowerCase()];
+  const cap = document.createElement("button");
+  cap.className = `cap${k === "Space" ? " wide" : ""}`;
+  cap.ariaLabel = name;
+  cap.innerHTML = "<span><i></i><em></em></span>";
+  cap.querySelector("i").textContent = mac ? sign : "";
+  cap.querySelector("em").textContent = name;
+  $("keys").append(cap);
+  caps.set(key, cap);
 }
-$("keys").addEventListener("click", () => eco.send("try"));
-$("talk-keys").textContent = facts.voice && facts.talk ? "Add Shift to talk instead of typing." : "";
+$("keys").classList.add("hint");
+const press = (cap, yes) => {
+  $("keys").classList.remove("hint");
+  cap?.classList.toggle("down", yes);
+};
+addEventListener("keydown", (e) => step === "ready" && caps.has(e.key) && press(caps.get(e.key), true));
+addEventListener("keyup", (e) => press(caps.get(e.key), false));
+addEventListener("blur", () => caps.forEach((cap) => cap.classList.remove("down")));
+$("keys").addEventListener("click", () => {
+  for (const cap of caps.values()) press(cap, true);
+  setTimeout(() => {
+    for (const cap of caps.values()) press(cap, false);
+    eco.send("try");
+  }, 170);
+});
+const talkHow = facts.voice && facts.talk ? "Try it now. Add Shift and it's hands-free: just talk." : "Try it now.";
+$("talk-keys").textContent = facts.shortcut ? talkHow : "";
 $("finish").addEventListener("click", () => eco.send("finish"));
 tellHow();
-// They pressed it: the sky answers.
-eco.on("tried", () => step === "ready" && (warp.velocity = 2));
+// They pressed it: the keys and the sky answer.
+eco.on("tried", async (how) => {
+  if (step !== "ready") return;
+  for (const cap of caps.values()) press(cap, true);
+  warp.velocity = 2;
+  $("talk-keys").className = "yes";
+  $("talk-keys").textContent = how === "talk" ? "Hands-free. Say something." : "That's it. Ask for anything, or press it again to close.";
+  await wait(220);
+  for (const cap of caps.values()) press(cap, false);
+});
 
 for (const b of document.querySelectorAll("[data-next]")) b.addEventListener("click", next);
 for (const b of document.querySelectorAll("[data-skip]")) b.addEventListener("click", () => go("ready"));

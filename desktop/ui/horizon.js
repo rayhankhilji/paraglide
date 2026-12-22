@@ -1,5 +1,4 @@
-// The light of a horizon seen from above, in two places: along the foot of
-// the bar while it listens or works, and as the whole sky of the first run.
+// The light of a horizon seen from above: the whole sky of the first run.
 const QUAD = "#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}";
 const HEAD = `#version 300 es
 precision highp float;
@@ -53,27 +52,6 @@ class Light {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
-
-// power: how much light there is. level: how loud it is. gold: the sun, up.
-export const barLight = (canvas) => new Light(canvas, `
-uniform float power, level, gold, dark, scale;
-void main(){
-  vec2 px=gl_FragCoord.xy/scale; float w=res.x/scale; float x=px.x-w*.5;
-  float bend=x*x/(w*3.2);
-  float d=px.y-(1.+level*30.-bend);
-  float sun=sin(t*2.1)*w*.34*(1.-gold)*(1.-level*.6);
-  float near=exp(-pow((x-sun)/(w*.2+level*w*.16),2.));
-  float air=d>0.?exp(-d/(5.+level*17.+gold*9.)):exp(d/60.);
-  float veil=noise(vec2(x*.022+t*.7,t*.5))*noise(vec2(x*.05-t*.5,t*.9+4.));
-  float curtain=d>0.?veil*exp(-d/(14.+level*52.))*level*1.1:0.;
-  float line=exp(-d*d/2.2);
-  float n=noise(vec2(x*.012+t*.35,t*.25));
-  vec3 c=mix(BLUE,GREEN,smoothstep(.42,.85,n)*(.35+level*.5));
-  c=mix(c,SUN,clamp(gold*(.35+near*.9),0.,1.));
-  c=mix(c,vec3(1),line*near*(.25+dark*.65));
-  float a=clamp((air*(.22+near*.75)+curtain+line*(.3+near*.7))*power,0.,1.);
-  o=vec4(c*a,a);
-}`);
 
 // dawn: 0 is night, 1 is day. rise: how far up the camera is. mx, my: the pointer.
 export const skyLight = (canvas) => new Light(canvas, `

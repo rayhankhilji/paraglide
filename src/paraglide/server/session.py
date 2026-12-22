@@ -33,6 +33,7 @@ from ..clock import SessionClock
 from ..commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
 from ..providers import get_provider
+from ..providers._http import warm
 from ..redact import error_text, redact
 from ..safety.acting import AgentActing, LockUnavailable
 from ..safety import egress
@@ -51,8 +52,10 @@ DONE_TASKS_KEPT = 200  # a session can stay open for weeks: older finished tasks
 MODES = {"dry-run", "background", "drive", "guide"}
 GUIDE_HISTORY = 6  # earlier question/answer pairs a Guide follow-up sees
 # Planners with a local process to start before the first request (Codex's
-# app-server). HTTP providers already reuse one pooled connection.
+# app-server). HTTP providers reuse one pooled connection, opened early only
+# with `connect_early`.
 WARM_VENDORS = {"chatgpt", "codex"}
+HOSTED_WARM_VENDORS = {"anthropic", "openai", "openrouter"}
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
@@ -510,17 +513,24 @@ class Session:
             **({"owner_proof": self.owner_proof} if self.owner_proof else {}),
         )
         await self.emit("computer.label.updated", label=self.status)
-        if self.warming is None and split_spec(self.cfg.provider)[0] in WARM_VENDORS:
+        vendor = split_spec(self.cfg.provider)[0]
+        if self.warming is None and (
+            vendor in WARM_VENDORS or self.cfg.connect_early and vendor in HOSTED_WARM_VENDORS
+        ):
             self.warming = asyncio.create_task(self.warm_provider())
 
     async def warm_provider(self):
         """Get the configured planner ready while the user is still speaking:
         for Codex, start its app-server now (shared, so a request that comes
-        first waits for this start instead of a second one). Only that local
-        process starts; nothing about the screen is sent. Any failure is left
-        for the first request to report, as before."""
+        first waits for this start instead of a second one); for a hosted
+        model, open the connection. Nothing about the screen is sent. Any
+        failure is left for the first request to report, as before."""
         try:
-            await get_provider(self.cfg.provider, self.cfg).warm()
+            vendor = split_spec(self.cfg.provider)[0]
+            if vendor in HOSTED_WARM_VENDORS:
+                await warm(self.cfg.base_url(vendor))
+            else:
+                await get_provider(self.cfg.provider, self.cfg).warm()
         except asyncio.CancelledError:
             raise
         except Exception as exc:

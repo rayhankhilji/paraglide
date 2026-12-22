@@ -1,84 +1,90 @@
-:root { --glass: light-dark(rgb(255 255 255 / .97), rgb(20 25 30 / .97)); }
+/* The composer of ecogpt.com, wherever you are: one solid surface, white on
+   light and grey on dark, and the three colours of the logo when it is alive. */
 body { background: transparent; }
 
-#glass { position: absolute; left: 50%; top: 0; overflow: hidden; background: var(--glass); will-change: width, height, transform;
-  box-shadow: 0 0 0 .5px light-dark(rgb(23 44 51 / .14), rgb(0 0 0 / .7)), inset 0 0 0 .5px light-dark(#fff, rgb(255 255 255 / .16)),
-    0 1px 3px rgb(4 20 40 / .1), 0 12px 28px rgb(4 20 40 / .16), 0 30px 60px rgb(4 20 40 / .14); }
+#glass { position: absolute; left: 50%; top: 0; overflow: hidden; background: var(--raised); color: var(--ink); will-change: width, height, transform;
+  box-shadow: 0 0 0 .5px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .6)), inset 0 1px 0 light-dark(transparent, rgb(255 255 255 / .05)), 0 2px 10px rgb(0 0 0 / .12), 0 14px 44px light-dark(rgb(0 0 0 / .14), rgb(0 0 0 / .4)); }
 /* Linux cuts the window to the glass, and a wide shadow with it. */
-.linux #glass { box-shadow: 0 0 0 .5px light-dark(rgb(23 44 51 / .2), rgb(255 255 255 / .16)), 0 3px 12px rgb(4 20 40 / .16); }
-#light { position: absolute; left: 0; bottom: 0; pointer-events: none; opacity: 0; transition: opacity .3s; }
-.lit #light { opacity: 1; }
+.linux #glass { box-shadow: 0 0 0 .5px light-dark(rgb(0 0 0 / .18), rgb(255 255 255 / .14)), 0 3px 12px rgb(0 0 0 / .18); }
 
-#globe, #orbit { position: absolute; left: 0; top: 0; }
-#globe { width: 32px; height: 32px; }
-/* A small light on its way round the world while Paraglide works. */
-#orbit { width: 32px; height: 32px; opacity: 0; transition: opacity .25s; }
-#orbit::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; rotate: 0deg; animation: orbit 1.15s linear infinite paused;
-  background: conic-gradient(transparent 45%, rgb(30 136 253 / .0) 50%, var(--blue) 82%, var(--green) 96%, transparent 97%); mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
-@keyframes orbit { to { rotate: 1turn; } }
-[data-live=busy] #orbit { opacity: 1; }
-[data-live=busy] #orbit::before { animation-play-state: running; }
+#globe, #mark { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transform-origin: 0 0; transition: opacity .2s; }
+/* Three dots that wait, roll while it works, and stand up when you speak. */
+#mark { display: flex; align-items: center; justify-content: center; gap: 4px; opacity: 0; }
+#mark i { width: 6.5px; height: 6.5px; border-radius: 99px; background: var(--blue); }
+#mark i + i { background: var(--green); }
+#mark i + i + i { background: var(--sun); }
+.alive #globe { opacity: 0; }
+.alive #mark { opacity: 1; }
 
 /* Laid out at the size the glass is going to, so nothing reflows on the way. */
-.layer { position: absolute; left: 0; width: var(--w); top: 0; display: flex; align-items: center; opacity: 0; visibility: hidden; transition: opacity .1s, visibility 0s .1s; }
+.layer { position: absolute; left: 0; width: var(--w); top: 0; display: flex; align-items: center; opacity: 0; visibility: hidden; transition: opacity .08s, visibility 0s .08s; }
 [data-state=ask] [data-for=ask], [data-state=run] [data-for=run], [data-state=listen] [data-for=listen], [data-state=confirm] [data-for=confirm] {
-  opacity: 1; visibility: visible; transition: opacity .18s .05s; }
+  opacity: 1; visibility: visible; transition: opacity .16s .03s; }
 
-[data-for=ask] { height: 64px; padding: 0 12px 0 62px; gap: 4px; }
-#text { flex: 1; min-width: 0; height: 100%; font-size: 20px; letter-spacing: -.012em; caret-color: var(--blue); user-select: text; }
+[data-for=ask] { height: 60px; padding: 0 10px 0 58px; gap: 6px; }
+#text { flex: 1; min-width: 0; height: 100%; font-size: 19px; letter-spacing: -.012em; caret-color: var(--blue); user-select: text; }
 #text::placeholder { color: var(--ink-3); }
 #text:focus-visible { outline: 0; }
 
-.round { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); transition: scale .3s var(--land), background .12s, opacity .15s; }
-.round.small { width: 34px; height: 34px; }
+.round { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); transition: scale .25s var(--land), background .12s, color .12s, opacity .15s; }
+.round.small { width: 32px; height: 32px; }
 .round svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.round.small svg { width: 18px; }
-.round:hover { background: var(--hover); }
+.round.small svg { width: 17px; }
+.round:hover { background: light-dark(#edf0f2, #444); color: var(--ink); }
 .round:active { scale: .88; }
 .round.solid { background: var(--action); color: var(--on-action); }
-.round.blue { background: #1a73e0; color: #fff; }
-.round.blue:hover { background: #1261c9; }
+.round.solid:hover { background: light-dark(#2c444c, #e4e4e4); color: var(--on-action); }
 #go { display: none; }
-.typed #go { display: grid; animation: pop .28s var(--land); }
+.typed #go { display: grid; animation: pop .25s var(--land); }
 .typed :is(#mic, #talk) { display: none; }
 @keyframes pop { from { scale: .4; opacity: 0; } }
 
-[data-for=run] { height: 48px; padding: 0 7px 0 48px; gap: 12px; }
+[data-for=run] { height: 46px; padding: 0 7px 0 48px; gap: 10px; }
 #status { flex: 1; min-width: 0; position: relative; font-size: 15px; font-weight: 500; letter-spacing: -.005em; }
 #status span { display: block; width: max-content; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 24px; }
-#stop { background: var(--hover); }
-#stop b { width: 11px; height: 11px; border-radius: 2.5px; background: var(--ink); }
-#tick { display: none; width: 22px; margin-right: 7px; fill: none; stroke: light-dark(#0b7a43, #4ecc54); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-#tick path { stroke-dasharray: 1; animation: draw .3s .05s cubic-bezier(.3, 0, .1, 1) both; }
+[data-live=hear] #status { color: var(--ink-2); }
+/* What is being said: the newest words are the ones to see. */
+.words #status { color: var(--ink); }
+.words #status span { max-width: 560px; }
+#stop, #leave { background: light-dark(#edf0f2, #424242); }
+#stop b { width: 10px; height: 10px; border-radius: 2.5px; background: var(--ink); }
+#leave { display: none; order: 2; }
+.free #leave { display: grid; }
+.free:not([data-live=busy]) #stop { display: none; }
+#tick { display: none; width: 21px; margin-right: 7px; fill: none; stroke: light-dark(#0b7a43, #4ecc54); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#tick path { stroke-dasharray: 1; animation: draw .28s .04s cubic-bezier(.3, 0, .1, 1) both; }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 [data-live=done] #tick { display: block; }
+.free #tick { margin-right: 0; }
 [data-live=done] #stop { display: none; }
 
-[data-for=listen] { flex-direction: column; align-items: stretch; padding: 17px 12px 12px 62px; gap: 10px; }
-#words { min-height: 30px; font-size: 21px; line-height: 30px; letter-spacing: -.012em; text-wrap: pretty; max-height: 180px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+[data-for=listen] { flex-direction: column; align-items: stretch; padding: 15px 10px 10px 58px; gap: 10px; }
+#words { min-height: 30px; font-size: 20px; line-height: 30px; letter-spacing: -.012em; text-wrap: pretty; max-height: 180px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
 #words.hint { color: var(--ink-3); }
-#words small { font-size: 15px; line-height: 24px; color: var(--ink-2); }
 .row { display: flex; justify-content: flex-end; gap: 8px; }
 
-[data-for=confirm] { flex-direction: column; align-items: stretch; gap: 16px; padding: 19px 16px 16px 62px; }
+[data-for=confirm] { flex-direction: column; align-items: stretch; gap: 14px; padding: 17px 14px 14px 58px; }
 #ask-what { font-size: 17px; font-weight: 500; line-height: 26px; letter-spacing: -.01em; max-height: 234px; overflow-y: auto; overflow-wrap: anywhere; user-select: text; }
+#aloud { display: none; font-size: 14px; color: var(--ink-2); margin-top: -10px; }
+.free #aloud { display: block; }
 .row .button { height: 38px; padding: 0 18px; display: flex; align-items: center; gap: 8px; }
+#no { background: light-dark(#edf0f2, #424242); color: var(--ink); }
 #ring { width: 18px; rotate: -90deg; fill: none; stroke-width: 2.4; stroke-linecap: round; }
 #ring circle { stroke: currentColor; opacity: .25; }
 #ring circle + circle { opacity: 1; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--left, 1)); }
 
-#more { position: absolute; left: 0; width: var(--w); top: 64px; opacity: 0; visibility: hidden; transition: opacity .1s, visibility 0s .1s; }
-#more.on { opacity: 1; visibility: visible; transition: opacity .18s; }
+#more { position: absolute; left: 0; width: var(--w); top: 60px; opacity: 0; visibility: hidden; transition: opacity .08s, visibility 0s .08s; }
+#more.on { opacity: 1; visibility: visible; transition: opacity .16s; }
 #inner { padding: 0 8px 8px; }
-#inner::before { content: ""; display: block; height: .5px; margin: 0 10px 8px; background: var(--line); }
-.hit { display: flex; align-items: center; gap: 12px; width: 100%; height: 48px; padding: 0 14px 0 10px; border-radius: 14px; font-size: 16px; text-align: left; }
-.hit[aria-selected=true] { background: light-dark(#eaf3ff, rgb(30 136 253 / .24)); }
+#inner::before { content: ""; display: block; height: 1px; margin: 0 10px 8px; background: var(--line); }
+.hit { display: flex; align-items: center; gap: 12px; width: 100%; height: 46px; padding: 0 14px 0 8px; border-radius: 14px; font-size: 16px; text-align: left; }
+.hit[aria-selected=true] { background: light-dark(#f0f3f5, #3d3d3d); }
 .hit img, .hit svg { flex: none; width: 32px; height: 32px; }
-.hit svg { padding: 6px; fill: none; stroke: var(--accent-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; border-radius: 9px; background: light-dark(#e3efff, rgb(30 136 253 / .2)); }
+.hit svg { padding: 6px; fill: none; stroke: var(--ink-2); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .hit b { flex: 1; min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hit small { flex: none; font-size: 13px; color: var(--ink-3); }
-.hit[aria-selected=true] small { color: var(--accent-ink); }
-#say { padding: 8px 14px 10px 10px; font-size: 16px; line-height: 1.5; letter-spacing: -.005em; max-height: 330px; overflow-y: auto; overflow-wrap: anywhere; user-select: text; white-space: pre-wrap; text-wrap: pretty; }
-#say span { animation: word .3s both; }
+#say { padding: 6px 14px 10px 10px; font-size: 16px; line-height: 1.5; letter-spacing: -.005em; max-height: 330px; overflow-y: auto; overflow-wrap: anywhere; user-select: text; white-space: pre-wrap; text-wrap: pretty; }
+#say span { animation: word .28s both; }
+#say :is(h4, b) { font-weight: 600; }
 @keyframes word { from { opacity: 0; translate: 0 4px; } }
 #fix { margin: 2px 0 8px 10px; height: 36px; padding: 0 16px; }

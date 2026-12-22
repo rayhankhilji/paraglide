@@ -23,7 +23,7 @@ from paraglide.providers.fake import FakeProvider
 from paraglide.server.dispatch import CLIPBOARD_NOTICE, MAX_RECOVERIES, RECOVERY_HINTS, recoverable
 from paraglide.server.session import HISTORY_END, HISTORY_START, HISTORY_TTL_S, history_hint
 from brain_host import as_brain_host
-from test_server import ack, client, send, until
+from test_server import ack, client, frame, send, until
 
 import base64
 from io import BytesIO
@@ -446,3 +446,28 @@ def test_an_opened_apps_name_never_changes_the_shared_app_or_the_excluded_apps(m
     opened = [r for r in results if r.command.verb == "open"]
     assert len(opened) == 1 and opened[0].error is None
     assert opened[0].opened_app == ("Other" if mode == "drive" else None)
+
+
+def test_a_new_request_right_after_a_stop_replaces_the_task(monkeypatch):
+    """Hands-free: "no, the other one" while it works sends a stop and the new
+    words back to back, without waiting for an answer in between."""
+    as_brain_host(monkeypatch, "macos")
+    seen = []
+    planner(monkeypatch, [["press cmd+l"], ['done "the other one"']], seen)
+
+    async def run():
+        async with client("background", platform="macos") as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            await send(ws, "input.text.append", text="find the export button")
+            await until(ws, "computer.commands")
+            await send(ws, "computer.input.nack", scope="escape", cmd_ids=[], released=[])
+            await send(ws, "input.text.append", text="no, the other one")
+            await until(ws, "task.updated", state="active", title="no, the other one")
+            await asyncio.sleep(0.02)  # a newer frame, on Windows' coarse clock too
+            await ws.send(frame(18))
+            last = (await until(ws, "computer.commands"))["cmds"][0]
+            assert last["line"] == 'done "the other one"'
+            await ack(ws, last)
+            await until(ws, "task.updated", state="done")
+
+    asyncio.run(run())

@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import electron from "electron";
 import { Apps, launch, wanted } from "./apps.js";
 import { Engine, STAYS, doctor, locate } from "./engine.js";
-import { MODELS, Settings } from "./settings.js";
+import { CHOICES, MODELS, Settings } from "./settings.js";
 import { HOME, guard } from "./site.js";
 import { switchesInput } from "./keys.js";
 import { Log } from "./log.js";
@@ -19,6 +19,7 @@ const WELCOME_VERSION = 3; // a higher one shows the first run again after an up
 const WELCOME = { width: 960, height: 660 };
 const BAR = { width: 760, height: 640 };
 const CLICK_LANDS_MS = 450;
+const POINTER_MS = 16;
 const READY_WAIT_MS = 30_000;
 const page = (name) => join(ROOT, "ui", `${name}.html`);
 const local = { preload: join(ROOT, "main/preload.cjs"), contextIsolation: true, sandbox: true };
@@ -31,6 +32,12 @@ let settings, engine, log, apps, main, site, bar, sky, welcome, tray;
 let shortcut = null;
 let talkKeys = null;
 let ear = null;
+let handsFree = false;
+let live = false; // the model itself hears and speaks
+let dropped = false; // the task that was stopped for a newer one has yet to say so
+let glass = null; // where the bar is in its window, and so where it takes clicks
+let taking = false; // it takes them now
+let inked = 0; // drawings on the screen
 let hits = []; // what the bar offers right now
 let allowed = null; // what macOS lets Paraglide do, once it is everything
 let asked = 0; // goes up with every request and every stop
@@ -40,7 +47,7 @@ let aside = 0; // until then the bar lets every click through
 let quitting = false;
 
 const tell = (win, name, data) => win && !win.isDestroyed() && win.webContents.send(`eco:${name}`, data);
-const nameOf = (keys) => keys.replace("Control", MAC ? "⌃" : "Ctrl").replace("Alt", MAC ? "⌥" : "Alt").replace("Shift", MAC ? "⇧" : "Shift").replaceAll("+", MAC ? "" : " ");
+const nameOf = (keys) => keys.replace("Control", MAC ? "⌃" : "Ctrl").replace("Alt", MAC ? "⌥" : "Alt").replace("Shift", MAC ? "⇧" : "Shift").replace("Command", "⌘").replaceAll("+", MAC ? "" : " ");
 
 // ---- EcoGPT
 
@@ -53,7 +60,7 @@ function openMain() {
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#212121" : "#fbfcfd",
     webPreferences: local,
   });
-  site = new WebContentsView({ webPreferences: { partition: "persist:ecogpt", contextIsolation: true, sandbox: true } });
+  site = new WebContentsView({ webPreferences: { partition: "persist:ecogpt", preload: join(ROOT, "main/side.cjs"), contextIsolation: true, sandbox: true } });
   site.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#212121" : "#fbfcfd");
   main.contentView.addChildView(site);
   const fit = () => {
@@ -69,13 +76,18 @@ function openMain() {
   // A failed load "finishes" too, with Chromium's own error page.
   let failed = false;
   const reach = () => {
-    site.setVisible(!failed);
+    site.setVisible(!failed && !inSettings);
     tell(main, "online", !failed);
   };
   site.webContents.on("did-start-navigation", (e) => e.isMainFrame && !e.isSameDocument && (failed = false));
   site.webContents.on("did-fail-load", (_e, code, _why, _url, top) => {
     if (top && code !== -3) failed = true; // -3: replaced by another load
   });
+  view = (settingsOpen) => {
+    inSettings = settingsOpen;
+    reach();
+    (settingsOpen ? main : site).webContents.focus();
+  };
   site.webContents.on("did-stop-loading", reach);
   main.webContents.once("did-finish-load", reach);
   // The page would go on (and keep the microphone) without its window.
@@ -85,6 +97,22 @@ function openMain() {
   site.webContents.loadURL(HOME);
   main.once("ready-to-show", () => main.show());
 }
+
+let inSettings = false;
+let view = () => {};
+function openSettings() {
+  openMain();
+  if (main.webContents.isLoading()) main.webContents.once("did-finish-load", () => tell(main, "settings"));
+  else tell(main, "settings");
+}
+
+/** The title bar carries on the sidebar, whatever theme the page is in. */
+const COLOR = /^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/;
+ipcMain.on("eco:colors", (e, { side, page: behind } = {}) => {
+  if (e.sender !== site?.webContents || !COLOR.test(side) || !COLOR.test(behind)) return;
+  site.setBackgroundColor(behind);
+  tell(main, "colors", { side });
+});
 
 const overlayColors = () => ({ color: "#00000000", symbolColor: nativeTheme.shouldUseDarkColors ? "#ffffff" : "#172c33", height: TITLE_BAR });
 
@@ -99,8 +127,10 @@ function overlay(name, options) {
   // Without the last option macOS takes EcoGPT off the Dock and the menu bar,
   // and its other windows fall behind. A panel needs none of that.
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-  // The model sees the screen without Paraglide's own marks on it.
-  win.setContentProtection(true);
+  // The model sees the screen without Paraglide's own marks on it. The Mac
+  // client leaves these windows out itself, so there they stay in the user's
+  // own screenshots.
+  if (process.platform === "win32") win.setContentProtection(true);
   win.on("close", (e) => quitting || e.preventDefault());
   win.loadFile(page(name));
   return win;
@@ -110,13 +140,14 @@ function makeOverlays() {
   bar = overlay("bar", BAR);
   sky = overlay("sky", { focusable: false, enableLargerThanScreen: true, roundedCorners: false }); // over the menu bar too
   sky.setIgnoreMouseEvents(true);
-  bar.webContents.once("did-finish-load", () => setUpBar());
+  for (const win of [bar, sky]) win.webContents.once("did-finish-load", setUp);
   mouse(false);
 }
 
-const setUpBar = () => {
+const setUp = () => {
   const { stt, live } = settings.model ?? {};
-  tell(bar, "setup", { mic: HEARS || Boolean(STAYS && stt), talk: HEARS || Boolean(STAYS && live), open: shortcut && nameOf(shortcut), speak: talkKeys && nameOf(talkKeys) });
+  tell(sky, "setup", { trail: settings.get("trail") });
+  tell(bar, "setup", { voice: settings.get("voice"), rate: settings.get("rate"), mic: HEARS || Boolean(STAYS && stt), talk: HEARS || Boolean(STAYS && live), open: shortcut && nameOf(shortcut), speak: talkKeys && nameOf(talkKeys) });
 };
 
 /** While Paraglide types, its keys must reach the app underneath, and its own
@@ -132,23 +163,37 @@ function letGo() {
 function stepAside(ms) {
   aside = Date.now() + ms;
   mouse(false);
-  setTimeout(() => tell(bar, "settle"), ms);
 }
-const underBar = ({ x, y }) => {
+const onGlass = ({ x, y }) => {
+  if (!glass || !bar.isVisible()) return false;
   const b = bar.getBounds();
-  return x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+  const [left, top] = [b.x + glass.x, b.y + glass.y];
+  return x >= left && x < left + glass.width && y >= top && y < top + glass.height;
 };
+
+/** Outside the glass, the mouse goes to whatever is underneath. */
+function mouse(over) {
+  // Linux can't let clicks through part of a window: there it is cut to size.
+  if (process.platform === "linux") return;
+  taking = over;
+  bar.setIgnoreMouseEvents(!over);
+}
+/** Watched from here: a window that gave up the keyboard is told nothing
+ * about the pointer, and would let the click on it through. */
+let watching;
+function watchPointer() {
+  clearInterval(watching);
+  watching = setInterval(() => {
+    if (!bar.isVisible()) return clearInterval(watching), mouse(false);
+    const over = Date.now() >= aside && onGlass(screen.getCursorScreenPoint());
+    if (over !== taking) mouse(over);
+  }, POINTER_MS);
+}
 
 function takeKeys() {
   if (MAC) bar.setFocusable(true);
   bar.show();
   bar.focus();
-}
-
-/** Outside the glass, the mouse goes to whatever is underneath. */
-function mouse(over) {
-  // Linux can't watch the pointer through a window: there the window is cut to size.
-  if (process.platform !== "linux") bar.setIgnoreMouseEvents(!over, { forward: true });
 }
 
 function placeOverlays() {
@@ -163,10 +208,16 @@ function summon(name) {
     sky.showInactive();
     if (settings.model) wake();
   }
-  takeKeys();
+  if (name === "talk") showQuietly(); // the hands and the keyboard stay where they are
+  else takeKeys();
+  watchPointer();
   tell(bar, name);
-  tell(welcome, "tried");
+  tell(welcome, "tried", name);
 }
+const showQuietly = () => {
+  if (MAC) bar.setFocusable(false);
+  bar.showInactive();
+};
 const toggle = () => summon("toggle");
 const talk = () => summon("talk");
 
@@ -179,22 +230,27 @@ function wireEngine() {
   // Points on the desktop, as the cursor's window counts them.
   const here = (at) => ({ x: at.x - sky.getBounds().x, y: at.y - sky.getBounds().y });
   engine.on("state", (state, detail) => {
-    if (state !== "starting") busy = false;
+    if (state !== "starting") busy = dropped = live = false;
+    if (state === "ready") remember();
     if (state === "off") tell(bar, "off");
     trouble = PROBLEMS[state]?.(detail) ?? null;
     if (trouble) tell(bar, "problem", { text: trouble });
     if (state !== "ready" && state !== "starting") tell(sky, "rest");
   });
   engine.on("message", (type, data) => {
-    if (type === "task.updated") busy = data.state === "active" || data.state === "queued";
+    if (type === "task.updated") {
+      busy = data.state === "active" || data.state === "queued";
+      if (dropped && !busy) return void (dropped = false);
+    }
+    if (type === "live.state") live = data.on;
     // While a task goes on, its Stop button has to stay.
     if (type === "error") {
       const text = data.message ?? "That didn't work. Try again.";
       return busy && data.code !== "client" ? tell(bar, "note", text) : tell(bar, "problem", { text });
     }
     // Before the client has it: the relay passes a message on after this.
-    if (type === "computer.commands" && data.cmds.some(({ at }) => at && underBar(at))) stepAside(CLICK_LANDS_MS);
-    if (type === "computer.commands") data = { steps: data.cmds.map(({ line, at }) => ({ line, at: at && here(at) })) };
+    if (type === "computer.commands" && data.cmds.some(({ at }) => at && onGlass(at))) stepAside(CLICK_LANDS_MS);
+    if (type === "computer.commands") data = { steps: data.cmds.map(({ line, at, draws }) => ({ line, draws, at: at && here(at) })) };
     tell(bar, "event", { type, data });
     tell(sky, "event", { type, data });
   });
@@ -207,11 +263,34 @@ function wireEngine() {
   });
   engine.on("voice", (pcm) => tell(bar, "voice", pcm));
   engine.on("move", (at) => tell(sky, "move", here(at)));
-  engine.on("ink", (d) => {
-    const { x, y } = here({ x: 0, y: 0 });
-    const params = Object.fromEntries(Object.entries(d.params).map(([k, v]) => [k, /^x\d?$/.test(k) ? v + x : /^y\d?$/.test(k) ? v + y : v]));
-    tell(sky, "ink", { ...d, params });
+  engine.on("draw", (d) => {
+    if (d.verb === "answer") return tell(bar, "answer", d.text);
+    if (d.rect) d = { ...d, rect: { ...d.rect, ...here(d.rect) } };
+    tell(sky, "draw", { ...d, at: d.at && here(d.at), points: d.points?.map(here) });
   });
+  // Escape twice, from any app.
+  engine.on("escaped", () => tell(bar, "leave"));
+}
+
+/** What the model should know about this person and this moment. It is also
+ * what lets it remember the last few tasks: "now the other one". */
+function remember() {
+  engine.send("memory.set", { text: [
+    "I use Paraglide in the EcoGPT desktop app.",
+    handsFree && "I am hands-free right now: I talk, and I hear what you say aloud. Tell me the answer, or what you did, in one short spoken sentence. When you explain something on my screen, point at it or draw on it while you say it.",
+    settings.get("about") && `About me: ${settings.get("about")}`,
+  ].filter(Boolean).join("\n") });
+}
+
+/** A changed setting counts from the next request on. */
+function restart() {
+  engine.stop();
+  try {
+    engine.warm(settings.engineOptions());
+    if (bar.isVisible()) wake();
+  } catch {
+    // Said when it is needed: the bar asks for the key again.
+  }
 }
 
 /** Starts what a task needs. False when the saved key can't be read. */
@@ -252,6 +331,12 @@ async function ready() {
 /** Do what was asked: { opened }, { problem, fix } or {}. */
 async function take(text) {
   const mine = ++asked;
+  tell(sky, "wipe");
+  // Asked while something else is going on: this instead.
+  if (busy && STAYS) {
+    dropped = true;
+    engine.halt();
+  }
   // Opening something by name needs no model, no key and no permission.
   const open = wanted(text);
   const target = open && apps.find(open.name);
@@ -275,7 +360,9 @@ async function listen() {
   const mine = (ear = new Ear(engine.paths.client, apps.all.map((a) => a.name), {
     heard: (text, final) => {
       if (final && ear === mine) ear = null;
-      tell(bar, "heard", { text, final });
+      // "Open Spotify" is all there is to say: no need to wait for more.
+      const open = wanted(text);
+      tell(bar, "heard", { text, final, whole: Boolean(open && !open.more && apps.find(open.name)) });
     },
     failed: (why) => {
       if (ear === mine) ear = null;
@@ -353,17 +440,40 @@ const grant = {
 // ---- what the pages may ask for
 
 function wirePages() {
-  const from = (win) => (e) => win() && !win().isDestroyed() && e.sender === win().webContents;
+  const from = (who) => (e) => [who()].flat().some((win) => win && !win.isDestroyed() && e.sender === win.webContents);
   const on = (name, who, f) => ipcMain.on(`eco:${name}`, (e, data) => from(who)(e) && f(data));
   const answer = (name, who, f) => ipcMain.handle(`eco:${name}`, (e, data) => (from(who)(e) ? f(data) : undefined));
   const theBar = () => bar;
   const theWelcome = () => welcome;
   const theMain = () => main;
+  const theModelPages = () => [welcome, main];
+  const powers = () => ({
+    model: settings.model && settings.data.model,
+    models: Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, { name: m.name, hint: m.hint, live: Boolean(m.live), key: !m.env || Boolean(settings.data.keys?.[id]) }])),
+    acts: settings.acts, voice: HEARS, mac: MAC,
+  });
 
-  on("over", theBar, (over) => mouse(over === true && Date.now() >= aside));
-  on("room", theBar, (rects) => process.platform === "linux" && bar.setShape(rects));
-  on("hidden", theBar, () => (asked++, ear?.drop(), (ear = null), bar.hide(), sky.hide(), engine.rest()));
-  on("stop", theBar, () => (asked++, engine.halt(), tell(sky, "rest")));
+  on("room", theBar, (r) => {
+    glass = Object.fromEntries(["x", "y", "width", "height"].map((k) => [k, Math.round(Number(r[k]) || 0)]));
+    // On Linux the window is cut to the glass and its shadow.
+    if (process.platform === "linux") bar.setShape([{ x: glass.x - 20, y: 0, width: glass.width + 40, height: glass.y + glass.height + 30 }]);
+  });
+  on("hidden", theBar, () => {
+    asked++;
+    ear?.drop();
+    ear = null;
+    bar.hide();
+    engine.rest();
+    // What it drew stays until it has been read.
+    if (inked) tell(sky, "away");
+    else sky.hide();
+  });
+  on("inked", () => sky, (left) => {
+    inked = Number(left) || 0;
+    if (!inked && !bar.isVisible()) sky.hide();
+  });
+  on("stop", theBar, () => (asked++, engine.halt(), tell(sky, "wipe", true)));
+  on("free", theBar, (yes) => ((handsFree = yes === true), handsFree && letGo(), remember()));
   on("focus", theBar, takeKeys);
   on("confirm", theBar, ({ confirm_id, approved }) => (engine.send("confirm.reply", { confirm_id, approved: approved === true }), letGo()));
   on("fix", theBar, (what) => (STEPS.includes(what) ? openWelcome(what) : Object.hasOwn(grant, what) && grant[what]()));
@@ -374,9 +484,15 @@ function wirePages() {
   answer("open", theBar, (i) => hits[i] && launch(shell, hits[i]));
   answer("ask", theBar, (text) => take(String(text)));
   answer("listen", theBar, listen);
-  on("audio", theBar, (pcm) => (ear ? ear.hear(pcm) : engine.audio(pcm)));
+  on("audio", theBar, (pcm) => (ear ? ear.hear(pcm) : (live || !HEARS) && engine.audio(pcm)));
   // Live answers by itself; what the brain heard comes back as an ordinary task.
-  on("listened", theBar, () => (letGo(), ear ? ear.finish() : engine.send("input.audio.end")));
+  on("listened", theBar, () => {
+    letGo();
+    if (!ear) return engine.send("input.audio.end");
+    const done = ear;
+    ear = null; // hands-free, the next one is already on its way
+    done.finish();
+  });
   on("deafen", theBar, () => (ear?.drop(), (ear = null)));
   answer("talk", theBar, async (on) => {
     if (!on) return engine.send("live.stop");
@@ -391,27 +507,52 @@ function wirePages() {
   on("go", theMain, (way) => site.webContents.navigationHistory[way === "back" ? "goBack" : "goForward"]());
   on("retry", theMain, () => site.webContents.loadURL(HOME));
   on("paraglide", theMain, toggle);
+  on("talk-now", theMain, talk);
+  on("view", theMain, (open) => view(open === true));
+  answer("settings", theMain, async () => ({
+    ...Object.fromEntries(Object.keys(CHOICES).map((name) => [name, settings.get(name)])), ...powers(),
+    uses: settings.uses,
+    shortcuts: { open: shortcut && nameOf(shortcut), talk: talkKeys && nameOf(talkKeys) },
+    may: MAC && settings.acts && engine.paths.client ? await permissions(false) : null,
+  }));
+  answer("set", theMain, async ({ name, value }) => {
+    const problem = await settings.set(name, value);
+    if (problem) return problem;
+    if (["speed", "ask", "where"].includes(name)) restart();
+    setUp();
+    remember();
+  });
+  // Our own shortcuts would fire while a new one is being pressed.
+  on("recording", theMain, (yes) => (yes === true ? globalShortcut.unregisterAll() : takeShortcuts()));
+  answer("shortcut", theMain, ({ which, keys }) => {
+    if (!["open", "talk"].includes(which) || !/^(Shift\+)?((Control|Alt|Command|Super)\+)+(Shift\+)?([A-Z0-9]|F\d{1,2}|Space)$/.test(keys)) return "Use at least one of the modifier keys, and one more.";
+    const before = settings.data.shortcuts;
+    if (Object.entries(before ?? {}).some(([k, v]) => k !== which && v === keys)) return "That one is taken already.";
+    settings.save({ shortcuts: { ...before, [which]: keys } });
+    takeShortcuts();
+    if ((which === "open" ? shortcut : talkKeys) === keys) return;
+    settings.save({ shortcuts: before });
+    takeShortcuts();
+    return "Another app uses that one.";
+  });
+  on("again-from", theMain, (step) => STEPS.includes(step) && openWelcome(step));
   on("try", theWelcome, toggle);
   on("at", theWelcome, (step) => STEPS.includes(step) && settings.save({ step }));
   on("small", theWelcome, besideSettings);
   on("drag", theWelcome, () => welcome.webContents.startDrag({ file: BUNDLE, icon: nativeImage.createFromPath(join(ROOT, "packaging/icon.png")).resize({ width: 64 }) }));
-  on("page", theWelcome, (model) => Object.hasOwn(MODELS, model) && MODELS[model].page && shell.openExternal(MODELS[model].page));
+  on("page", theModelPages, (model) => Object.hasOwn(MODELS, model) && MODELS[model].page && shell.openExternal(MODELS[model].page));
   answer("facts", theWelcome, async () => ({
-    shortcut: shortcut && nameOf(shortcut), talk: talkKeys && nameOf(talkKeys),
-    model: settings.model && settings.data.model,
-    models: Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, { name: m.name, hint: m.hint, key: !m.env || Boolean(settings.data.keys?.[id]) }])),
-    acts: settings.acts, voice: HEARS,
+    shortcut: shortcut && nameOf(shortcut), talk: talkKeys && nameOf(talkKeys), ...powers(),
     // Run from a terminal, every permission would belong to the terminal.
     loose: MAC && !app.isPackaged,
   }));
   answer("permissions", theWelcome, (try_) => (MAC && engine.paths.client ? permissions(try_ === true) : null));
-  answer("model", theWelcome, async ({ model, key }) => {
+  answer("model", theModelPages, async ({ model, key }) => {
     const problem = await settings.setModel(model, key);
     if (problem) return problem;
-    engine.stop();
     allowed = null;
-    engine.warm(settings.engineOptions());
-    setUpBar();
+    restart();
+    setUp();
   });
   // macOS asks about each of these once. After that, only its settings can.
   answer("grant", theWelcome, async (what) => {
@@ -433,10 +574,9 @@ function wirePages() {
 function makeMenus() {
   const paraglide = [
     { label: "Open Paraglide", accelerator: shortcut ?? undefined, registerAccelerator: false, click: toggle },
-    { label: "Talk to Paraglide", accelerator: talkKeys ?? undefined, registerAccelerator: false, click: talk },
+    { label: "Hands-Free", accelerator: talkKeys ?? undefined, registerAccelerator: false, click: talk },
     { type: "separator" },
-    { label: "Paraglide Settings…", click: () => openWelcome("model") },
-    ...(MAC ? [{ label: "Permissions…", click: () => openWelcome("permissions") }] : []),
+    { label: "Settings…", accelerator: "CmdOrCtrl+,", click: openSettings },
     { label: "Show Log", click: () => shell.showItemInFolder(log.path) },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -447,9 +587,20 @@ function makeMenus() {
     { label: "Paraglide", submenu: paraglide },
     { role: "windowMenu" },
   ]));
-  tray = new Tray(nativeImage.createFromPath(join(ROOT, "packaging/tray.png")));
+  tray ??= new Tray(nativeImage.createFromPath(join(ROOT, "packaging/tray.png")));
   tray.setToolTip("EcoGPT");
   tray.setContextMenu(Menu.buildFromTemplate([{ label: "Open EcoGPT", click: openMain }, ...paraglide, { type: "separator" }, { role: "quit" }]));
+}
+
+/** The two ways in, from any app: as the user set them, or the first free one. */
+function takeShortcuts() {
+  globalShortcut.unregisterAll();
+  const usual = switchesInput() ? ["Alt", "Control"] : ["Control", "Alt"];
+  const first = (chosen, shift, f) => [chosen, ...usual.map((k) => `${k}+${shift}Space`)].filter(Boolean).find((keys) => globalShortcut.register(keys, f)) ?? null;
+  shortcut = first(settings.data.shortcuts?.open, "", toggle);
+  talkKeys = first(settings.data.shortcuts?.talk, "Shift+", talk);
+  makeMenus();
+  setUp();
 }
 
 app.whenReady().then(() => {
@@ -457,9 +608,7 @@ app.whenReady().then(() => {
   log = new Log(join(app.getPath("logs"), "paraglide.log"));
   engine = new Engine(locate(process.resourcesPath, existsSync(join(ROOT, "../src/paraglide")) ? resolve(ROOT, "..") : ROOT));
   apps = new Apps();
-  const first = (shift, f) => (switchesInput() ? ["Alt", "Control"] : ["Control", "Alt"]).map((k) => `${k}+${shift}Space`).find((keys) => globalShortcut.register(keys, f)) ?? null;
-  shortcut = first("", toggle);
-  talkKeys = first("Shift+", talk);
+  takeShortcuts();
   // The first question shouldn't wait for the engine.
   if (settings.model) {
     try {
@@ -473,7 +622,6 @@ app.whenReady().then(() => {
   wireEngine();
   wirePages();
   makeOverlays();
-  makeMenus();
   nativeTheme.on("updated", () => !MAC && main && !main.isDestroyed() && main.setTitleBarOverlay(overlayColors()));
   openApp();
 });

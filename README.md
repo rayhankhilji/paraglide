@@ -7,7 +7,7 @@ Say what you want done and Paraglide does it on your screen. It works with any m
 
 ## EcoGPT for the desktop
 
-`desktop/` is an Electron app: ecogpt.com in its own window, with Paraglide on **⌃Space** from anywhere and **⌃⇧Space** to talk.
+`desktop/` is an Electron app: ecogpt.com in its own window, with Paraglide on **⌃Space** from anywhere and **⌃⇧Space** hands-free. Speed, confirmations, background work and the rest are under the sliders button.
 
 ```bash
 make ecogpt  # macOS: builds, signs, installs and opens EcoGPT.app

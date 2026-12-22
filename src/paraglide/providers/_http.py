@@ -31,6 +31,9 @@ def timeout_for(url: str) -> httpx.Timeout:
 
 
 USER_AGENT = "paraglide/0.1"
+# httpx drops an idle connection after 5 s: a turn takes longer, so every
+# request would start with a new TLS handshake.
+KEPT = httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=120.0)
 
 # base URL -> (event loop, pooled client). An httpx.AsyncClient belongs to
 # the loop that first used it (its pool holds loop-owned sockets and locks),
@@ -53,6 +56,7 @@ def client(base_url: str = "") -> httpx.AsyncClient:
         # Match doctor: a local model should not require NO_PROXY to be reachable.
         c = httpx.AsyncClient(
             timeout=timeout_for(base_url),
+            limits=KEPT,
             headers={"user-agent": USER_AGENT},
             trust_env=not _is_loopback(httpx.URL(base_url).host),
         )
@@ -60,6 +64,12 @@ def client(base_url: str = "") -> httpx.AsyncClient:
     else:
         c = entry[1]
     return c
+
+
+async def warm(base_url: str) -> None:
+    """Open the connection the first request will use. Sends no key and
+    nothing about the user; whatever the server answers is ignored."""
+    await client(base_url).head(_origin(base_url), timeout=5.0)
 
 
 async def aclose_all() -> None:

@@ -219,6 +219,9 @@ class Config:
     # skips the decider call; pixel lines never do.
     # False: every mutating command waits for the decider.
     risk_fast_path: bool = True
+    # Open the connection to a hosted planner when a client connects, not at
+    # the first request. The desktop app sets PARAGLIDE_CONNECT_EARLY.
+    connect_early: bool = False
     # Ask before irreversible, high-risk actions (send, delete, pay,
     # credentials). False: ask only before quit and close shortcuts; deny
     # rules still apply. Only the app

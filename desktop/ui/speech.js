@@ -31,16 +31,31 @@ export class Mic {
 /** Good voices first: macOS keeps its best ones under these names. */
 const GOOD = [/premium/i, /enhanced/i, /siri/i, /^(ava|zoe|evan|nathan|samantha)\b/i];
 
-function voice() {
-  const mine = speechSynthesis.getVoices().filter((v) => v.lang.slice(0, 2) === navigator.language.slice(0, 2));
-  for (const good of GOOD) {
-    const v = mine.find((x) => good.test(x.name));
-    if (v) return v;
-  }
-  return mine.find((v) => v.default) ?? mine[0] ?? null;
+/** The voices that speak the user's language, the best first. */
+export function voices() {
+  const rank = (v) => (GOOD.findIndex((g) => g.test(v.name)) + GOOD.length + 1) % (GOOD.length + 1) * 2 + !v.default;
+  return speechSynthesis.getVoices().filter((v) => v.lang.slice(0, 2) === navigator.language.slice(0, 2)).sort((a, b) => rank(a) - rank(b));
+}
+
+/** Two soft notes: up when it begins or is done, down when it leaves. */
+let bell;
+export function chime(up) {
+  const c = (bell ??= new AudioContext());
+  (up ? [660, 990] : [880, 587]).forEach((hz, i) => {
+    const [tone, gain, at] = [c.createOscillator(), c.createGain(), c.currentTime + 0.01 + i * 0.085];
+    tone.frequency.value = hz;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.07, at + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.26);
+    tone.connect(gain).connect(c.destination);
+    tone.start(at);
+    tone.stop(at + 0.3);
+  });
 }
 
 export class Speaker {
+  name = "";
+  rate = 1.1;
   sources = new Set();
   until = 0;
   /** Say it with the system's voice; resolves when it is said or cut off. */
@@ -48,8 +63,9 @@ export class Speaker {
     return new Promise((done) => {
       const u = new SpeechSynthesisUtterance(text);
       this.current = u; // or it can be collected mid-sentence, and never end
-      u.voice = voice();
-      u.rate = 1.08;
+      const all = voices();
+      u.voice = all.find((v) => v.name === this.name) ?? all[0] ?? null;
+      u.rate = this.rate;
       u.onboundary = onWord;
       u.onend = u.onerror = () => done();
       speechSynthesis.speak(u);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describe, isClick, question } from "../ui/words.js";
+import { describe, isClick, isEcho, order, question } from "../ui/words.js";
 
 globalThis.matchMedia = () => ({ matches: false });
 const { Spring } = await import("../ui/motion.js");
@@ -30,4 +30,15 @@ test("a spring comes to rest on its target at any frame rate", () => {
     while (s.step(dt)) assert.ok(++n * dt < 2);
     assert.equal(s.value, 100);
   }
+});
+
+test("a few spoken words are for the bar, the rest for the model", () => {
+  for (const [text, means] of [["Stop.", "stop"], ["hold on", "stop"], ["Goodbye!", "leave"], ["That's all, thanks", "leave"], ["Yes, go ahead", "yes"], ["No.", "no"]]) assert.equal(order(text), means, text);
+  for (const text of ["stop the music", "cancel my subscription", "yes and then open Mail", "say goodbye to Sam"]) assert.equal(order(text), null, text);
+});
+
+test("its own voice in the microphone is not a request", () => {
+  const spoken = "It's the blue button at the top right.";
+  assert.ok(isEcho("the blue button at the top", spoken));
+  assert.ok(!isEcho("no I meant the other one", spoken));
 });

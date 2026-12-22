@@ -271,9 +271,11 @@ def test_only_irreversible_actions_ask():
 
 
 def test_confirmations_off_never_asks_but_deny_rules_hold():
-    gate = SafetyGate(FakeDecider({"risk": 4}), live=True, confirmations=False, platform="macos")
+    decider = FakeDecider({"risk": 4})
+    gate = SafetyGate(decider, live=True, confirmations=False, platform="macos")
     v = run(gate.check(parse_line("click 10 10")))
-    assert v.action == "allow" and "confirmations off" in v.reason and v.risk == 1.0
+    assert v.action == "allow" and "confirmations off" in v.reason
+    assert not decider.calls  # a score could only ask, so nothing waits for one
     assert run(gate.check(parse_line("press cmd+delete"))).action == "allow"
     assert run(gate.check(parse_line('type "sudo rm -rf /"'))).action == "deny"
 

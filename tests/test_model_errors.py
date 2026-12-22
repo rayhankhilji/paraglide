@@ -195,3 +195,35 @@ def test_without_verification_only_for_a_done_claim():
     assert (
         failure_message(claim) == "Task ended without verification: model said done but step_done returned no verdict"
     )
+
+
+def test_openai_thinks_as_little_as_the_model_lets_it(key, responses):
+    """GPT-6 thinks first unless told not to; a model that refuses "none"
+    gets "low", with room for it, from then on."""
+    asked = []
+
+    def reply(request):
+        body = json.loads(request.content)
+        asked.append((body["reasoning"]["effort"], body["max_output_tokens"]))
+        if body["reasoning"]["effort"] == "none":
+            error = {"message": "Unsupported value: 'none' for 'reasoning.effort'", "code": "unsupported_value"}
+            return httpx.Response(400, json={"error": error})
+        events = ({"type": "response.output_text.delta", "delta": "hi"}, {"type": "response.completed", "response": {}})
+        return httpx.Response(200, content="".join(f"data: {json.dumps(e)}\n\n" for e in events).encode())
+
+    responses(reply)
+    provider = get_provider("openai:gpt-6-luna", Config())
+
+    async def go():
+        return [[c async for c in provider.stream([Message("user", "hi")], max_tokens=100)] for _ in range(2)]
+
+    assert asyncio.run(go()) == [["hi"], ["hi"]]
+    assert asked == [("none", 100), ("low", 2148), ("low", 2148)]
+
+
+def test_warming_up_sends_no_key(key, responses):
+    seen = []
+    responses(lambda r: seen.append(r) or httpx.Response(404))
+    asyncio.run(_http.warm(Config().base_url("openai")))
+    assert [r.method for r in seen] == ["HEAD"]
+    assert "authorization" not in seen[0].headers and FAKE_KEY not in str(seen[0].url)

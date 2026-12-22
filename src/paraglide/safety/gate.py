@@ -2179,6 +2179,11 @@ class SafetyGate:
             why = self.fast_allow(cmd, held) if allow_fast else None
             if why is not None:
                 return Verdict("allow", f"fast path: {why}", None, 0.0, "fast path", fast=True)
+            if not self.confirmations:
+                # A score could only ask, and the user turned asking off: the
+                # model call would cost every click a second for nothing. The
+                # rules above and in ordered_verdict still deny and ask.
+                return Verdict("allow", "not scored (confirmations off)", None, 0.0, "off")
             score, ms, backend = await self.risk(cmd, frame, context, under, targets)
             floor = self.floor(cmd, under, targets)
             if not floor and presses_focus(cmd) and not command_element(cmd) and not targets and not under:
