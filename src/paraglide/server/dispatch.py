@@ -5,6 +5,7 @@ import math
 import os
 import uuid
 from contextlib import suppress
+import json
 from io import BytesIO
 
 from PIL import Image, ImageChops
@@ -27,7 +28,7 @@ from ..elements import _clean_text
 from ..platforms import resolve_platform
 from ..act.keys import normalize_key
 from ..sheets import Bad
-from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside
+from ..safety.gate import MODIFIER_KEYS, SafetyGate, Verdict, _unside
 from ..tasks.routines import Recording
 
 
@@ -165,6 +166,8 @@ class WireGate(SafetyGate):
 
         self.held = session.held
         self.line = session.typed_line
+        self.agreed: set[str] = set()  # lines the user said yes to before their button began
+        self.reaches: list[str] = []  # whom those lines write to, shown with the question
 
     def reported_held(self) -> set[str]:
         """Keys the client says are down (client.state `held`), named as the
@@ -190,6 +193,9 @@ class WireGate(SafetyGate):
         return super().mouse_held(set(held) | self.reported_held())
 
     async def ask(self, cmd, verdict):
+        if cmd.raw in self.agreed:
+            self.agreed.discard(cmd.raw)
+            return True
         s = self.s
         key = uuid.uuid4().hex
         await s.label("Waiting for you")
@@ -201,6 +207,8 @@ class WireGate(SafetyGate):
             else (verdict.reason if verdict.reason.startswith("the focused element") else "")
         )
         what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
+        if self.reaches:
+            what += f" [to {', '.join(json.dumps(a, ensure_ascii=False) for a in self.reaches)}]"
         s.confirming = key
         approved = await s.request(
             key,
@@ -876,11 +884,13 @@ class SessionBrain(Brain):
         if frame is None:
             return False
         self.task = wish
+        cmds = [parse_line(line) for line in lines]
+        if not all(isinstance(cmd, Command) for cmd in cmds):
+            return False
         with self.acting():
-            for i, line in enumerate(lines, 1):
-                cmd = parse_line(line)
-                if not isinstance(cmd, Command):
-                    return False
+            if not await self._agreed_first(cmds):
+                return False
+            for i, cmd in enumerate(cmds, 1):
                 t = self.clock.now()
                 sent = len(self.timings)
                 await self._dispatch(cmd, ActionTiming(1, i, cmd.raw, frame.t, t, t, t, t), frame)
@@ -889,6 +899,23 @@ class SessionBrain(Brain):
                 last = self.timings[-1].extra
                 if last.get("error") or last.get("verdict") == "deny":
                     return False
+        return True
+
+    async def _agreed_first(self, cmds) -> bool:
+        """Asks before the first line, not at the one that sends: a no then
+        leaves nothing half made in the app."""
+        gate = self.gate
+        gate.agreed = set()
+        gate.reaches = [a for c in cmds if c.verb == "tell" for a in scripting.addresses(c.args["do"])]
+        try:
+            for cmd in cmds:
+                verdict = gate.ordered_verdict(cmd, Verdict("allow"))
+                if verdict.action == "confirm":
+                    if not await gate.ask(cmd, verdict):
+                        return False
+                    gate.agreed.add(cmd.raw)
+        finally:
+            gate.reaches = []
         return True
 
     async def now_playing(self, sheet, part, app):

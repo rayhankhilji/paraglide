@@ -1,34 +1,39 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
-  <img src="docs/media/hero.png" alt="Paraglide adding a dentist appointment to a calendar" width="100%">
-</picture>
+<img src="docs/media/hero.webp" alt="Two Paraglide panels: a savings chart with sliders, and today's mail with drafted replies ready to send" width="100%">
 
 # Paraglide
 
-Paraglide is the part of EcoGPT that uses your computer. Press **⌃Space**, say or type what you want, and it does it in the apps you already have open.
+Paraglide is the part of EcoGPT that uses your computer. Press **⌃Space** and say what you need. It works out of sight in your apps, then draws you a small panel with what matters, which you can edit, drag and press.
 
-**[Download EcoGPT for Mac](../../releases/latest)** (Apple silicon, macOS 14 or later) · [Watch the film](docs/media/launch.mp4), 51 seconds
+**[Download EcoGPT for Mac](../../releases/latest)** (Apple silicon, macOS 14 or later)
 
-[<img src="docs/media/launch.gif" alt="Paraglide finding a lamp in a shop and adding it to the basket" width="100%">](docs/media/launch.mp4)
+<img src="docs/media/bill.webp" alt="Asking to split a dinner bill, then dragging the sliders to change the number of people and the tip" width="100%">
+
+<sub>A live run on Balanced, at the speed it ran. The mail in the pictures is made up.</sub>
 
 ## What you can ask
 
-- "Reply to Sam that Friday works for me."
+- "What needs me today?" Mail, calendar and reminders on one panel, with replies drafted. Change a word and press Send.
+- "Compare the MacBook Air and the XPS 13, I travel a lot." It looks them up and puts them side by side.
+- "Show me what 200 a month becomes over 30 years." Drag the sliders and the chart follows.
+- "Play something funny on Spotify." It plays, with the controls in front of you.
 - "Put dentist on Thursday at 3."
-- "Play my work playlist on Spotify."
 - "Where do I turn on dark mode?" It points at the switch.
+
+Then keep going: "make it shorter", "drop the invoice one", "now the other one". Buttons and sliders on a panel work at once, without asking the model again.
+
+The bar opens listening. Start typing instead and it becomes a text box. What you say is answered aloud; what you type is answered silently. For hands-free, press **⌃⇧Space** and talk; say "goodbye" when you're finished.
+
+## How it gets things done
+
+Spotify, Music, Notes, Reminders, Calendar, Mail, Messages, Finder, Safari, Chrome and a few others take orders directly, so Paraglide tells them what to do instead of clicking through their windows. macOS asks you once for each app. Everything else it does by looking at the screen and using the mouse and keyboard, as you would.
 
 <img src="docs/media/calendar.gif" alt="Paraglide filling in a new calendar event from one request" width="100%">
 
-<sub>The clips replay recorded runs on demo pages. This one is at the speed it ran; the one above is shortened.</sub>
-
-Spotify, Music, Notes, Reminders, Calendar, Mail, Messages, Finder, Safari, Chrome and a few others take orders directly, so Paraglide tells them what to do instead of clicking through their windows. macOS asks you once for each app.
-
-Follow-ups work: "now the other one" carries on from the last task. For hands-free, press **⌃⇧Space** and talk; say "goodbye" when you're finished.
+<sub>A recorded run on a demo page, from before the bar moved to the bottom of the screen.</sub>
 
 ## Staying in charge
 
-<img src="docs/media/question.png" alt="Paraglide asking before it presses Send" width="100%">
+<img src="docs/media/question.webp" alt="Paraglide asking before it sends an email, with the address it goes to" width="100%">
 
 **Esc twice stops everything**, from any app. Moving your mouse takes it back.
 
@@ -58,7 +63,7 @@ make ecogpt    # build, sign, install and open EcoGPT.app
 
 ## Where your data goes
 
-From when you begin to ask until the task ends, the company whose key you use receives your request, a picture of the screen, the names of the buttons and fields on it, and what an app answers when Paraglide asks it something. There is no telemetry. Speech becomes text on your Mac unless you use an OpenAI key. Values in password fields are never read.
+From when you begin to ask until the task ends, the company whose key you use receives your request, a picture of the screen, the names of the buttons and fields on it, and what an app answers when Paraglide asks it something. Looking something up on the web needs an OpenRouter key and sends the question there. There is no telemetry. Speech becomes text on your Mac unless you use an OpenAI key. Values in password fields are never read.
 
 **Detailed log** keeps your last 20 sessions on your Mac, with screenshots, for finding out what went wrong. It is off until you turn it on. The known gaps are in [SECURITY.md](SECURITY.md).
 

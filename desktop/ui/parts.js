@@ -60,13 +60,17 @@ const MAKE = {
     const note = el("small");
     const spring = new Spring(0, 0.45, 1);
     const write = () => (out.textContent = joined(p.before, plain(spring.value, p.digits), p.after));
+    let from = 0;
     const tick = animator((dt) => {
       const on = spring.step(dt);
+      const there = Math.abs(spring.target - spring.value) <= Math.abs(spring.target - from) * 0.02;
+      if (there) spring.jump(spring.target); // never a figure that is nearly right
       write();
-      return on;
+      return on && !there;
     });
     amount(sheet, p.number, (v) => {
       if (typeof v !== "number" || !Number.isFinite(v)) return void (out.textContent = typeof v === "string" ? joined(p.before, v, p.after) : "–");
+      from = spring.value;
       spring.to(v);
       write();
       tick();

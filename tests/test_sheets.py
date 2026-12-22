@@ -156,6 +156,7 @@ DRAWS = {**MAC, "capabilities": [*MAC["capabilities"], "sheets"]}
 class Desk:
     """The Mac and the desktop app in one: runs lines, and keeps what it is told to draw."""
 
+    asked, answers = [], False
     hangs = None  # the line it never answers
 
     def __init__(self, ws):
@@ -175,6 +176,16 @@ class Desk:
                             cmd_id=d["cmds"][0]["cmd_id"], at=1, ok=True, observed={"via": "script", "answer": ""}
                         )
                         await send(self.ws, "computer.command.results", results=[ok])
+                    case "confirm.request":
+                        self.asked.append(d["summary"])
+                        await self.ws.send(
+                            json.dumps(
+                                {
+                                    "type": "confirm.reply",
+                                    "data": {"confirm_id": d["confirm_id"], "approved": self.answers},
+                                }
+                            )
+                        )
                     case "sheet.update":
                         self.drawn.append(d)
                     case "say":
@@ -279,3 +290,42 @@ def test_opening_an_app_first_does_not_make_the_screen_the_judge(monkeypatch):
             assert len(asked) == 1
 
     asyncio.run(run())
+
+
+def test_a_button_that_sends_asks_before_its_first_line(monkeypatch):
+    """A no leaves no half-made message behind, and the question says whom it reaches."""
+    lines = [
+        'tell "Mail" to make new outgoing message with properties {subject:"Re: Friday?", content:"{draft}"}',
+        'tell "Mail" to make new to recipient at end of to recipients of (first outgoing message whose subject is '
+        '"Re: Friday?") with properties {address:"sam@example.com"}',
+        'tell "Mail" to send (first outgoing message whose subject is "Re: Friday?")',
+    ]
+
+    async def run():
+        button = {"id": "go", "buttons": [{"label": "Send", "do": lines}]}
+        first = [
+            'show reply "To Sam"',
+            'part {"field":"draft","value":"Hi"}',
+            "part " + json.dumps(button),
+            'done "ok"',
+        ]
+        async with session(monkeypatch, lambda _: first, DRAWS) as (ws, s, _):
+            await begin(ws, el(1, "Play"))
+            desk = Desk(ws)
+            await desk.until(lambda: "done" in desk.tasks)
+            for yes in (False, True):
+                before = len(desk.drawn)
+                desk.asked, desk.answers = [], yes
+                await hand(ws, id="reply", kind="press", part="go", n=0)
+                await desk.until(lambda n=before: len(desk.drawn) > n)
+                assert desk.asked == [lines[2] + ' [to "sam@example.com"]']  # once
+                assert desk.drawn[-1]["ok"] is yes
+                assert len([x for x in desk.lines if "Mail" in x]) == (3 if yes else 0)
+
+    asyncio.run(run())
+
+
+def test_whom_a_message_goes_to():
+    made = 'make new to recipient with properties {address:"a@b.example"}'
+    assert scripting.addresses(made) == ["a@b.example"]
+    assert scripting.addresses('make new outgoing message with properties {content:"address:\\"x@y.example\\""}') == []

@@ -130,12 +130,23 @@ def closes(statement: str) -> str:
     return m[1] if m else ""
 
 
+def addresses(statement: str) -> list[str]:
+    """Whom a new message goes to, as the statement has it."""
+    out, end = [], 0
+    for m in _STRING.finditer(statement):
+        if re.search(r"\baddress\s*:\s*$", statement[end : m.start()]):
+            out.append(re.sub(r"\\(.)", r"\1", m[0][1:-1]))
+        end = m.end()
+    return out
+
+
 def quoted(text: str) -> str:
     """An AppleScript string."""
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 _TOKEN = re.compile(r'\s*(?:(date\s+)?"((?:[^"\\]|\\.)*)"?|([{},])|([^{},"]+))', re.S)
+_STRING = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
 _PROPERTIES = re.compile(r"(?:get\s+)?\{([\w\s,]+)\}\s+of\b", re.I)
 
 

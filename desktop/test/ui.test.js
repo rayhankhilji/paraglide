@@ -56,6 +56,10 @@ test("every question on the confirm card is a plain sentence", () => {
     // nothing it can't read is left out
     ["press return (send the message)", "Press return (send the message)"],
     ["frobnicate 1 2", "Frobnicate 1 2"],
+    ['tell "Mail" to send (first outgoing message whose subject is "Re: Friday?") [to "sam@example.com", "bo@example.com"]', 'Send the email "Re: Friday?" to sam@example.com, bo@example.com'],
+    ['tell "Mail" to send (first outgoing message whose subject is "Re: Friday?")', 'Send the email "Re: Friday?"'],
+    ['tell "Notes" to delete note 1', 'Tell "Notes" to delete note 1'],
+    ['tell "Messages" to send "hi [to me]" to buddy "Sam"', 'Tell "Messages" to send "hi [to me]" to buddy "Sam"'],
   ]) assert.equal(question(summary), says);
 });
 

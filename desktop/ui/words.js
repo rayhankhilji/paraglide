@@ -153,8 +153,20 @@ function sentence(line, on) {
   return null;
 }
 
+/** An order to an app, and who it reaches: `tell "Mail" to send (...) [to "sam@example.com"]`. */
+function told(summary) {
+  const [, app, what, to] = summary.match(/^tell "([^"\\]+)" to (.+?)(?: \[to ((?:"(?:[^"\\]|\\.)*"(?:, )?)+)\])?$/s) ?? [];
+  if (!app) return null;
+  const who = to ? ` to ${[...to.matchAll(new RegExp(SAID, "gs"))].map((m) => quoted(m[1]).slice(1, -1)).join(", ")}` : "";
+  const [, subject] = what.match(new RegExp(`^send \\(?first outgoing message whose subject is ${SAID}\\)?$`, "s")) ?? [];
+  if (subject !== undefined) return `Send the email ${named(subject)}${who}`;
+  return `Tell "${app}" to ${what}${who && ` (it goes${who})`}`;
+}
+
 /** `press #7 (button "Send")` -> `Press "Send"`. */
 export function question(summary) {
+  const asked = told(summary);
+  if (asked) return asked;
   const down = summary.match(HELD);
   const [line, target] = split(down ? summary.slice(0, down.index) : summary);
   const [, unknown, field] = target?.match(FOCUSED) ?? [];

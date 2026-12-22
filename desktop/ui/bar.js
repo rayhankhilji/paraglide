@@ -42,6 +42,7 @@ let after = null; // what the caption gives way to, once it is said
 let until = 0; // and read
 let why = ""; // the last thing that went wrong in this task
 let confirm = null;
+let answered = false; // "yes" or "no" to what a panel's button asked, until it has run
 let hits = [];
 let chosen = 0;
 let typing = 0;
@@ -446,6 +447,7 @@ function answer(approved) {
   if (!confirm) return;
   eco.send("confirm", { confirm_id: confirm.id, approved });
   confirm = null;
+  answered = !working && (approved ? "yes" : "no");
   run("busy", approved ? "On it" : "Skipping that");
 }
 
@@ -775,6 +777,14 @@ eco.on("event", ({ type, data }) => {
   if (confirm && (ended || (type === "computer.safety.finished" && data.withdrawn))) {
     confirm = null;
     run("busy", "Working");
+  }
+  if (answered && type === "sheet.update" && data.op === "pressed" && !working) {
+    // A panel's button asked, and that is all there was to do.
+    const no = answered === "no";
+    answered = false;
+    if (state !== "run") return;
+    run("done", data.ok ? "Done" : no ? "Not sent or changed" : "That didn't work", { short: !data.ok });
+    return finish();
   }
   if (realtime) return confirm ? undefined : heardLive(type, data);
   if (confirm || adding || state === "listen") return;
