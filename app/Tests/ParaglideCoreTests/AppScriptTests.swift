@@ -34,14 +34,14 @@ import Testing
     }
 
     @Test func givesTheAnswerAsOneLine() throws {
-        let fake = try script(#"printf '%s\nthen %s' "$1" "$2""#)
+        let fake = try script(#"printf '%s\nthen %s' "$3" "$4""#)
         let result = AppScriptRun(app: "Spotify", statement: "play track \"a b\"", osascript: fake).run()
         #expect(result == .init(answer: "-e then tell application \"Spotify\" to play track \"a b\""))
     }
 
     @Test func aLongAnswerDoesNotHangIt() throws {
         let fake = try script("head -c 300000 /dev/zero | tr '\\0' x")
-        #expect(AppScriptRun(app: "Notes", statement: "get notes", osascript: fake).run().answer?.count == 600)
+        #expect(AppScriptRun(app: "Notes", statement: "get notes", osascript: fake).run().answer?.count == 6000)
     }
 
     @Test func saysWhatWentWrong() throws {

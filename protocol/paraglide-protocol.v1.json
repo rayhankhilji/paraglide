@@ -23,7 +23,7 @@
   },
   "x-modes": ["dry-run", "background", "drive", "guide"],
   "x-default-mode": "dry-run",
-  "x-capabilities": ["ax.query", "ax.elements", "ax.elements.front", "live", "voice.out", "draw", "draw.visible", "routines", "tell"],
+  "x-capabilities": ["ax.query", "ax.elements", "ax.elements.front", "live", "voice.out", "draw", "draw.visible", "routines", "tell", "sheets"],
   "x-client-errors": ["stale_target", "no_frame_mapping", "no_target_app", "off_target_window", "off_target_element", "element_disabled", "background_focus", "input_blocked", "bad_command", "draw_limit", "draw_secure_field", "draw_paused", "script_failed", "script_denied", "script_timeout"],
   "x-observed-via": ["ax-press", "ax-focus", "ax-insert", "ax-value", "ax-confirm", "pid-events", "hid-events", "dry-run", "noop", "overlay", "script"],
   "x-tell": {
@@ -77,9 +77,9 @@
         "type": {"enum": [
           "session.create", "input.text.append", "input.audio.end", "computer.command.results", "computer.input.nack",
           "task.activate", "task.dismiss", "task.finish", "confirm.reply", "client.state", "media.frame.meta",
-          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set",
+          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "sheet.event", "routines.set",
           "session.created", "computer.label.updated", "computer.commands", "computer.safety.started",
-          "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
+          "computer.safety.finished", "confirm.request", "ink.draw", "sheet.update", "say", "task.updated", "clock.report", "error",
           "live.state", "live.transcript", "live.activity", "ax.query"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
@@ -105,12 +105,14 @@
         {"if": {"properties": {"type": {"const": "routines.set"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/RoutinesSet"}}}},
         {"if": {"properties": {"type": {"const": "answer.insert"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AnswerInsert"}}}},
         {"if": {"properties": {"type": {"const": "draw.event"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/DrawEvent"}}}},
+        {"if": {"properties": {"type": {"const": "sheet.event"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/SheetEvent"}}}},
         {"if": {"properties": {"type": {"const": "session.created"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SessionCreated"}}}},
         {"if": {"properties": {"type": {"const": "computer.label.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LabelUpdated"}}}},
         {"if": {"properties": {"type": {"const": "computer.commands"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/Commands"}}}},
         {"if": {"properties": {"type": {"enum": ["computer.safety.started", "computer.safety.finished"]}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SafetyEvent"}}}},
         {"if": {"properties": {"type": {"const": "confirm.request"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/ConfirmRequest"}}}},
         {"if": {"properties": {"type": {"const": "ink.draw"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/InkDraw"}}}},
+        {"if": {"properties": {"type": {"const": "sheet.update"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SheetUpdate"}}}},
         {"if": {"properties": {"type": {"const": "say"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/Say"}}}},
         {"if": {"properties": {"type": {"const": "task.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/TaskUpdated"}}}},
         {"if": {"properties": {"type": {"const": "clock.report"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/ClockReport"}}}},
@@ -234,6 +236,38 @@
       "type": "object", "required": ["text"], "additionalProperties": false,
       "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 2000}},
       "examples": [{"text": "The meeting is at 3 pm."}]
+    },
+    "SheetEvent": {
+      "x-events": ["sheet.event"], "x-direction": "client-to-brain",
+      "description": "The user's hand on a panel (capability sheets). values: a control moved. press: button n of a part, with what every control of the panel holds. closed: the user put the panel away. What the button does stays in the brain: a new request, or lines that go through the safety gate like any other.",
+      "type": "object", "required": ["id", "kind"], "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/SheetName"},
+        "kind": {"enum": ["values", "press", "closed"]},
+        "part": {"$ref": "#/$defs/SheetName"},
+        "n": {"type": "integer", "minimum": 0, "maximum": 8},
+        "values": {"type": "object", "maxProperties": 40, "additionalProperties": {"type": ["string", "number"]}}
+      },
+      "examples": [{"id": "today", "kind": "press", "part": "p2", "n": 0, "values": {"reply": "Friday works."}}, {"id": "today", "kind": "closed"}]
+    },
+    "SheetName": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,23}$"},
+    "SheetUpdate": {
+      "x-events": ["sheet.update"], "x-direction": "brain-to-client",
+      "description": "One change to the panels on the user's screen, sent only to clients with the capability sheets, while the planner is still writing. show opens a panel or starts it again (its old parts stay until new ones or the end of the task replace them), part adds or replaces one part, gone removes one, hide closes the panel, find says what is being looked up on the web, pressed answers a sheet.event press that ran without the planner. A part is data from a fixed catalogue (kind), never markup to run; an svg is drawn as a picture. Strings that start with = are expressions over the panel's controls, which the client computes itself.",
+      "type": "object", "required": ["op"],
+      "properties": {
+        "op": {"enum": ["show", "part", "gone", "hide", "find", "pressed"]},
+        "id": {"$ref": "#/$defs/SheetName"},
+        "title": {"type": "string", "maxLength": 300},
+        "part": {"type": "object", "required": ["id"], "properties": {
+          "id": {"$ref": "#/$defs/SheetName"},
+          "kind": {"enum": ["text", "number", "row", "check", "table", "chart", "slider", "choice", "field", "buttons", "day", "song", "svg"]}
+        }},
+        "n": {"type": "integer"},
+        "ok": {"type": "boolean"}
+      },
+      "additionalProperties": false,
+      "examples": [{"op": "show", "id": "today", "title": "What needs you today"}, {"op": "part", "id": "today", "part": {"id": "p1", "kind": "row", "row": "Sam Chen", "text": "Friday?", "actions": [{"label": "Reply"}]}}, {"op": "pressed", "id": "today", "part": {"id": "p1"}, "n": 0, "ok": true}]
     },
     "DrawEvent": {
       "x-events": ["draw.event"], "x-direction": "client-to-brain", "x-swift": "DrawEvent",

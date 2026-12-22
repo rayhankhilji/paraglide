@@ -31,7 +31,7 @@ const acts = (line) => !/^\s*(?:say|done|note|task|inspect|wait)\b/i.test(line) 
 
 /** Events: open, message(type, data) with `at` on commands that have a place, move({ x, y }), draw(drawing), voice(pcm), escaped, blocked, closed(reason). */
 export class Relay extends EventEmitter {
-  /** `draws`: this client leaves the drawing to us, and says when it may be shown. */
+  /** `draws`: this client leaves the drawing to us, panels too, and says when it may be shown. */
   constructor({ brainUrl, ownerToken, draws = false }) {
     super();
     this.brainUrl = brainUrl;
@@ -116,7 +116,7 @@ export class Relay extends EventEmitter {
     if (typeof m.ts === "number") this.clientNow = m.ts;
     if (m.type === "session.create") {
       this.displays = m.data.displays ?? [];
-      if (this.draws) m.data.capabilities = [...(m.data.capabilities ?? []), "draw"];
+      if (this.draws) m.data.capabilities = [...(m.data.capabilities ?? []), "draw", "sheets"];
       if (this.ownerToken) {
         this.nonce = randomBytes(32).toString("hex");
         m.data = { ...m.data, owner_nonce: this.nonce, owner_proof: proof(this.ownerToken, "app", this.nonce) };
@@ -182,7 +182,8 @@ export class Relay extends EventEmitter {
     this.emit("message", m.type, m.data);
     if (m.type === "computer.commands" && this.holding && m.data.cmds.some((c) => acts(c.line))) return this.#keep(m);
     // The interface asks the user; the client would answer from a fixed policy.
-    return m.type === "confirm.request" ? null : raw;
+    // And it is the interface that draws the panels.
+    return ["confirm.request", "sheet.update"].includes(m.type) ? null : raw;
   }
 
   #frame(seq) {

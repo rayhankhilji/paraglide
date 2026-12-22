@@ -31,7 +31,7 @@ APPS = (
 )
 _NAMES = {a.lower(): a for a in APPS} | {"chrome": "Google Chrome", "apple music": "Music"}
 MAX_STATEMENT = 1500
-MAX_ANSWER = 600
+MAX_ANSWER = 6000
 
 _LINE = re.compile(r'(?:application\s+)?"([^"\\]{1,60})"\s+to\s+(\S.*)$', re.S)
 # Comments, line continuations, raw event codes and |names|: ways to write a
@@ -135,9 +135,65 @@ def quoted(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def answer(text: object) -> str:
-    """What the app said, as one short printable line."""
-    if not isinstance(text, str):
-        return ""
-    line = " ".join("".join(c if c.isprintable() else " " for c in text).split())
-    return line[:MAX_ANSWER]
+_TOKEN = re.compile(r'\s*(?:(date\s+)?"((?:[^"\\]|\\.)*)"?|([{},])|([^{},"]+))', re.S)
+_PROPERTIES = re.compile(r"(?:get\s+)?\{([\w\s,]+)\}\s+of\b", re.I)
+
+
+def _values(source: str):
+    """AppleScript source (osascript -s s) as Python lists and strings, or None.
+    A list cut off at the end closes there."""
+    stack: list[list] = [[]]
+    pos, bare = 0, False
+    while pos < len(source):
+        m = _TOKEN.match(source, pos)
+        if m is None or m.end() == pos:
+            return None
+        pos = m.end()
+        if m[3] == "{":
+            stack.append([])
+        elif m[3] == "}":
+            if len(stack) < 2:
+                return None
+            done = stack.pop()
+            stack[-1].append(done)
+        elif m[3] == ",":
+            if len(stack) == 1:
+                return None  # plain words with a comma in them
+        elif m[2] is not None:
+            stack[-1].append(re.sub(r"\\(.)", r"\1", m[2]))
+        elif word := (m[4] or "").strip():
+            bare = bare or len(stack) == 1
+            stack[-1].append("" if word == "missing value" else word)
+    while len(stack) > 1:
+        done = stack.pop()
+        stack[-1].append(done)
+    return None if len(stack[0]) != 1 or (bare and stack[0][0] != "") else stack[0][0]
+
+
+def _flat(value) -> list[str]:
+    return [x for v in value for x in _flat(v)] if isinstance(value, list) else [value]
+
+
+def answer(text: object, statement: str = "") -> str:
+    """What the app said. `get {id, subject} of messages` brings a list of ids
+    and a list of subjects: put together here, a line for each message."""
+    line = " ".join("".join(c if c.isprintable() else " " for c in text).split()) if isinstance(text, str) else ""
+    line = line[:MAX_ANSWER]
+    value = _values(line)
+    if isinstance(value, str):
+        return value
+    asked = _PROPERTIES.match(statement.strip())
+    if isinstance(value, list) and asked:
+        names = [n.strip() for n in asked[1].split(",")]
+        columns = [_flat(c) for c in value]
+        if not any(columns):
+            return "(none)"
+        if len(columns) == len(names) and all(isinstance(c, list) for c in value):
+            rows = range(max(map(len, columns)))
+            return "\n".join(
+                f"{i + 1}. " + " | ".join(f"{n}: {c[i] or 'none'}" for n, c in zip(names, columns) if i < len(c))
+                for i in rows
+            )
+        if len(value) == len(names):  # one thing's properties
+            return " | ".join(f"{n}: {', '.join(c) or 'none'}" for n, c in zip(names, columns))
+    return "(none)" if value == [] else line

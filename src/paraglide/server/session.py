@@ -401,6 +401,8 @@ class Session:
         self.planner = None  # the brain of the task that is on, from its start to its last line
         self.guide_history = []  # Guide mode: (question, what was said and shown), oldest first
         self.planning = None  # the Brain of the running task, for draw.event feedback
+        self.pressed_job = None
+        self.slid = None  # the newest press of a slider that came while the one before it ran
         self.draw_notes = []  # draw.event feedback that arrived between tasks (next task's hints)
         self.guard_refresh = None
         self.guard_stopped = False
@@ -924,6 +926,8 @@ class Session:
                 await self.insert_answer(d.get("text"))
             case "draw.event":
                 self.draw_event(d)
+            case "sheet.event":
+                await self.sheet_event(d)
             case "live.start":
                 # The client already has a live.state with the reason; keep the
                 # session open so it can retry. Direct callers (bench) still get it.
@@ -976,6 +980,65 @@ class Session:
             self.planning.draw_event(kind, ids, by)
         elif (line := draw.feedback_line(kind, ids, by)) not in self.draw_notes:
             self.draw_notes = (self.draw_notes + [line])[-4:]
+
+    @property
+    def sheets(self):
+        return self.talk.sheets
+
+    async def sheet_event(self, d):
+        """The user's hand on a panel: a control moved, a button, or closed."""
+        sheet = self.sheets.open.get(d.get("id"))
+        kind = d.get("kind")
+        if kind not in ("values", "press", "closed"):
+            raise ValueError("invalid panel event")
+        if sheet is None:
+            return  # it went away while the press was on its way
+        if kind == "closed":
+            self.sheets.hide(sheet.id)
+            return
+        sheet.set(d.get("values", {}))
+        if kind == "values":
+            return
+        part, n = d.get("part"), d.get("n", 0)
+        action = sheet.action(part, n) if isinstance(part, str) else None
+        if action is None:
+            raise ValueError("no such button")
+        what = action.get("label") or sheet.parts[part].get("label") or part
+        if "do" not in action:
+            self.sheets.pressed = f"{what!r} on part {part} of the panel {sheet.id}"
+            self.joins = True
+            await self.join(action["ask"] or what)
+            return
+        press = (sheet, part, n, action, what)
+        if self.pressing():
+            self.slid = press  # a hand still on the slider: only where it ends up counts
+            return
+        if self.turn_busy():
+            await self.emit("sheet.update", op="pressed", id=sheet.id, part={"id": part}, n=n, ok=False)
+            return
+        self.validate_mode(self.mode)
+        self.job = self.pressed_job = asyncio.create_task(self.run_press(press))
+
+    def pressing(self):
+        return self.pressed_job is not None and self.job is self.pressed_job and not self.job.done()
+
+    async def run_press(self, press):
+        while press is not None:
+            sheet, part, n, action, what = press
+            ok = False
+            try:
+                b = self.brain(model=NoModel())
+                ok = await b.press(sheet.lines(action), f"The user pressed {what!r}")
+                kind = sheet.parts.get(part, {}).get("kind")
+                if ok and kind not in ("song", "slider", "choice"):
+                    sheet.did.append(repr(what))
+                if ok and kind == "song":
+                    await b.now_playing(sheet.id, part, sheet.parts[part]["app"])
+            except AgentActing as exc:
+                await self.emit("error", code=acting_code(exc), message=str(exc))
+            await self.emit("sheet.update", op="pressed", id=sheet.id, part={"id": part}, n=n, ok=ok)
+            press, self.slid = self.slid, None
+        await self.label("Listening")
 
     def describe(self, t):
         if t is None:
@@ -1099,7 +1162,11 @@ class Session:
                 draw="draw" in self.capabilities and not self.local,
                 draw_visible="draw.visible" in self.capabilities and not self.local,
                 tells="tell" in self.capabilities and not self.local and resolve_platform(self.platform) == "macos",
+                sheets="sheets" in self.capabilities and not self.local,
+                finds=bool(cfg.api_key("openrouter")),
             ),
+            sheets=self.sheets,
+            lookup_key=cfg.api_key("openrouter"),
         )
         if planning and not self.local and self.mode == "background" and resolve_platform(self.platform) == "macos":
             b.hints.append(BACKGROUND_HINT)
@@ -1442,6 +1509,7 @@ class Session:
                             result = await b.run(routine.request)
                 finally:
                     self.planning = self.planner = None
+                    self.sheets.pressed = ""
             if (
                 self.joins
                 and routine is None

@@ -1,6 +1,7 @@
-// One surface that changes shape: a question, a list of apps, what Paraglide
-// is doing, what it hears, and what it needs a yes for. Hands-free it stays,
-// small, and everything goes by voice.
+// The way in is the voice: it opens listening, at the foot of the screen, and
+// shows the words. Whoever types instead gets a text box with their first key.
+// The same surface says what Paraglide is doing and what it needs a yes for.
+// Hands-free it stays, small, and everything goes by voice.
 import { Spring, animator, clamp, swapText } from "./motion.js";
 import { Mic, Speaker, chime } from "./speech.js";
 import { UNCONFIRMED, describe, isEcho, isQuiet, order, question, unfinished } from "./words.js";
@@ -8,16 +9,19 @@ import { UNCONFIRMED, describe, isEcho, isQuiet, order, question, unfinished } f
 const $ = (id) => document.getElementById(id);
 const glass = $("glass");
 document.body.className = eco.platform;
-const HOME_Y = 124; // where it opens
-const DOCK_Y = 10; // where it works, out of the way
-const GLOBE = { ask: [14, 14, 32], run: [11, 11, 24], listen: [14, 14, 32], confirm: [14, 14, 32] };
+const FOOT = 22; // above the edge of the screen
+const GLOBE = { ask: [14, 14, 32], run: [11, 11, 24], listen: [13, 13, 24], caption: [13, 13, 24], confirm: [14, 14, 32] };
 const DOT = 6.5;
 const DONE_STAYS_MS = 1800;
+const READ_MS = 45; // a letter
+const FIX_STAYS_MS = 20_000;
+const CAPTION = 200; // letters: a longer answer gets a box to read it in
 const REPLY_STAYS_MS = 14_000;
 const ASKED_MS = 15 * 60_000; // the brain waits this long for an answer
 const PROMPT = $("text").placeholder;
 const SPOKE = 0.035; // louder than a quiet room
 const PAUSE_MS = 550; // this much silence ends a sentence
+const NOISY_MS = 1000; // no new words for this long ends one too: music plays, a café talks
 const MORE_MS = 1200; // or this, when it can't have been all
 const DRAFT_MS = 280; // words that stand this long already go to the model
 const WHOLE_MS = 320; // or this, when there is nothing left to say
@@ -25,16 +29,17 @@ const NOBODY_MS = 9000;
 const FRESH_MS = 45_000; // a recognizer that heard nothing for this long is replaced
 const TAIL = 58; // of a long sentence, the end is what is being said now
 
-const size = { w: new Spring(640), h: new Spring(60), y: new Spring(HOME_Y), show: new Spring(0, 0.18, 0.9), gx: new Spring(14), gy: new Spring(14), gs: new Spring(32) };
-for (const k of ["w", "h", "y", "gx", "gy", "gs"]) Object.assign(size[k], { response: 0.24, damping: 0.86 });
+const size = { w: new Spring(640), h: new Spring(60), show: new Spring(0, 0.18, 0.9), gx: new Spring(14), gy: new Spring(14), gs: new Spring(32) };
+for (const k of ["w", "h", "gx", "gy", "gs"]) Object.assign(size[k], { response: 0.24, damping: 0.86 });
 const level = new Spring(0, 0.12, 1);
 const dots = [...$("mark").children];
 
 let state = "ask";
 let live = ""; // hear, busy, say, done
 let shown = false;
-let docked = false;
 let more = null; // hits, reply
+let after = null; // what the caption gives way to, once it is said
+let until = 0; // and read
 let why = ""; // the last thing that went wrong in this task
 let confirm = null;
 let hits = [];
@@ -60,13 +65,13 @@ const speaker = new Speaker();
 const wake = animator((dt, now) => {
   const moving = Object.values(size).map((s) => s.step(dt)).some(Boolean);
   level.step(dt);
-  const { w, h, y, show, gx, gy, gs } = size;
+  const { w, h, show, gx, gy, gs } = size;
   glass.style.width = `${w.value}px`;
   glass.style.height = `${h.value}px`;
   glass.style.borderRadius = `${Math.min(h.value / 2, 28)}px`;
   glass.style.opacity = clamp(show.value);
-  glass.style.transform = `translate(-50%, ${y.value - (1 - show.value) * 12}px) scale(${0.96 + 0.04 * show.value})`;
-  for (const id of ["globe", "mark"]) $(id).style.transform = `translate(${gx.value}px, ${gy.value}px) scale(${gs.value / 32})`;
+  glass.style.transform = `translate(-50%, ${(1 - show.value) * 26 - FOOT}px) scale(${0.86 + 0.14 * show.value})`;
+  for (const id of ["globe", "mark"]) $(id).style.transform = `translate(${gx.value}px, ${-gy.value}px) scale(${gs.value / 32})`;
   const alive = shown && state !== "ask";
   if (alive) {
     const t = now / 1000;
@@ -86,23 +91,24 @@ const wake = animator((dt, now) => {
 /** Where the glass is: only there does a click belong to it. */
 let last = "";
 function room() {
-  const [w, h, y] = [size.w, size.h, size.y].map((s) => Math.round(Math.max(s.value, s.target)));
-  const r = { x: Math.round((innerWidth - w) / 2), y: Math.round(size.y.target), width: w, height: h + y - Math.round(size.y.target) };
+  const [w, h] = [size.w, size.h].map((s) => Math.round(Math.max(s.value, s.target)));
+  const r = { x: Math.round((innerWidth - w) / 2), y: innerHeight - FOOT - h, width: w, height: h };
   if (last !== (last = JSON.stringify(r))) eco.send("room", r);
 }
 
 function shape(next, width) {
+  if (next !== "caption") after = null;
   state = next;
   glass.dataset.state = next;
   glass.dataset.live = live;
   glass.style.setProperty("--w", `${width}px`);
   const head = document.querySelector(`[data-for=${next}]`).offsetHeight;
-  $("more").style.top = `${head}px`;
+  $("more").style.bottom = `${head}px`;
   $("more").classList.toggle("on", Boolean(more));
   size.w.to(width);
   size.h.to(head + (more ? $("inner").offsetHeight : 0));
-  size.y.to(docked ? DOCK_Y : HOME_Y);
-  [size.gx, size.gy, size.gs].forEach((s, i) => s.to(GLOBE[next][i]));
+  const [x, y, wide] = GLOBE[next];
+  size.gx.to(x), size.gs.to(wide), size.gy.to(head - y - wide); // from below: it grows upward
   glass.classList.toggle("alive", next !== "ask");
   glass.classList.toggle("free", talking);
   wake();
@@ -113,10 +119,10 @@ const reshape = () => shape(state, size.w.target);
 /** The small one, with one line of words. `heard`: they are the user's own.
  * `short`: it ended before it was done, and gets no tick. */
 function run(kind, text, { heard = false, short = false } = {}) {
+  if (state === "caption" && kind !== "hear" && (speaking || performance.now() < until)) return void (after = { kind, text, short });
   live = kind;
   glass.classList.toggle("short", short);
   if (more?.kind === "hits") more = null; // what it said stays, under what it does
-  docked = true;
   glass.classList.toggle("words", heard);
   if (heard) {
     const tail = text.length > TAIL ? `…${text.slice(-TAIL).replace(/^\S*\s/, "")}` : text;
@@ -127,12 +133,40 @@ function run(kind, text, { heard = false, short = false } = {}) {
   const buttons = (kind !== "done" ? 0 : short ? 8 : 31) + (talking ? 42 : 0) + (kind === "busy" || (!talking && kind !== "done") ? 42 : 0);
   shape("run", Math.max(more ? 460 : 0, 48 + words + 10 + buttons));
 }
+/** As wide as its longest line: a box with wrapped text is as wide as it may be. */
+function wide(line) {
+  const r = document.createRange();
+  r.selectNodeContents(line);
+  return Math.ceil(Math.max(0, ...[...r.getClientRects()].map((x) => x.width)) / (0.86 + 0.14 * size.show.value)) + 1;
+}
+
+/** A sentence from Paraglide, the size of a sentence. It is not cut short by
+ * news of what it does meanwhile. */
+function caption(text) {
+  after = null;
+  more = null;
+  live = working ? "busy" : "say";
+  const line = $("caption").firstElementChild;
+  line.textContent = text;
+  until = performance.now() + 900 + text.length * READ_MS;
+  clearTimeout(timers.caption);
+  timers.caption = setTimeout(read, 900 + text.length * READ_MS + 10);
+  shape("caption", 50 + wide(line) + (working ? 53 : 22));
+}
+function read() {
+  if (state !== "caption" || speaking || performance.now() < until || !shown) return;
+  if (talking) return working ? run("busy", after?.text ?? "On it") : waiting();
+  if (!after && working) return run("busy", "On it");
+  if (!after || (after.kind === "done" && !after.short)) return hide(); // no need to say that it is done
+  run(after.kind, after.text, after);
+  if (live === "done") finish();
+}
 const waiting = () => run("hear", "Listening");
 
 function ask() {
   live = "";
   $("text").placeholder = adding ? "Add to it, or change it" : asked ? "Your answer" : PROMPT;
-  shape("ask", more?.kind === "reply" ? 560 : 640);
+  shape("ask", 560);
 }
 
 function countDown(now) {
@@ -148,11 +182,10 @@ function show() {
   clearTimeout(timers.reply);
   if (!shown) {
     shown = true;
-    docked = false;
     more = null;
     $("text").value = "";
     glass.classList.remove("typed");
-    for (const [k, v] of [["w", 640], ["h", 60], ["y", HOME_Y]]) size[k].jump(v);
+    for (const [k, v] of [["w", 180], ["h", 50]]) size[k].jump(v);
     size.show.to(1);
   }
 }
@@ -161,8 +194,9 @@ function open() {
   show();
   if (asked && performance.now() - asked.at > ASKED_MS) asked = null;
   if (asked) reply(asked.text);
-  ask();
   $("text").focus();
+  if (can.mic) return listen(Boolean(asked));
+  ask();
 }
 
 /** It needs an answer: the question stays, and the task waits for it. */
@@ -173,7 +207,7 @@ function asks() {
   chime(true);
   if (more?.kind !== "reply") reply(said);
   clearTimeout(timers.reply);
-  if (aloud && can.mic) return listen(true);
+  if (aloud && can.mic) return speaking ? undefined : listen(true); // speak() listens when it is said
   ask();
   $("text").focus();
   eco.send("asks"); // the keyboard, unless it is in use
@@ -183,8 +217,9 @@ function asks() {
 function add() {
   adding = true;
   more = null;
-  ask();
   $("text").focus();
+  if (can.mic) return listen();
+  ask();
 }
 function back(keep = false) {
   adding = false;
@@ -216,7 +251,7 @@ function quiet() {
   if (realtime) eco.invoke("talk", false);
   if (talking) eco.send("free", false);
   talking = realtime = false;
-  speaking = 0;
+  speaking = until = 0;
   spoken = "";
   hearing = null;
   level.to(0);
@@ -238,13 +273,15 @@ function halt() {
     return waiting();
   }
   quiet();
-  eco.send("focus");
-  ask();
-  $("text").focus();
+  eco.send("back");
+  more = null;
+  run("done", "Stopped", { short: true });
+  finish();
 }
 
 /** The voice stops in the middle of a word. */
 function hush() {
+  until = 0;
   speaking = 0;
   spoken = "";
   speaker.hush();
@@ -351,7 +388,9 @@ function problem(text, fix) {
   confirm = null;
   more = null;
   if (text) reply(text, fix);
-  ask();
+  if (!aloud) return ask();
+  run("done", "That didn't work", { short: true });
+  finish();
 }
 
 // ---- asking
@@ -369,12 +408,13 @@ async function submit(voice, spoke = voice !== undefined) {
   glass.classList.remove("typed");
   more = null;
   aloud = spoke;
+  hush();
   const joins = working;
   adding = false;
   asked = confirm = null; // words are no yes
   working = true;
   run("busy", joins ? "Got it" : "On it");
-  const got = await eco.invoke("ask", text);
+  const got = await eco.invoke("ask", { text, aloud });
   if (got.stopped || !shown) return;
   if (got.opened) {
     if (talking) chime(true);
@@ -391,15 +431,15 @@ async function submit(voice, spoke = voice !== undefined) {
   }
 }
 
-/** After a task: go on listening, or leave. */
+/** After a task: go on listening, or leave once it has been read and heard. */
 function finish() {
   clearTimeout(timers.done);
+  const reading = more?.kind === "reply" ? $("say").textContent.length * READ_MS + ($("fix") ? FIX_STAYS_MS : 0) : 0;
   timers.done = setTimeout(() => {
-    if (!shown || live !== "done") return;
+    if (!shown || live !== "done" || speaking || glass.matches(":hover")) return;
     if (talking) return waiting();
-    if (more?.kind === "reply") ask();
-    else hide();
-  }, DONE_STAYS_MS);
+    hide();
+  }, DONE_STAYS_MS + (talking ? 0 : reading));
 }
 
 function answer(approved) {
@@ -413,17 +453,20 @@ function answer(approved) {
 
 function words(text, small) {
   $("words").classList.toggle("hint", small);
-  $("words").replaceChildren(text);
-  if (state === "listen") shape("listen", 520);
+  const said = $("words").firstElementChild;
+  said.textContent = text;
+  if (state === "listen" || small) shape("listen", Math.max(more ? 460 : 0, 50 + wide(said) + (small ? 49 : 89)));
 }
 
-/** One thing said, then done: the microphone button. */
+/** One thing said, then done. */
 async function listen(answering = false) {
   show();
+  hush();
+  clearTimeout(timers.done);
   if (!answering) more = null;
   live = "";
-  words("Listening", true);
-  shape("listen", 520);
+  chime(true);
+  words(adding ? "Listening. It waits for you" : "Listening, or just type", true);
   if (await attend()) await openMic();
 }
 
@@ -457,9 +500,11 @@ function hear({ pcm, peak }) {
   const partial = unfinished(text);
   if (now - hearing.said > DRAFT_MS && !partial && mayDraft(text)) eco.send("draft", (hearing.drafted = text));
   const pause = hearing.whole ? WHOLE_MS : partial ? MORE_MS : PAUSE_MS;
-  if (hearing.spoke && now - hearing.loud > pause && now - hearing.said > pause * 0.8) heardAll();
-  else if (hearing.spoke || now - hearing.since < (talking ? FRESH_MS : NOBODY_MS)) return;
+  const quietNow = now - hearing.loud > pause && now - hearing.said > pause * 0.8;
+  if (hearing.spoke && (quietNow || (text && now - hearing.said > Math.max(NOISY_MS, pause * 1.4)))) heardAll();
+  else if (text || now - hearing.since < (talking ? FRESH_MS : NOBODY_MS)) return;
   else if (talking) attend();
+  else if (hearing.spoke) heardAll();
   else unsaid();
 }
 
@@ -520,16 +565,23 @@ async function talk() {
 async function speak(text) {
   speaking++;
   spoken = `${spoken} ${text}`.slice(-600);
-  reply(text);
-  clearTimeout(timers.reply);
-  run(working ? "busy" : "say", working ? $("status").dataset.text ?? "On it" : "Speaking");
+  if (text.length <= CAPTION) caption(text);
+  else {
+    reply(text);
+    clearTimeout(timers.reply);
+    run(working ? "busy" : "say", working ? $("status").dataset.text ?? "On it" : "Speaking");
+  }
   let beat = 0.3;
   const pulse = setInterval(() => level.to(beat * (0.4 + 0.6 * Math.random())), 90);
   await speaker.say(text, () => (beat = 0.6));
   clearInterval(pulse);
   if (!speaking || --speaking) return;
   level.to(0);
-  if (!talking || !shown) return;
+  if (!shown) return;
+  if (!talking) {
+    if (asked) return reply(asked.text), listen(true);
+    return state === "caption" ? read() : working ? undefined : finish();
+  }
   // What the room still carries of it is not the user.
   setTimeout(() => speaking || (spoken = ""), 1200);
   more = null;
@@ -540,15 +592,26 @@ async function speak(text) {
 
 // ---- the user
 
-$("text").addEventListener("input", suggest);
+/** They type instead: the words they had said so far are theirs to finish. */
+function typeInstead() {
+  quiet();
+  aloud = false;
+  ask();
+}
+$("text").addEventListener("input", () => {
+  if (state === "listen") typeInstead();
+  suggest();
+});
 $("text").addEventListener("pointerdown", () => {
   clearTimeout(timers.reply);
   eco.send("focus");
 });
 document.querySelector("form").addEventListener("submit", (e) => (e.preventDefault(), submit()));
+glass.addEventListener("pointerleave", () => live === "done" && finish());
 $("mic").addEventListener("click", () => listen(Boolean(asked)));
 $("talk").addEventListener("click", talk);
 $("stop").addEventListener("click", halt);
+$("enough").addEventListener("click", halt);
 $("leave").addEventListener("click", leave);
 $("cancel").addEventListener("click", () => unsaid());
 $("send").addEventListener("click", heardAll);
@@ -558,8 +621,8 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (confirm) answer(false);
     else if (talking) leave();
-    else if (state === "run") halt();
-    else if (working) back();
+    else if (state === "run" || state === "caption") working ? halt() : hide();
+    else if (working) state === "listen" ? unsaid() : back();
     else {
       if (asked) eco.send("dismiss");
       asked = null;
@@ -591,8 +654,10 @@ eco.on("toggle", () => {
   if (talking) return leave();
   if (confirm) return;
   if (adding) return back();
-  if (state === "run" && working) return add();
-  if (state !== "ask") return halt();
+  if ((state === "run" || state === "caption") && working) return add();
+  if (state === "listen") return hearing?.spoke ? heardAll() : unsaid();
+  if (state === "run" || state === "caption") return open(); // the next thing
+
   if (asked && document.activeElement !== $("text")) return $("text").focus();
   hide();
 });
@@ -633,7 +698,7 @@ eco.on("voice", (pcm) => {
 eco.on("note", (text) => {
   why = text; // if the task ends on it
   if (!shown || confirm) return;
-  if (talking && !realtime) return speak(text);
+  if ((talking || aloud) && !realtime) return speak(text);
   reply(text);
   if (state === "run") run(live, $("status").dataset.text);
   else ask();
@@ -661,7 +726,17 @@ eco.on("problem", ({ text, fix }) => {
 });
 
 const isOver = (d) => d.state === "done" || d.state === "stopped";
+/** A button on a panel asked for something: here is what is done about it. */
+eco.on("pressed", () => {
+  show();
+  if (state === "listen") quiet();
+  clearTimeout(timers.done);
+  working = true;
+  more = null;
+  run("busy", "On it");
+});
 eco.on("event", ({ type, data }) => {
+  if (type === "confirm.request") show();
   if (!shown) return;
   if (type === "live.state" && !data.on && realtime) {
     // The realtime service turned it down: talk the ordinary way instead.
@@ -670,7 +745,8 @@ eco.on("event", ({ type, data }) => {
   }
   if (type === "say") said = data.text;
   if (type === "say" && !realtime) {
-    if (talking) return speak(data.text);
+    if (talking || (aloud && !adding)) return speak(data.text);
+    if (working && !adding && data.text.length <= CAPTION) return caption(data.text);
     reply(data.text);
     return working && !adding ? run("busy", $("status").dataset.text ?? "On it") : ask();
   }
@@ -681,7 +757,6 @@ eco.on("event", ({ type, data }) => {
     $("ask-what").textContent = question(data.summary);
     live = "";
     more = null;
-    docked = true;
     if (talking && !realtime) {
       spoken = $("ask-what").textContent;
       speaker.say(`${spoken}?`);
@@ -691,7 +766,11 @@ eco.on("event", ({ type, data }) => {
   // Answered some other way, or the task ended under it: the question goes.
   const ended = type === "task.updated" && isOver(data);
   if (ended && data.waiting && !realtime) return (confirm = null), asks();
-  if (ended) working = adding = false;
+  if (ended) {
+    working = adding = false;
+    if (state === "caption") glass.dataset.live = live = "say"; // nothing left to stop
+    if (data.state !== "done") until = 0;
+  }
   if (type === "task.updated" && !ended) why = "";
   if (confirm && (ended || (type === "computer.safety.finished" && data.withdrawn))) {
     confirm = null;
@@ -699,12 +778,16 @@ eco.on("event", ({ type, data }) => {
   }
   if (realtime) return confirm ? undefined : heardLive(type, data);
   if (confirm || adding || state === "listen") return;
+  if (type === "sheet.update" && working) {
+    if (data.op === "find") run("busy", `Looking up ${data.title}`);
+    if (data.op === "show") run("busy", "Drawing it");
+  }
   if (type === "computer.commands") {
     const step = data.steps.filter((s) => !isQuiet(s.line)).at(-1);
-    if (step) run("busy", describe(step.line));
+    if (step && working) run("busy", describe(step.line)); // else it is a panel's button, which shows it itself
   } else if (type === "computer.label.updated" && data.label === "Thinking" && state === "run" && live !== "done") {
-    if ($("status").dataset.text === "On it") run("busy", "Looking");
-  } else if (ended && state === "run") {
+    if ($("status").dataset.text === "On it") run("busy", "Thinking");
+  } else if (ended && (state === "run" || state === "caption")) {
     if (data.state !== "done" && why && !talking) reply(why);
     if (!speaking && data.state === "done") chime(true); // whoever handed it over may be looking elsewhere
     run("done", data.state === "done" ? "Done" : why === UNCONFIRMED ? "Please check" : why ? "Not finished" : "Stopped", { short: data.state !== "done" });

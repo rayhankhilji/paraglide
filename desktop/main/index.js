@@ -25,6 +25,7 @@ const HAND_RESTS_MS = 310; // just less than the client waits for, before it cli
 const POINTER_MS = 16;
 const HANDS_FREE_S = 2; // typing nothing for this long: a question may take the keyboard
 const READY_WAIT_MS = 30_000;
+const LINGERS_MS = 45_000;
 const page = (name) => join(ROOT, "ui", `${name}.html`);
 const local = { preload: join(ROOT, "main/preload.cjs"), contextIsolation: true, sandbox: true };
 
@@ -34,7 +35,7 @@ if (!app.requestSingleInstanceLock()) app.exit();
 // Paraglide answers aloud when it was spoken to, with no click first.
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 
-let settings, engine, log, apps, main, site, bar, sky, welcome, tray;
+let settings, engine, log, apps, main, site, bar, sky, sheets, welcome, tray;
 let shortcut = null;
 let talkKeys = null;
 let ear = null;
@@ -44,7 +45,8 @@ const WAITS_MS = 14 * 60_000; // the brain waits 15 minutes for an answer
 let waiting = false; // it asked the user something
 let forPointer = 0; // namely, for the pointer: when
 let glass = null; // where the bar is in its window, and so where it takes clicks
-let taking = false; // it takes them now
+let panels = []; // where the panels are in theirs
+const taking = new Map(); // window -> it takes clicks now
 let inked = 0; // drawings on the screen
 let hits = []; // what the bar offers right now
 let allowed = null; // what macOS lets Paraglide do, once it is everything
@@ -54,6 +56,7 @@ let trouble = null; // why the engine last stopped
 let landing = null; // our own click, on its way to something under the bar
 let hand = { x: 0, y: 0, at: 0 }; // where the pointer is, and when the user last moved it there
 let quitting = false;
+let spoken = false; // the last request was, and so is the answer
 
 const tell = (win, name, data) => win && !win.isDestroyed() && win.webContents.send(`eco:${name}`, data);
 const nameOf = (keys) => keys.replace("Control", MAC ? "⌃" : "Ctrl").replace("Alt", MAC ? "⌥" : "Alt").replace("Shift", MAC ? "⇧" : "Shift").replace("Command", "⌘").replaceAll("+", MAC ? "" : " ");
@@ -151,8 +154,10 @@ function makeOverlays() {
   sky.setIgnoreMouseEvents(true);
   bar.on("blur", () => engine.hold(false));
   bar.on("hide", () => engine.hold(false));
+  sheets = overlay("sheets", { enableLargerThanScreen: true, roundedCorners: false, ...(MAC ? { focusable: false } : {}) });
+  sheets.on("blur", () => engine.hold(false));
   for (const win of [bar, sky]) win.webContents.once("did-finish-load", setUp);
-  mouse(false);
+  for (const win of [bar, sheets]) mouse(win, false);
 }
 
 const setUp = () => {
@@ -165,9 +170,11 @@ const setUp = () => {
  * text box must not look like a password being typed. */
 function letGo() {
   engine.hold(false);
-  if (MAC) bar.setFocusable(false);
-  bar.blur();
-  mouse(false);
+  for (const win of [bar, sheets]) {
+    if (MAC) win.setFocusable(false);
+    win.blur();
+    mouse(win, false);
+  }
 }
 
 /** Paraglide clicks with the same pointer the user has, once their hand is
@@ -175,7 +182,7 @@ function letGo() {
  * the bar, and the Stop button on it. */
 function stepAside(spots) {
   landing = { spots, until: Date.now() + CLICK_LANDS_MS };
-  if (letsThrough()) mouse(false);
+  if (letsThrough()) for (const win of [bar, sheets]) mouse(win, false);
 }
 const letsThrough = () => landing !== null && Date.now() < landing.until && Date.now() - hand.at > HAND_RESTS_MS;
 function track({ x, y }) {
@@ -183,19 +190,20 @@ function track({ x, y }) {
   const ours = landing?.spots.some((s) => Math.hypot(x - s.x, y - s.y) < 4);
   hand = { x, y, at: ours ? hand.at : Date.now() };
 }
-const onGlass = ({ x, y }) => {
-  if (!glass || !bar.isVisible()) return false;
-  const b = bar.getBounds();
-  const [left, top] = [b.x + glass.x, b.y + glass.y];
-  return x >= left && x < left + glass.width && y >= top && y < top + glass.height;
+/** Whether this point is on something of ours in that window. */
+const isOn = (win, { x, y }) => {
+  if (!win.isVisible()) return false;
+  const b = win.getBounds();
+  return (win === bar ? [glass] : panels).some((r) => r && x >= b.x + r.x && x < b.x + r.x + r.width && y >= b.y + r.y && y < b.y + r.y + r.height);
 };
+const onGlass = (at) => isOn(bar, at) || isOn(sheets, at);
 
 /** Outside the glass, the mouse goes to whatever is underneath. */
-function mouse(over) {
+function mouse(win, over) {
   // Linux can't let clicks through part of a window: there it is cut to size.
   if (process.platform === "linux") return;
-  taking = over;
-  bar.setIgnoreMouseEvents(!over);
+  taking.set(win, over);
+  win.setIgnoreMouseEvents(!over);
 }
 /** Watched from here: a window that gave up the keyboard is told nothing
  * about the pointer, and would let the click on it through. */
@@ -203,26 +211,66 @@ let watching;
 function watchPointer() {
   clearInterval(watching);
   watching = setInterval(() => {
-    if (!bar.isVisible()) return clearInterval(watching), mouse(false);
+    const ours = [bar, sheets];
+    if (!ours.some((win) => win.isVisible())) return clearInterval(watching), ours.forEach((win) => mouse(win, false));
     const at = screen.getCursorScreenPoint();
     track(at);
-    const over = !letsThrough() && onGlass(at);
-    if (over !== taking) mouse(over);
+    for (const win of ours) {
+      const over = !letsThrough() && isOn(win, at);
+      if (over !== taking.get(win)) mouse(win, over);
+    }
   }, POINTER_MS);
 }
 
-function takeKeys() {
+function takeKeys(win = bar) {
   // What the user types here must not mix with what Paraglide types.
   engine.hold(true);
-  if (MAC) bar.setFocusable(true);
-  bar.show();
-  bar.focus();
+  if (MAC) win.setFocusable(true);
+  win.show();
+  win.focus();
 }
 
 function placeOverlays() {
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  bar.setBounds({ ...BAR, x: Math.round(d.workArea.x + (d.workArea.width - BAR.width) / 2), y: d.workArea.y });
+  const a = d.workArea;
+  bar.setBounds({ ...BAR, x: Math.round(a.x + (a.width - BAR.width) / 2), y: a.y + a.height - BAR.height });
   sky.setBounds(d.bounds);
+  if (!sheets.isVisible()) sheets.setBounds(a); // open panels stay where the user has them
+}
+
+/** The panels are there as long as there is one. */
+function showPanels() {
+  if (sheets.isVisible()) return;
+  sheets.setBounds(screen.getDisplayMatching(bar.getBounds()).workArea);
+  if (MAC) sheets.setFocusable(false);
+  sheets.showInactive();
+  bar.moveTop();
+  watchPointer();
+}
+const NOT_THERE = { op: "pressed", ok: false };
+
+/** The user's hand on a panel. The engine may have gone to rest since. */
+async function onSheet({ id, kind, values, part, n, direct }) {
+  const event = { id: String(id), kind, values: Object(values), ...(kind === "press" ? { part: String(part), n: Number(n) || 0 } : {}) };
+  if (kind !== "press") return void engine.send("sheet.event", event);
+  letGo(); // its lines type and click too
+  if (!direct) {
+    if (!bar.isVisible()) placeOverlays(), sky.showInactive(), showQuietly();
+    watchPointer();
+    tell(bar, "pressed");
+  }
+  const problem = await ready();
+  if (!problem && engine.send("sheet.event", event)) return bar.isVisible() || restLater();
+  tell(sheets, "sheet", { ...NOT_THERE, id, part: { id: part }, n });
+  if (problem && (problem.fix || !direct)) tell(bar, "problem", { text: problem.problem, fix: problem.fix });
+}
+
+/** With the bar away, a pressed button leaves the engine up for a while: the
+ * next press is often close behind. */
+let resting;
+function restLater() {
+  clearTimeout(resting);
+  resting = setTimeout(() => bar.isVisible() || tasks.busy || engine.rest(), LINGERS_MS);
 }
 
 function summon(name) {
@@ -261,7 +309,7 @@ function wireEngine() {
     if (state === "off") tell(bar, "off");
     trouble = PROBLEMS[state]?.(detail) ?? null;
     if (trouble) tell(bar, "problem", { text: trouble });
-    if (state !== "ready" && state !== "starting") tell(sky, "rest");
+    if (state !== "ready" && state !== "starting") tell(sky, "rest"), tell(sheets, "settle");
   });
   engine.on("message", (type, data) => {
     if (type === "task.updated") {
@@ -271,6 +319,12 @@ function wireEngine() {
       if (tasks.busy) forPointer = 0;
     }
     if (type === "live.state") live = data.on;
+    if (type === "confirm.request" && !bar.isVisible()) showQuietly(); // a panel's button can need a yes
+    if (type === "sheet.update") {
+      if (data.op === "show") showPanels();
+      tell(sheets, "sheet", data);
+    }
+    if (type === "computer.label.updated" && ["Listening", "Paused"].includes(data.label)) tell(sheets, "settle");
     // While a task goes on, its Stop button has to stay.
     if (type === "error") {
       const text = inWords.failed(data.message);
@@ -306,7 +360,7 @@ function wireEngine() {
 /** What the model should know about this person and this moment. It is also
  * what lets it remember the last few tasks: "now the other one". */
 function remember() {
-  engine.send("memory.set", { aloud: handsFree, text: [
+  engine.send("memory.set", { aloud: handsFree || spoken, text: [
     "I use Paraglide in the EcoGPT desktop app.",
     settings.get("about") && `About me: ${settings.get("about")}`,
   ].filter(Boolean).join("\n") });
@@ -333,6 +387,7 @@ function restart() {
   waiting = false;
   forPointer = 0; // the brain that asked is gone
   tell(bar, "forget");
+  tell(sheets, "clear", false); // and so is what their buttons do
   try {
     engine.warm(options());
     if (bar.isVisible()) wake();
@@ -485,6 +540,8 @@ const grant = {
 
 // ---- what the pages may ask for
 
+const around = (r) => ({ x: Math.max(0, r.x - 20), y: Math.max(0, r.y - 20), width: r.width + 40, height: r.height + 44 });
+
 function wirePages() {
   const from = (who) => (e) => [who()].flat().some((win) => win && !win.isDestroyed() && e.sender === win.webContents);
   const on = (name, who, f) => ipcMain.on(`eco:${name}`, (e, data) => from(who)(e) && f(data));
@@ -502,14 +559,23 @@ function wirePages() {
   on("room", theBar, (r) => {
     glass = Object.fromEntries(["x", "y", "width", "height"].map((k) => [k, Math.round(Number(r[k]) || 0)]));
     // On Linux the window is cut to the glass and its shadow.
-    if (process.platform === "linux") bar.setShape([{ x: glass.x - 20, y: 0, width: glass.width + 40, height: glass.y + glass.height + 30 }]);
+    if (process.platform === "linux") bar.setShape([around(glass)]);
+    tell(sheets, "foot", BAR.height - glass.y);
   });
+  on("panels", () => sheets, (rects) => {
+    panels = rects.map((r) => Object.fromEntries(["x", "y", "width", "height"].map((k) => [k, Math.round(Number(r[k]) || 0)])));
+    if (!panels.length) return sheets.hide();
+    if (process.platform === "linux") sheets.setShape(panels.map(around));
+  });
+  on("sheet", () => sheets, onSheet);
+  on("type", () => sheets, () => takeKeys(sheets));
   on("hidden", theBar, () => {
     asked++;
     ear?.drop();
     ear = null;
     bar.hide();
-    engine.rest();
+    if (panels.length) restLater();
+    else engine.rest();
     // What it drew stays until it has been read.
     if (inked) tell(sky, "away");
     else sky.hide();
@@ -520,7 +586,7 @@ function wirePages() {
   });
   on("stop", theBar, () => (asked++, (landing = null), tasks.drop(), engine.halt(), tell(sky, "wipe")));
   on("free", theBar, (yes) => ((handsFree = yes === true), handsFree && letGo(), remember()));
-  on("focus", theBar, takeKeys);
+  on("focus", theBar, () => takeKeys());
   on("back", theBar, letGo);
   on("asks", theBar, () => powerMonitor.getSystemIdleTime() >= HANDS_FREE_S && takeKeys());
   on("dismiss", theBar, () => ((waiting = false), (forPointer = 0), engine.halt()));
@@ -531,7 +597,10 @@ function wirePages() {
     return Promise.all(hits.map(async ({ name, path, url }) => ({ name, site: Boolean(url), icon: path ? await iconOf(path) : null })));
   });
   answer("open", theBar, (i) => hits[i] && launch(shell, hits[i]));
-  answer("ask", theBar, (text) => take(String(text)));
+  answer("ask", theBar, ({ text, aloud }) => {
+    if (spoken !== (spoken = aloud === true)) remember();
+    return take(String(text));
+  });
   answer("listen", theBar, listen);
   on("audio", theBar, (pcm) => (ear ? ear.hear(pcm) : (live || !HEARS) && engine.audio(pcm)));
   // Live answers by itself; what the brain heard comes back as an ordinary task.

@@ -49,7 +49,7 @@ export function describe(line) {
   if (name && (verb === "click" || /[A-Z ]/.test(name)) && !name.includes("+")) return `Pressing ${name}`;
   const rest = line.trim().slice(verb.length).trim().replace(/^"(.*)"$/, "$1");
   if (verb === "open" && /^[\w .-]{1,24}$/.test(rest)) return `Opening ${rest}`;
-  if (verb === "tell") return `Telling ${rest.match(/^"([\w .-]{1,24})"/)?.[1] ?? "the app"}`;
+  if (verb === "tell") return `${/ to (?:get|count|exists|return)\b/.test(rest) ? "Checking" : "Telling"} ${rest.match(/^"([\w .-]{1,24})"/)?.[1] ?? "the app"}`;
   if (verb === "play") return `Playing ${rest.match(/^"([^"\\]{1,24})"/)?.[1] ?? rest}`.slice(0, 40);
   if (verb === "press" && /^[a-z0-9+]{1,24}$/i.test(rest)) return `Pressing ${rest.split("+").map((k) => k[0].toUpperCase() + k.slice(1)).join(" ")}`;
   if (verb === "scroll" && /up|down|left|right/.test(rest)) return `Scrolling ${rest.match(/up|down|left|right/)[0]}`;

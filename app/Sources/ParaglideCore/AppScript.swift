@@ -111,7 +111,7 @@ public final class AppScriptRun: @unchecked Sendable {
 
     /// Long enough to answer macOS when it asks whether this app may be controlled.
     public static let limit: TimeInterval = 20
-    static let maxAnswer = 600
+    static let maxAnswer = 6000
 
     private let process = Process()
     private let lock = NSLock()
@@ -121,8 +121,9 @@ public final class AppScriptRun: @unchecked Sendable {
 
     public init(app: String, statement: String, osascript: String = "/usr/bin/osascript") {
         process.executableURL = URL(fileURLWithPath: osascript)
-        // An argument of its own, never through a shell.
-        process.arguments = ["-e", "tell application \"\(app)\" to \(statement)"]
+        // An argument of its own, never through a shell. -s s: strings come back in
+        // quotes and lists in braces, so a comma in a subject is no new item.
+        process.arguments = ["-s", "s", "-e", "tell application \"\(app)\" to \(statement)"]
     }
 
     /// Blocks until the app has answered: never call it on the main thread.

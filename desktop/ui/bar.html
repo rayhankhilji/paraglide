@@ -22,11 +22,13 @@
     <svg id="tick" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="m6 12.5 4 4 8-9"/></svg>
   </div>
   <div class="layer" data-for="listen">
-    <p id="words" aria-live="polite"></p>
-    <div class="row">
-      <button class="round small" id="cancel" aria-label="Cancel"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
-      <button class="round small solid" id="send" aria-label="Done talking"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
-    </div>
+    <p id="words" aria-live="polite"><span></span></p>
+    <button class="round small" id="cancel" aria-label="Cancel"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+    <button class="round small solid" id="send" aria-label="Done talking"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  </div>
+  <div class="layer" data-for="caption">
+    <p id="caption" aria-live="polite"><span></span></p>
+    <button class="round small" id="enough" aria-label="Stop"><b></b></button>
   </div>
   <div class="layer" data-for="confirm" role="alertdialog" aria-labelledby="ask-what">
     <p id="ask-what"></p>

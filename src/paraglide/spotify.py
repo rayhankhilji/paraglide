@@ -50,6 +50,12 @@ def started(state: str | None, before: str | None, query: str) -> bool:
     return len(_words(query) & _words(f"{now[2]} {now[3]}")) * 2 > len(_words(query))
 
 
+def playing(state: str | None) -> dict | None:
+    """For a player on a panel."""
+    parts = _parts(state)
+    return {"song": parts[3], "by": parts[2], "playing": parts[0] == "playing"} if parts else None
+
+
 def describe(state: str | None) -> str:
     parts = _parts(state) or ["", "", "", ""]
     return f'"{parts[3]}" by {parts[2]}' if parts[2] else f'"{parts[3]}"'

@@ -8,7 +8,7 @@ from contextlib import suppress
 from io import BytesIO
 
 from PIL import Image, ImageChops
-from .. import draw, scripting
+from .. import draw, scripting, spotify
 from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
 from ..brain.loop import GAVE_UP, STOPPED_BEFORE_SEND, Brain
@@ -26,6 +26,7 @@ from ..commands import (
 from ..elements import _clean_text
 from ..platforms import resolve_platform
 from ..act.keys import normalize_key
+from ..sheets import Bad
 from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside
 from ..tasks.routines import Recording
 
@@ -305,6 +306,12 @@ class WireSink(Executor):
             await self.s.emit("say", text=text)
         self.unsaid.clear()
 
+    async def sheet(self, event):
+        """One change to a panel, straight to the client."""
+        if event["op"] == "part":
+            await self.speak()  # heard while the panel fills
+        await self.s.emit("sheet.update", **event)
+
     async def execute(self, cmd, frame):
         s = self.s
         if self.scripted and not s.scripted_ok(s.mode):
@@ -399,7 +406,7 @@ class WireSink(Executor):
             result.opened_kind = observed["open"]
             result.launched = observed.get("launched") == "true"
         if cmd.verb == "tell" and isinstance(observed, dict):
-            result.answer = scripting.answer(observed.get("answer"))
+            result.answer = scripting.answer(observed.get("answer"), cmd.args["do"])
         if cmd.verb == "open" and s.mode == "drive" and isinstance(observed, dict):
             display = observed.get("opened_app")
             if isinstance(display, str) and display.isprintable() and len(display) <= 256:
@@ -862,6 +869,36 @@ class SessionBrain(Brain):
                 # back to Listening: never leave the mouse button down.
                 await self._let_go_bounded("direct commands ended")
         return self.confirmed
+
+    async def press(self, lines, wish):
+        """The lines a button on a panel runs: no model, the same gate. True when all ran."""
+        frame = self.ring.newest()
+        if frame is None:
+            return False
+        self.task = wish
+        with self.acting():
+            for i, line in enumerate(lines, 1):
+                cmd = parse_line(line)
+                if not isinstance(cmd, Command):
+                    return False
+                t = self.clock.now()
+                sent = len(self.timings)
+                await self._dispatch(cmd, ActionTiming(1, i, cmd.raw, frame.t, t, t, t, t), frame)
+                if len(self.timings) == sent or self.interrupted.is_set():
+                    return False
+                last = self.timings[-1].extra
+                if last.get("error") or last.get("verdict") == "deny":
+                    return False
+        return True
+
+    async def now_playing(self, sheet, part, app):
+        """The player part shows what the app says it plays, not what was asked for."""
+        playing = spotify.playing((await self._tell(app, spotify.NOW))[0])
+        if playing is None or sheet not in self.sheets.open:
+            return
+        song = {"in": sheet, "id": part, "app": app, **playing}
+        with suppress(Bad):
+            await self._draws(self.sheets.part(song))
 
     async def _release_after_stalled_move(self):
         """The move back stalled: send `release mouse` without waiting for

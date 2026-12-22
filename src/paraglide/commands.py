@@ -13,6 +13,7 @@ One command per line; a line is executed as soon as its newline arrives.
                                        folder; the client resolves the name)
     tell "App" to ...   (one AppleScript statement to an app that takes them,
                          see scripting.py; the app answers in words)
+    show, part, hide, find   (panels for the user and web lookups, see sheets.py)
     play "..."          (a video on YouTube) | play "..." in "Spotify"
     copy X Y W H        (copy that part of the screenshot to the clipboard as
                          an image; the brain crops the frame, the client only
@@ -42,37 +43,41 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Union
 
-from . import draw, scripting
+from . import draw, scripting, sheets
 from .act.keys import MODIFIERS, normalize_key, parse_combo
 from .open_links import link_error
 
 # Every drawing verb (draw.py); the `ink ` prefix takes any of them.
 INK_VERBS = draw.DRAW_VERBS
-VERBS = {
-    "move",
-    "click",
-    "double",
-    "drag",
-    "scroll",
-    "type",
-    "press",
-    "hold",
-    "release",
-    "wait",
-    "inspect",
-    "say",
-    "done",
-    "task",
-    "note",
-    "point",
-    "focus",
-    "open",
-    "ink",
-    "copy",
-    "play",
-    "fill",
-    "tell",
-} | INK_VERBS
+VERBS = (
+    {
+        "move",
+        "click",
+        "double",
+        "drag",
+        "scroll",
+        "type",
+        "press",
+        "hold",
+        "release",
+        "wait",
+        "inspect",
+        "say",
+        "done",
+        "task",
+        "note",
+        "point",
+        "focus",
+        "open",
+        "ink",
+        "copy",
+        "play",
+        "fill",
+        "tell",
+    }
+    | INK_VERBS
+    | sheets.SHEET_VERBS
+)
 VERB_ALIASES = {
     "doubleclick": "double",
     "double_click": "double",
@@ -117,7 +122,7 @@ COORD_VERBS = POINTER | {"point_at", "circle", "arrow", "highlight", "copy"}
 # Everything Guide mode lets through. Anything else (including `open`) is
 # refused in code (brain and client), so a verb added later is refused until
 # it is listed here.
-GUIDE_VERBS = {"say", "done", "note", "task", "wait", "inspect"} | SHOW_VERBS
+GUIDE_VERBS = {"say", "done", "note", "task", "wait", "inspect"} | SHOW_VERBS | sheets.SHEET_VERBS
 STRING_VERBS = {"type", "say", "done", "note", "point", "open", "play"}
 MAX_WAIT_MS = 10_000
 MIN_COPY_PX = 8  # copy X Y W H: smaller than this is a slip, not a picture
@@ -396,6 +401,21 @@ def _named_line(verb: str, rest: str, raw: str, index: int) -> Command | Rejecte
     return Command("named", {"name": name, "text": text}, raw, index)
 
 
+# Read as written: `_clean` would turn a curly quote inside the JSON into a straight one.
+_SHEET_LINE = re.compile(r"\s*(?:[-*•]\s+|`+)?(show|part|hide|find)\s+(.*?)`*\s*$", re.S)
+
+
+def _sheet_line(verb: str, rest: str, raw: str, index: int) -> Parsed | None:
+    if (verb == "part" and not rest.startswith("{")) or (verb in ("show", "find") and '"' not in rest):
+        return None  # "find the button" is prose
+    args = sheets.parse(verb, rest)
+    if isinstance(args, str):
+        if verb != "part":
+            return Rejected(raw, args, index)
+        args = {"bad": args}  # one bad part never takes the rest of the panel with it
+    return Command(verb, args, raw, index)
+
+
 def parse_line(
     line: str, *, width: int | None = None, height: int | None = None, index: int = 0, elements=None
 ) -> Parsed | None:
@@ -405,11 +425,13 @@ def parse_line(
     with `.get(n) -> dict`, optionally `.table` for its id). Without it,
     element lines are rejected so the model falls back to coordinates.
     """
+    if panel := _SHEET_LINE.match(line):
+        return _sheet_line(panel[1], panel[2], line.strip().strip("`"), index)
     s = _clean(line)
     if not s or s.startswith("#") or s.startswith("//"):
         return None
     m = re.match(r"([A-Za-z_]+)\b(.*)$", s)
-    if not m:
+    if not m or m.group(1).lower() in sheets.SHEET_VERBS:
         return None
     verb = m.group(1).lower()
     rest = m.group(2).strip()

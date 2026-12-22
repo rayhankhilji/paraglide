@@ -246,7 +246,7 @@ def test_the_user_hears_what_the_app_answered(monkeypatch):
 
 def test_an_empty_answer_after_it_does_not_hide_it():
     brain = Brain.__new__(Brain)
-    brain.feedback, brain._answers, brain._untold = [], [], False
+    brain.feedback, brain._answers, brain._learned, brain._turn_no, brain._untold = [], [], [], 1, False
     brain._answered(parse_line('tell "Spotify" to get name of current track'), "Hello")
     brain._answered(parse_line('tell "Music" to get name of current track'), "")
     assert brain._untold

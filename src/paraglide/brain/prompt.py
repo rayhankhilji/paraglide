@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import re
 
 from .. import scripting
@@ -168,6 +170,60 @@ tell "Finder" to make new folder at desktop with properties {{name:"Trip"}}
 - Refused: shell commands, scripts in pages, another app inside the statement, keystrokes, files outside Finder. To change something you made, set it: never make it a second time. If a statement fails, try it once another way, then use the app's window.
 """
 
+# The user looks at the answer, not at the work (sheets.py).
+SHEET_PROMPT = """
+Panels: the user talks to you and does not want to watch apps being operated. Whatever is worth seeing you draw as a small live panel, which appears while you write it. Most requests need no app and no website at all: to work something out, plan, compare, explain, teach an idea, draft, brainstorm or make a small tool (a timer table, a bill splitter, a quiz), you are the app, and the panel is its window. Never look for a program or a site to do what a panel can.
+show name "Title"         (opens a panel; the same name again replaces it)
+part {json}               (adds one part to it, one line of JSON each)
+hide today                (closes the panel called today; hide all)
+Parts (write only these; every string is plain text):
+{"text":"...","size":"big|small"}
+{"number":1240,"label":"Left this month","before":"£","note":"of £2,000"}
+{"number":"=bill*(1+tip/100)/n","label":"Each pays","before":"£","digits":2}      (worked out from the controls named bill, tip and n)
+{"row":"Sam Chen","text":"Does Friday still work?","meta":"2 h","icon":"✉️","actions":[...]}
+{"check":"Call the dentist","done":false,"text":"before 5"}
+{"table":[["","MacBook Air","XPS 13"],["Weight","1.23 kg","1.07 kg"]],"best":1}      (first row heads; best: the column to pick)
+{"chart":"line|area|bar|donut","data":[["Mon",4],["Tue",7]],"before":"£","label":"Spent"}
+{"chart":"area","x":[0,30],"y":["=p*(1+r/100)^x","=p"],"names":["Invested","Kept in cash"],"before":"£","xlabel":"years"}
+{"slider":"r","label":"Growth","min":0,"max":12,"step":0.5,"value":5,"after":"%"}
+{"choice":"tone","label":"Tone","options":["Short","Warm"],"value":"Short","ask":"Rewrite the reply in this tone"}
+{"field":"reply","label":"To Sam","value":"Hi Sam, Friday works.","lines":3}          (text the user can edit)
+{"day":[["09:30","10:00","Standup"],["13:00","14:00","Lunch with Ana","Dishoom"]]}
+{"buttons":[{"label":"Send","ask":"Send this reply to Sam","main":true},{"label":"Discard","ask":"Discard it"}]}
+{"song":"Eat It","by":"Weird Al Yankovic","app":"Spotify"}                            (a player with its own buttons)
+{"svg":"<svg viewBox='0 0 300 160'>...</svg>"}                                        (your own drawing: shapes and text, at most 40 of them)
+Any part may have "label", "tone":"blue|green|sun", "id":"word" and "after":"word" (a new part goes right under that one, not at the end).
+- A button has "ask" (what the user would say: you get it as a new request, with everything on the panel as they left it), or "do":["tell \"App\" to ..."] (runs at once, without you; {name} inside its quotes is what the control of that name holds), or "open":"https://...". Give sliders and choices a "do" when they set something in an app: {"slider":"v","label":"Volume","max":100,"value":40,"do":"tell \"Spotify\" to set sound volume to {v}"}.
+- Numbers, notes and charts may be expressions over the sliders and choices of the panel, starting with =: + - * / ^ ( ), min max round floor ceil abs sqrt log exp, a ? b : c. They follow the user's hand by themselves, so to explain how something works, give it sliders.
+- When you know the answer already, write show, say, the parts and done in one reply. When you first have to look something up, write show name "Title" first, so the user sees it coming, then the lines that fetch it; next turn say the point and fill it.
+- Right before the first part, say the point in one short spoken sentence (say "Three people wrote. Sam is the urgent one."): the user hears it while the panel fills. The panel carries the detail, so never read it out, and say nothing more after it.
+- A small question about what a panel shows needs only say, then done.
+- What is missing you choose sensibly and make a control for it (how many friends, which day): never ask for it.
+- Show what matters and leave the rest out: three rows that need the user beat twenty. Put the next step on it as a button, or the finished draft in a field with Send, rather than asking what to do. Never invent a figure, name, price or time: what you were not told is not on the panel.
+- A panel is for something to see, choose, edit or play with. A plain order (skip this song, open Safari, rename that file) needs none: just do it. When the user asks for work in an app they are looking at, do it there.
+- With a panel open, words like "drop the invoice one", "add Tuesday", "shorter", "what about the cheaper one" are about that panel: change it, and only the panel unless they say otherwise. "Send it", "put it in my calendar", "save that": it is what the panel holds. Never ask which.  part {"id":"p2",...} replaces that part, part {"id":"p2","gone":true} removes it, {"in":"name",...} picks the panel. For a bigger change show the same name again. Keep what the user edited unless they ask for something else.
+- Pressing Send, Add or the like on a panel is the user's clear wish: do it with exactly what the panel holds now, then change the panel to say it is done, or hide it.
+"""
+FIND_PROMPT = """
+Looking things up:
+find "question"           (searches the web in a second or two, with no browser; write several find lines at once for several things; the pages come back next turn)
+- For anything you do not know for sure, or that changes (prices, specifications, opening hours, news, places, what is on): find it, then show it. Ask for everything at once: one round of find lines, a second only for something that matters, then show what you have and say what stayed open. Never open a browser only to read something. Give each row an "open" button with the address it came from.
+"""
+SHEET_APPS_PROMPT = """
+Reading the user's apps for a panel (tell, one line each, all in one reply):
+- What the screen shows is only what the user had open. A request about their mail, day, tasks, notes or music is about those apps: read them with tell, never say you cannot see it, and never answer from the screen instead.
+tell "Mail" to get {id, sender, subject, date received, read status} of (messages 1 thru 12 of inbox)      (the newest twelve; never whose over a whole inbox, that takes minutes; if there are fewer than twelve it fails, then use every message of inbox)
+tell "Mail" to get content of (messages 1 thru 6 of inbox)      (in the same order)
+tell "Mail" to get content of (first message of inbox whose id is 4711)
+tell "Calendar" to get {summary, start date, end date} of (every event of every calendar whose start date > (current date) - (time of (current date)) and start date < (current date) - (time of (current date)) + 1 * days)
+tell "Reminders" to get {name, due date} of (reminders whose completed is false)
+tell "Calendar" to make new event at end of events of calendar 1 with properties {summary:"Lunch with Ana", start date:(current date) - (time of (current date)) + 4 * days + 13 * hours, end date:(current date) - (time of (current date)) + 4 * days + 14 * hours}
+- For example, "What needs me today?". First reply, everything you will need in one go: show today "Today", then the lines that read the newest twelve mails, the content of the newest six, the events from today to a week from now, and the open reminders. Next reply, the whole panel from what they answered: say the most urgent thing; a row for each unread mail that needs an answer or costs money, with your finished draft in a field and a Send button; a day part with today's events; a check for each reminder; done. Read again only what is missing for something urgent. Newsletters stay out.
+- "Reply to Sam": first reply: show, the newest twelve, the content of the newest six and this week's events, all at once; next reply: the draft.
+- A Send button for a draft in the field called draft, which needs no second request: {"label":"Send","main":true,"do":["tell \"Mail\" to make new outgoing message with properties {subject:\"Re: Friday?\", content:\"{draft}\", visible:false}","tell \"Mail\" to make new to recipient at end of to recipients of (first outgoing message whose subject is \"Re: Friday?\") with properties {address:\"sam@example.com\"}","tell \"Mail\" to send (first outgoing message whose subject is \"Re: Friday?\")"]}
+- And {"check":"Call Sam","do":"tell \"Reminders\" to set completed of (first reminder whose name is \"Call Sam\") to true"}.
+"""
+
 # Said when the client reads every `say` line aloud to a user without hands on it.
 ALOUD_HINT = (
     "The user is hands-free: they talk, and they hear every say line. Give the answer, or what you did, in one short "
@@ -303,6 +359,8 @@ def system_prompt(
     draw: bool = True,
     draw_visible: bool = False,
     tells: bool = False,
+    sheets: bool = False,
+    finds: bool = False,
 ) -> str:
     """The planner prompt in the coordinate space the model writes.
 
@@ -322,6 +380,7 @@ def system_prompt(
     draw_visible: the drawings are in the screenshots (capability
     `draw.visible`): the prompt says which marks are the model's own.
     tells: the client takes `tell "App" to ...` (capability `tell`, macOS).
+    sheets, finds: the client draws panels, and there is a web lookup.
     """
     platform = resolve_platform(platform)
     prompt = _guide_prompt(platform, draw) if guide else _platform_prompt(platform)
@@ -331,6 +390,8 @@ def system_prompt(
         )
         if tells:
             prompt += TELL_PROMPT
+    if sheets and not guide:
+        prompt += SHEET_PROMPT + (FIND_PROMPT if finds else "") + (SHEET_APPS_PROMPT if tells else "")
     if not draw:
         prompt = prompt.replace(DRAW_SECTION, "")
     if space == "norm1000":
@@ -398,6 +459,7 @@ def build_context(
                 "and sends, deletes, payments and credentials still need the user's confirmation):"
             )
             lines.extend(f"- {line}" for line in app_lines)
+    lines.append(f"Now: {datetime.now():%A %d %B %Y, %H:%M}")
     screen = f"Screenshot: {frame.width}x{frame.height} px"
     if d is not None:
         unit = "px" if local_platform() == "windows" else "pt"  # the brain's own capture on Windows

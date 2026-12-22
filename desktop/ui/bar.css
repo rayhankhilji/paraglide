@@ -1,13 +1,13 @@
-/* The composer of ecogpt.com, wherever you are: one solid surface, white on
-   light and grey on dark, and the three colours of the logo when it is alive. */
+/* A caption at the foot of the screen: what you say, and what Paraglide is
+   doing about it. It becomes a text box only for somebody who types. */
 body { background: transparent; }
 
-#glass { position: absolute; left: 50%; top: 0; overflow: clip; background: var(--raised); color: var(--ink); will-change: width, height, transform;
+#glass { position: absolute; left: 50%; bottom: 0; overflow: clip; background: var(--raised); color: var(--ink); will-change: width, height, transform;
   box-shadow: 0 0 0 .5px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .6)), inset 0 1px 0 light-dark(transparent, rgb(255 255 255 / .05)), 0 2px 10px rgb(0 0 0 / .12), 0 14px 44px light-dark(rgb(0 0 0 / .14), rgb(0 0 0 / .4)); }
 /* Linux cuts the window to the glass, and a wide shadow with it. */
 .linux #glass { box-shadow: 0 0 0 .5px light-dark(rgb(0 0 0 / .18), rgb(255 255 255 / .14)), 0 3px 12px rgb(0 0 0 / .18); }
 
-#globe, #mark { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transform-origin: 0 0; transition: opacity .2s; }
+#globe, #mark { position: absolute; left: 0; bottom: 0; width: 32px; height: 32px; transform-origin: 0 100%; transition: opacity .2s; }
 /* Three dots that wait, roll while it works, and stand up when you speak. */
 #mark { display: flex; align-items: center; justify-content: center; gap: 4px; opacity: 0; }
 #mark i { width: 6.5px; height: 6.5px; border-radius: 99px; background: var(--blue); }
@@ -17,10 +17,13 @@ body { background: transparent; }
 .alive #mark { opacity: 1; }
 
 /* Laid out at the size the glass is going to, so nothing reflows on the way. */
-.layer { position: absolute; left: 0; width: var(--w); top: 0; display: flex; align-items: center; opacity: 0; visibility: hidden; transition: opacity .08s, visibility 0s .08s; }
-[data-state=ask] [data-for=ask], [data-state=run] [data-for=run], [data-state=listen] [data-for=listen], [data-state=confirm] [data-for=confirm] {
+.layer { position: absolute; left: 0; width: var(--w); bottom: 0; display: flex; align-items: center; opacity: 0; visibility: hidden; transition: opacity .08s, visibility 0s .08s; }
+[data-state=ask] [data-for=ask], [data-state=run] [data-for=run], [data-state=listen] [data-for=listen], [data-state=caption] [data-for=caption], [data-state=confirm] [data-for=confirm] {
   opacity: 1; visibility: visible; transition: opacity .16s .03s; }
 
+/* It has the keyboard while it listens: the first key turns it into this. */
+.layer[data-for=ask] { visibility: visible; }
+:not([data-state=ask]) > [data-for=ask] { pointer-events: none; }
 [data-for=ask] { align-items: flex-end; min-height: 60px; padding: 10px 10px 10px 58px; gap: 6px; }
 /* It grows with what is typed, up to four lines. */
 #text { flex: 1; min-width: 0; margin: 6px 0; line-height: 28px; max-height: 112px; resize: none; field-sizing: content; scrollbar-width: none; font-size: 19px; letter-spacing: -.012em; caret-color: var(--blue); user-select: text; }
@@ -47,8 +50,8 @@ body { background: transparent; }
 /* What is being said: the newest words are the ones to see. */
 .words #status { color: var(--ink); }
 .words #status span { max-width: 560px; }
-#stop, #leave { background: light-dark(#edf0f2, #424242); }
-#stop b { width: 10px; height: 10px; border-radius: 2.5px; background: var(--ink); }
+#stop, #leave, #enough { background: light-dark(#edf0f2, #424242); }
+#stop b, #enough b { width: 10px; height: 10px; border-radius: 2.5px; background: var(--ink); }
 #leave { display: none; order: 2; }
 .free #leave { display: grid; }
 .free:not([data-live=busy]) #stop { display: none; }
@@ -59,9 +62,14 @@ body { background: transparent; }
 .free #tick { margin-right: 0; }
 [data-live=done] #stop { display: none; }
 
-[data-for=listen] { flex-direction: column; align-items: stretch; padding: 15px 10px 10px 58px; gap: 10px; }
-#words { min-height: 30px; font-size: 20px; line-height: 30px; letter-spacing: -.012em; text-wrap: pretty; max-height: 180px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+[data-for=listen], [data-for=caption] { align-items: flex-end; min-height: 50px; padding: 9px 9px 9px 50px; gap: 8px; }
+/* Four lines of it: the newest words are the ones to see. */
+#words, #caption { flex: 1; min-width: 0; padding: 2px 0 3px; font-size: 18px; line-height: 27px; letter-spacing: -.012em; max-height: 113px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+#words span, #caption span { width: max-content; max-width: 460px; text-wrap: pretty; }
+#caption { font-size: 17px; line-height: 25px; padding: 3px 0 4px; }
+[data-live=say] #enough { display: none; }
 #words.hint { color: var(--ink-3); }
+#words.hint ~ #send { display: none; }
 .row { display: flex; justify-content: flex-end; gap: 8px; }
 
 [data-for=confirm] { flex-direction: column; align-items: stretch; gap: 14px; padding: 17px 14px 14px 58px; }
@@ -74,10 +82,10 @@ body { background: transparent; }
 #ring circle { stroke: currentColor; opacity: .25; }
 #ring circle + circle { opacity: 1; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--left, 1)); }
 
-#more { position: absolute; left: 0; width: var(--w); top: 60px; opacity: 0; visibility: hidden; transition: opacity .08s, visibility 0s .08s; }
+#more { position: absolute; left: 0; width: var(--w); bottom: 60px; opacity: 0; visibility: hidden; transition: opacity .08s, visibility 0s .08s; }
 #more.on { opacity: 1; visibility: visible; transition: opacity .16s; }
-#inner { padding: 0 8px 8px; }
-#inner::before { content: ""; display: block; height: 1px; margin: 0 10px 8px; background: var(--line); }
+#inner { padding: 8px 8px 0; }
+#inner::after { content: ""; display: block; height: 1px; margin: 8px 10px 0; background: var(--line); }
 .hit { display: flex; align-items: center; gap: 12px; width: 100%; height: 46px; padding: 0 14px 0 8px; border-radius: 14px; font-size: 16px; text-align: left; }
 .hit[aria-selected=true] { background: light-dark(#f0f3f5, #3d3d3d); }
 .hit img, .hit svg { flex: none; width: 32px; height: 32px; }
@@ -90,4 +98,4 @@ body { background: transparent; }
 #say span { animation: word .28s both; }
 #say b { font-weight: 600; }
 @keyframes word { from { opacity: 0; translate: 0 4px; } }
-#fix { margin: 2px 0 8px 10px; height: 36px; padding: 0 16px; }
+#fix { margin: 2px 0 4px 10px; height: 36px; padding: 0 16px; }

@@ -25,6 +25,8 @@ public enum EventType {
     public static let answerInsert = "answer.insert"
     /// The user cleared, dismissed or paused drawings, or one moved.
     public static let drawEvent = "draw.event"
+    /// The user's hand on a panel. The desktop app sends it; this client has no panels.
+    public static let sheetEvent = "sheet.event"
     // brain -> client
     public static let liveState = "live.state"
     public static let liveTranscript = "live.transcript"
@@ -37,6 +39,7 @@ public enum EventType {
     public static let safetyFinished = "computer.safety.finished"
     public static let confirmRequest = "confirm.request"
     public static let inkDraw = "ink.draw"
+    public static let sheetUpdate = "sheet.update"
     public static let say = "say"
     public static let taskUpdated = "task.updated"
     public static let clockReport = "clock.report"
