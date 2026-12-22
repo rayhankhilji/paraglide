@@ -16,7 +16,7 @@ import ParaglideCore
 //   paraglide-client overlay-demo [--seconds N] [--state all|...]      show the overlay states
 //   paraglide-client draw-shots --fixture PNG [--fixture-dark PNG] --out DIR   render every drawing offscreen
 //   paraglide-client listen [--language en-US] [--words "Spotify,Xcode"]   PCM16 24 kHz on stdin to text, on this Mac
-//   paraglide-client doctor                                            permissions and displays
+//   paraglide-client doctor [--nudge]                                  permissions and displays; --nudge tries the pointer
 //   paraglide-client update check|install|brain|rollback --app APP [--profile DIR] [--python PY]   built-in updates, no UI
 
 struct Args {
@@ -26,7 +26,7 @@ struct Args {
 
     init(_ argv: [String]) {
         var i = 0
-        let flagNames: Set<String> = ["overlay", "drive-consent", "json", "no-capture", "help", "no-ax", "sheet", "in-app-frame", "full-display", "live", "speak", "rect"]
+        let flagNames: Set<String> = ["overlay", "drive-consent", "json", "no-capture", "help", "no-ax", "sheet", "in-app-frame", "full-display", "live", "speak", "rect", "nudge"]
         while i < argv.count {
             let a = argv[i]
             if a.hasPrefix("--") {
@@ -121,7 +121,7 @@ case "elements":
     if mode == .drive { fail("elements refuses drive mode") }
     Probe.elements(app: app, lines: args.positional, mode: mode)
 case "doctor":
-    Doctor.run()
+    Doctor.run(args)
 case "connect":
     Connect.run(args)
 case "listen":

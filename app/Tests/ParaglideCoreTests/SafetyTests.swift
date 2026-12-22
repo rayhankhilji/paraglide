@@ -149,6 +149,28 @@ import Testing
         #expect(!h.isStale(seq: nil, now: 9.0))
     }
 
+    /// One box around a clock and a video covers the whole screen. Only the
+    /// target's own picture counts, and a caret or the pointer is no change.
+    @Test func onlyTheTargetsOwnPictureMakesACommandStale() {
+        func look(_ paint: (Int, Int) -> UInt8) -> FrameLook {
+            FrameLook(cols: 256, rows: 160, width: 1280, height: 800,
+                      luma: (0..<160).flatMap { r in (0..<256).map { c in paint(c, r) } })
+        }
+        let all = [0, 0, 1280, 800]
+        func stale(_ after: FrameLook) -> Bool {
+            var h = FrameHistory(staleMs: 1500)
+            h.record(seq: 1, ts: 0, changedRect: nil, look: look { _, _ in 200 })
+            h.record(seq: 2, ts: 1, changedRect: all, look: after)
+            h.record(seq: 3, ts: 2, changedRect: [])  // a heartbeat keeps the picture
+            return h.isStale(seq: 1, now: 3, point: (640, 400))
+        }
+        #expect(!stale(look { c, r in c < 100 || r > 120 ? 20 : 200 }))  // elsewhere
+        #expect(!stale(look { c, r in c == 128 && (78...82).contains(r) ? 0 : 200 }))  // a caret
+        #expect(!stale(look { c, r in (128...130).contains(c) && (80...83).contains(r) ? 0 : 200 }))  // the pointer
+        #expect(stale(look { c, r in c > 110 && r > 70 ? 60 : 200 }))  // a dialog on top
+        #expect(look { _, _ in 0 }.changed(since: FrameLook(cols: 2, rows: 1, width: 8, height: 8, luma: [0, 0]), at: (1, 1), radius: 24) == nil)
+    }
+
     @Test func heartbeatsNeverMakeACommandStale() {
         var h = FrameHistory(staleMs: 1500)
         h.record(seq: 1, ts: 0.0, changedRect: [0, 0, 872, 576])

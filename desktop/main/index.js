@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import electron from "electron";
@@ -6,6 +7,7 @@ import { Engine, STAYS, doctor, locate } from "./engine.js";
 import { MODELS, Settings } from "./settings.js";
 import { HOME, guard } from "./site.js";
 import { switchesInput } from "./keys.js";
+import { Log } from "./log.js";
 import { Ear, HEARS } from "./voice.js";
 
 const { BrowserWindow, Menu, Tray, WebContentsView, app, globalShortcut, desktopCapturer, ipcMain, nativeImage, nativeTheme, screen, session, shell, systemPreferences } = electron;
@@ -13,7 +15,7 @@ const { BrowserWindow, Menu, Tray, WebContentsView, app, globalShortcut, desktop
 const ROOT = resolve(import.meta.dirname, "..");
 const MAC = process.platform === "darwin";
 const TITLE_BAR = 44;
-const WELCOME_VERSION = 2; // a higher one shows the first run again after an update
+const WELCOME_VERSION = 3; // a higher one shows the first run again after an update
 const WELCOME = { width: 960, height: 660 };
 const BAR = { width: 760, height: 640 };
 const CLICK_LANDS_MS = 450;
@@ -25,7 +27,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 // Paraglide answers aloud when it was spoken to, with no click first.
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 
-let settings, engine, apps, main, site, bar, sky, welcome, tray;
+let settings, engine, log, apps, main, site, bar, sky, welcome, tray;
 let shortcut = null;
 let talkKeys = null;
 let ear = null;
@@ -94,7 +96,9 @@ function overlay(name, options) {
     fullscreenable: false, acceptFirstMouse: true, ...(MAC ? { type: "panel" } : {}), webPreferences: { ...local, backgroundThrottling: false }, ...options,
   });
   win.setAlwaysOnTop(true, "screen-saver");
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // Without the last option macOS takes EcoGPT off the Dock and the menu bar,
+  // and its other windows fall behind. A panel needs none of that.
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   // The model sees the screen without Paraglide's own marks on it.
   win.setContentProtection(true);
   win.on("close", (e) => quitting || e.preventDefault());
@@ -104,7 +108,7 @@ function overlay(name, options) {
 
 function makeOverlays() {
   bar = overlay("bar", BAR);
-  sky = overlay("sky", { focusable: false });
+  sky = overlay("sky", { focusable: false, enableLargerThanScreen: true, roundedCorners: false }); // over the menu bar too
   sky.setIgnoreMouseEvents(true);
   bar.webContents.once("did-finish-load", () => setUpBar());
   mouse(false);
@@ -178,18 +182,28 @@ function wireEngine() {
     if (state !== "starting") busy = false;
     if (state === "off") tell(bar, "off");
     trouble = PROBLEMS[state]?.(detail) ?? null;
-    if (trouble) tell(bar, "problem", trouble);
+    if (trouble) tell(bar, "problem", { text: trouble });
     if (state !== "ready" && state !== "starting") tell(sky, "rest");
   });
   engine.on("message", (type, data) => {
     if (type === "task.updated") busy = data.state === "active" || data.state === "queued";
     // While a task goes on, its Stop button has to stay.
-    if (type === "error") return tell(bar, busy && data.code !== "client" ? "note" : "problem", data.message ?? "That didn't work. Try again.");
+    if (type === "error") {
+      const text = data.message ?? "That didn't work. Try again.";
+      return busy && data.code !== "client" ? tell(bar, "note", text) : tell(bar, "problem", { text });
+    }
     // Before the client has it: the relay passes a message on after this.
     if (type === "computer.commands" && data.cmds.some(({ at }) => at && underBar(at))) stepAside(CLICK_LANDS_MS);
     if (type === "computer.commands") data = { steps: data.cmds.map(({ line, at }) => ({ line, at: at && here(at) })) };
     tell(bar, "event", { type, data });
     tell(sky, "event", { type, data });
+  });
+  engine.on("line", (l) => log.add(l));
+  engine.on("blocked", () => {
+    allowed = null;
+    engine.halt();
+    tell(sky, "rest");
+    tell(bar, "problem", { text: "Your Mac blocked that click.", fix: "permissions" });
   });
   engine.on("voice", (pcm) => tell(bar, "voice", pcm));
   engine.on("move", (at) => tell(sky, "move", here(at)));
@@ -213,7 +227,7 @@ function wake() {
 /** What macOS still holds back, by name. */
 async function lacking() {
   if (!settings.acts || allowed || !engine.paths.client) return [];
-  const has = await doctor(engine.paths.client);
+  const has = await doctor(engine.paths.client, true);
   if (has.screen && has.control) allowed = has;
   return Object.keys(has).filter((k) => !has[k]);
 }
@@ -299,7 +313,7 @@ function openWelcome(step = STEPS.includes(settings.data.step) ? settings.data.s
 /** A small card next to System Settings while something is turned on there. */
 function besideSettings(small) {
   const { workArea: a } = screen.getDisplayMatching(welcome.getBounds());
-  const [width, height] = small ? [340, 340] : [WELCOME.width, WELCOME.height];
+  const [width, height] = small ? [360, 420] : [WELCOME.width, WELCOME.height];
   const x = small ? a.x + a.width - width - 24 : a.x + (a.width - width) / 2;
   welcome.setAlwaysOnTop(small === true, "floating");
   welcome.setBounds({ x: Math.round(x), y: Math.round(a.y + (a.height - height) / 2), width, height }, true);
@@ -308,18 +322,29 @@ function besideSettings(small) {
 
 const openApp = () => (settings.data.welcomed === WELCOME_VERSION ? openMain() : openWelcome());
 
-async function permissions() {
-  return { ...(await doctor(engine.paths.client)), voice: systemPreferences.getMediaAccessStatus("microphone") === "granted" };
+async function permissions(nudge) {
+  return { ...(await doctor(engine.paths.client, nudge)), voice: systemPreferences.getMediaAccessStatus("microphone") === "granted" };
 }
 
 const PANE = "x-apple.systempreferences:com.apple.preference.security?Privacy_";
+const BUNDLE_ID = "com.ecogpt.desktop";
 /** This app as Finder shows it, to drag into a list it isn't on yet. */
 const BUNDLE = MAC ? resolve(process.execPath, "../../..") : process.execPath;
 
+/** A switch left by an older copy of the app shows as on and does nothing.
+ * Take this app's own entry off the list, then ask afresh. */
+const PANES = { screen: "ScreenCapture", control: "Accessibility" };
+const SERVICES = { screen: ["ScreenCapture"], control: ["Accessibility", "PostEvent"] };
+const again = async (what) => {
+  for (const s of SERVICES[what] ?? []) await new Promise((ok) => execFile("tccutil", ["reset", s, BUNDLE_ID], ok));
+  allowed = null;
+  return grant[what]();
+};
+
 const grant = {
   // Asking for a picture first is what puts EcoGPT on the list.
-  screen: async () => (await desktopCapturer.getSources({ types: ["screen"] }).catch(() => {}), shell.openExternal(`${PANE}ScreenCapture`)),
-  control: () => systemPreferences.isTrustedAccessibilityClient(true) || shell.openExternal(`${PANE}Accessibility`),
+  screen: async () => void (await desktopCapturer.getSources({ types: ["screen"] }).catch(() => {})),
+  control: () => systemPreferences.isTrustedAccessibilityClient(true),
   voice: async () => (await systemPreferences.askForMediaAccess("microphone")) || shell.openExternal(`${PANE}Microphone`),
   speech: () => shell.openExternal(`${PANE}SpeechRecognition`),
   dictation: () => shell.openExternal("x-apple.systempreferences:com.apple.Keyboard-Settings.extension"),
@@ -379,7 +404,7 @@ function wirePages() {
     // Run from a terminal, every permission would belong to the terminal.
     loose: MAC && !app.isPackaged,
   }));
-  answer("permissions", theWelcome, () => (MAC && engine.paths.client ? permissions() : null));
+  answer("permissions", theWelcome, (try_) => (MAC && engine.paths.client ? permissions(try_ === true) : null));
   answer("model", theWelcome, async ({ model, key }) => {
     const problem = await settings.setModel(model, key);
     if (problem) return problem;
@@ -388,7 +413,16 @@ function wirePages() {
     engine.warm(settings.engineOptions());
     setUpBar();
   });
-  answer("grant", theWelcome, (what) => MAC && Object.hasOwn(grant, what) && grant[what]());
+  // macOS asks about each of these once. After that, only its settings can.
+  answer("grant", theWelcome, async (what) => {
+    if (!MAC || !Object.hasOwn(grant, what)) return;
+    const before = settings.data.askedFor ?? [];
+    if (Object.hasOwn(PANES, what) && before.includes(what)) return shell.openExternal(PANE + PANES[what]);
+    settings.save({ askedFor: [...new Set([...before, what])] });
+    await grant[what]();
+  });
+  on("pane", theWelcome, (what) => MAC && Object.hasOwn(PANES, what) && shell.openExternal(PANE + PANES[what]));
+  answer("again", theWelcome, (what) => MAC && app.isPackaged && Object.hasOwn(SERVICES, what) && again(what));
   on("finish", theWelcome, () => {
     settings.save({ welcomed: WELCOME_VERSION, step: null });
     openMain();
@@ -403,6 +437,7 @@ function makeMenus() {
     { type: "separator" },
     { label: "Paraglide Settings…", click: () => openWelcome("model") },
     ...(MAC ? [{ label: "Permissions…", click: () => openWelcome("permissions") }] : []),
+    { label: "Show Log", click: () => shell.showItemInFolder(log.path) },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(MAC ? [{ role: "appMenu" }] : []),
@@ -419,6 +454,7 @@ function makeMenus() {
 
 app.whenReady().then(() => {
   settings = new Settings(join(app.getPath("userData"), "settings.json"));
+  log = new Log(join(app.getPath("logs"), "paraglide.log"));
   engine = new Engine(locate(process.resourcesPath, existsSync(join(ROOT, "../src/paraglide")) ? resolve(ROOT, "..") : ROOT));
   apps = new Apps();
   const first = (shift, f) => (switchesInput() ? ["Alt", "Control"] : ["Control", "Alt"]).map((k) => `${k}+${shift}Space`).find((keys) => globalShortcut.register(keys, f)) ?? null;

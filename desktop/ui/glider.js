@@ -1,10 +1,10 @@
-// Paraglide's cursor: a folded wing that leaves a line of wind behind it.
-// Drawn on a canvas, so the trail follows the flight exactly at any speed.
+// Paraglide's cursor: a folded wing with a breath of wind behind it, there
+// only so the eye can follow a fast flight.
 import { Spring, animator, clamp, reduced } from "./motion.js";
 import { flight } from "./flight.js";
 
-const TRAIL_STEPS = 28;
-const RING_MS = 380;
+const TRAIL_STEPS = 16;
+const RING_MS = 460;
 // The wing, tip at the origin, lying along the diagonal like any pointer.
 const WING = 30;
 const NOTCH = 20;
@@ -23,7 +23,7 @@ const outline = new Path2D();
 const shade = new Path2D(`M-1 -1L${R[0] + 4} ${R[1] - 6}L${R[0] + 4} ${R[1] + 4}L${N[0] + 3} ${N[1] + 3}Z`);
 
 export class Glider {
-  constructor(canvas, { size = 1, trail = 150 } = {}) {
+  constructor(canvas, { size = 1, trail = 70 } = {}) {
     this.canvas = canvas;
     this.size = size;
     this.trail = trail; // ms of wind behind it
@@ -113,45 +113,41 @@ export class Glider {
     // From the middle of the wing, not its tip.
     const off = 9 * this.size;
     const paint = c.createLinearGradient(tail.x + off, tail.y + off, head.x + off, head.y + off);
-    paint.addColorStop(0, "rgb(255 174 25 / 0)");
-    paint.addColorStop(0.25, "rgb(255 174 25 / .35)");
-    paint.addColorStop(0.55, "rgb(78 204 84 / .7)");
-    paint.addColorStop(1, "rgb(30 136 253 / .95)");
-    for (const [wide, alpha] of [[17, 0.16], [6.5, 0.95]]) {
-      const left = [];
-      const right = [];
-      pts.forEach((p, i) => {
-        const a = pts[Math.max(0, i - 1)];
-        const b = pts[Math.min(TRAIL_STEPS, i + 1)];
-        const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-        const w = (wide / 2) * this.size * (1 - i / TRAIL_STEPS) ** 1.3 * clamp(long / 120);
-        const [nx, ny] = [(-(a.y - b.y) / d) * w, ((a.x - b.x) / d) * w];
-        left.push([p.x + off + nx, p.y + off + ny]);
-        right.unshift([p.x + off - nx, p.y + off - ny]);
-      });
-      c.globalAlpha = alpha * this.shown.value;
-      c.fillStyle = paint;
-      c.beginPath();
-      for (const [x, y] of [...left, ...right]) c.lineTo(x, y);
-      c.fill();
-    }
+    paint.addColorStop(0, "rgb(30 136 253 / 0)");
+    paint.addColorStop(1, "rgb(30 136 253 / .3)");
+    const left = [];
+    const right = [];
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(TRAIL_STEPS, i + 1)];
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const w = 2.2 * this.size * (1 - i / TRAIL_STEPS) * clamp(long / 120);
+      const [nx, ny] = [(-(a.y - b.y) / d) * w, ((a.x - b.x) / d) * w];
+      left.push([p.x + off + nx, p.y + off + ny]);
+      right.unshift([p.x + off - nx, p.y + off - ny]);
+    });
+    c.globalAlpha = this.shown.value;
+    c.fillStyle = paint;
+    c.beginPath();
+    for (const [x, y] of [...left, ...right]) c.lineTo(x, y);
+    c.fill();
     c.globalAlpha = 1;
   }
 
   #ring({ x, y }, k) {
     const { c } = this;
     const out = 1 - (1 - k) ** 3;
-    const r = (5 + 23 * out) * this.size;
+    const r = (6 + 26 * out) * this.size;
     const paint = c.createLinearGradient(x - r, y - r, x + r, y + r);
     paint.addColorStop(0.1, "#1e88fd");
     paint.addColorStop(0.9, "#4ecc54");
     c.strokeStyle = c.fillStyle = paint;
-    c.globalAlpha = (1 - k) ** 1.6 * 0.22;
+    c.globalAlpha = (1 - k) ** 1.6 * 0.34;
     c.beginPath();
     c.arc(x, y, r, 0, 7);
     c.fill();
     c.globalAlpha = (1 - k) ** 1.4;
-    c.lineWidth = 0.4 + 2.6 * (1 - out);
+    c.lineWidth = 0.8 + 3 * (1 - out);
     c.stroke();
     c.globalAlpha = 1;
   }

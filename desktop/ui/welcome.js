@@ -48,7 +48,7 @@ addEventListener("mousemove", (e) => {
 
 // ---- the cursor that shows the way
 
-const glider = new Glider($("glider"), { size: 1.25, trail: 260 });
+const glider = new Glider($("glider"), { size: 1.25, trail: 110 });
 const spot = (el, x = 0.5, y = 0.5) => {
   const b = el.getBoundingClientRect();
   return { x: b.x + b.width * x, y: b.y + b.height * y };
@@ -161,8 +161,9 @@ $("page").addEventListener("click", () => eco.send("page", model));
 // ---- permissions
 
 const rows = [...$("grants").children];
-const HOW_TO = { screen: "Turn on EcoGPT under Screen Recording. Not in the list?", control: "Turn on EcoGPT under Accessibility. Not in the list?" };
+const LISTS = { screen: "Screen Recording", control: "Accessibility" };
 let guiding = null;
+let proved = false; // a real nudge of the pointer arrived
 
 for (const li of rows) {
   const give = document.createElement("div");
@@ -170,7 +171,7 @@ for (const li of rows) {
   give.innerHTML = '<button class="button">Allow</button><svg viewBox="0 0 24 24"><path pathLength="1" d="m6 12.5 4 4 8-9"/></svg>';
   give.firstChild.addEventListener("click", () => {
     const { what } = li.dataset;
-    if (HOW_TO[what] && !facts.loose) guide(what);
+    if (LISTS[what] && !facts.loose) guide(what);
     eco.invoke("grant", what);
   });
   li.append(give);
@@ -181,9 +182,15 @@ function guide(what) {
   if (what === guiding) return;
   guiding = what;
   document.body.classList.toggle("small", Boolean(what));
-  if (what) $("how-to").textContent = HOW_TO[what];
+  if (what) say(`In System Settings, turn on EcoGPT under ${LISTS[what]}.`);
   eco.send("small", Boolean(what));
 }
+const say = (text) => ($("how-to").textContent = text);
+$("settings").addEventListener("click", () => eco.send("pane", guiding));
+$("again").addEventListener("click", async () => {
+  await eco.invoke("again", guiding);
+  say("Cleared. Now turn EcoGPT on once more.");
+});
 $("back").addEventListener("click", () => guide(null));
 $("tile").addEventListener("dragstart", (e) => {
   e.preventDefault();
@@ -195,12 +202,28 @@ const point = (length) => {
   return glider.fly(li ? spot(li.lastElementChild, 0.8, 0.7) : spot($("allowed"), 0.86, 0.6), length && { length, bend: 0.16 });
 };
 
+// The window grows back over a few frames: aim again once it has.
+let settling;
+addEventListener("resize", () => {
+  clearTimeout(settling);
+  settling = setTimeout(() => step === "permissions" && !guiding && point(), 120);
+});
+
 let looking = false;
 async function look() {
   if (looking) return;
   looking = true;
   while (step === "permissions") {
     const has = (await eco.invoke("permissions")) ?? {};
+    if (has.control && !proved) {
+      proved = Boolean((await eco.invoke("permissions", true))?.control);
+      has.control = proved;
+      if (!proved && guiding !== "screen") {
+        guide("control");
+        say("EcoGPT is on, but your Mac still blocks its clicks. Clear the old switch below, then turn it on again.");
+      }
+    }
+    if (step !== "permissions") break;
     const fresh = rows.filter((li) => has[li.dataset.what] && !li.classList.contains("given"));
     if (guiding && has[guiding]) {
       guide(null);

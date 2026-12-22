@@ -65,7 +65,7 @@ void main(){
   float near=exp(-pow((x-sun)/(w*.2+level*w*.16),2.));
   float air=d>0.?exp(-d/(5.+level*17.+gold*9.)):exp(d/60.);
   float veil=noise(vec2(x*.022+t*.7,t*.5))*noise(vec2(x*.05-t*.5,t*.9+4.));
-  float curtain=d>0.?veil*exp(-d/(14.+level*52.))*level*2.2:0.;
+  float curtain=d>0.?veil*exp(-d/(14.+level*52.))*level*1.1:0.;
   float line=exp(-d*d/2.2);
   float n=noise(vec2(x*.012+t*.35,t*.25));
   vec3 c=mix(BLUE,GREEN,smoothstep(.42,.85,n)*(.35+level*.5));

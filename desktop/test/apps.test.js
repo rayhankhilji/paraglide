@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { wanted } from "../main/apps.js";
+import { clean } from "../main/log.js";
 import { switchesInput } from "../main/keys.js";
 import { Ear } from "../main/voice.js";
 
@@ -46,4 +47,9 @@ test("Control+Space is left to macOS when it switches languages", () => {
   assert.equal(mac([us, fr], { enabled: false }), false);
   assert.equal(mac(null, null), false);
   assert.equal(switchesInput("linux"), false);
+});
+
+test("the log keeps what went wrong and drops what was typed", () => {
+  assert.equal(clean('cmd c_1 FAIL type "my \\"secret\\" text"  via=none error=stale_target'), 'cmd c_1 FAIL type "…"  via=none error=stale_target');
+  assert.equal(clean('say "half a li'), 'say "…"');
 });

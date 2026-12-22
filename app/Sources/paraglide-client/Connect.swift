@@ -36,6 +36,7 @@ enum Connect {
         }
         if capture == .app && args.app == nil { fail("--capture app needs --target-app NAME") }
         cfg.captureMode = capture
+        cfg.readsFrontApp = true
         if let c = args.options["confirmations"] { cfg.confirmations = (c != "off") }
         cfg.capture.maxFPS = Double(args.options["fps"] ?? "4") ?? 4
         cfg.capture.cropToTarget = !args.flags.contains("full-display")
@@ -138,11 +139,12 @@ enum Connect {
 
 /// `paraglide-client doctor`: permissions, displays, keyboard layout. Prompts for nothing.
 enum Doctor {
-    static func run() {
+    static func run(_ args: Args) {
         func line(_ k: String, _ ok: Bool, _ note: String = "") { print("\(ok ? "ok  " : "MISS") \(k)\(note.isEmpty ? "" : "  (\(note))")") }
         line("Screen Recording", CGPreflightScreenCaptureAccess())
         line("Accessibility", AXPermission.trusted)
         line("Post events", CGPreflightPostEventAccess())
+        if args.flags.contains("nudge") { line("Pointer", AXPermission.trusted && CGEventPoster.reaches(), "moved one point and back") }
         line("Listen to input", CGPreflightListenEventAccess(), "needed to stop when you touch the mouse or keyboard")
         let mic = AVCaptureDevice.authorizationStatus(for: .audio)
         line("Microphone", mic == .authorized, mic == .notDetermined ? "not asked yet" : "")

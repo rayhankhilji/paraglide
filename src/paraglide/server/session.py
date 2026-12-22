@@ -876,10 +876,10 @@ class Session:
             case "ax.result":
                 self.resolve(d["query_id"], d)
             case "ax.elements":
-                # Only from a client bound to one target app: its tables hold
-                # that app's elements and nothing else.
-                if not self.target_app or self.local:
-                    raise ValueError("element tables need a client with a target app")
+                if not self.reads_elements:
+                    raise ValueError(
+                        "element tables need a client with a target app, or one that reads the app in front"
+                    )
                 self.elements.receive(d)
             case "task.activate" | "task.dismiss" | "task.finish":
                 key = int(d["task_id"])
@@ -1014,7 +1014,7 @@ class Session:
             gate=WireGate(self, decision),
             printer=lambda _: None,
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
-            elements=self.elements if self.target_app and not self.local else None,
+            elements=self.elements if self.reads_elements else None,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
             telemetry=self.telemetry,
             frames_held=lambda: self.frames_held,
@@ -1064,6 +1064,13 @@ class Session:
                 + "\n".join(f"- User asked: {q!r}; you answered: {a}" for q, a in self.guide_history[-GUIDE_HISTORY:])
             )
         return b
+
+    @property
+    def reads_elements(self):
+        """The client sends one app's element tables: its target app's, or on
+        the whole screen the app's in front."""
+        front = self.capture_mode == "screen" and "ax.elements.front" in self.capabilities
+        return bool(self.target_app or front) and not self.local
 
     @property
     def history(self):
@@ -1367,7 +1374,7 @@ class Session:
     def named_lines(self, text):
         """The lines `text` spells out on the shared app's newest element table (ground.py)."""
         frame = self.ring.newest()
-        if frame is None or not self.target_app or self.local:
+        if frame is None or not self.reads_elements:
             return None
         return ground.lines(text, self.elements.for_frame(frame.width, frame.height))
 
@@ -1573,7 +1580,7 @@ class Session:
                         grounder = None
                 ax = self.ax_query if "ax.query" in self.capabilities else None
                 decider = get_decider(cfg.decider, cfg)
-                elements = self.elements if self.target_app and not self.local else None
+                elements = self.elements if self.reads_elements else None
                 resolver = Resolver(ax, grounder, self.ring.newest, chooser=decider, elements=elements, ring=self.ring)
                 agent = LiveAgent(self, backend, resolver, decider, speak=speak)
                 await agent.start()

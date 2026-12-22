@@ -43,12 +43,13 @@ export function clientArgs(url, { mode }, text) {
 }
 
 /** What macOS really lets the client do: asked by the client itself, since a
- * switch in System Settings can belong to another copy of the app. */
-export function doctor(client) {
+ * switch in System Settings can belong to another copy of the app. `nudge`:
+ * also moves the pointer one point and back, to see that input arrives. */
+export function doctor(client, nudge = false) {
   return new Promise((ok) => {
-    execFile(client, ["doctor"], { timeout: 5000 }, (_e, out = "") => {
+    execFile(client, ["doctor", ...(nudge ? ["--nudge"] : [])], { timeout: 5000 }, (_e, out = "") => {
       const has = (name) => out.split("\n").some((l) => l.startsWith(`ok   ${name}`));
-      ok({ screen: has("Screen Recording"), control: has("Accessibility") });
+      ok({ screen: has("Screen Recording"), control: has("Accessibility") && (!nudge || has("Pointer")) });
     });
   });
 }
@@ -64,7 +65,7 @@ const answers = (port) => new Promise((ok) => {
   const s = connect(port, "127.0.0.1", () => (s.destroy(), ok(true))).once("error", () => ok(false));
 });
 
-/** Events: state(name, detail), message(type, data), move({ x, y }), ink(drawing), voice(pcm). */
+/** Events: state(name, detail), message(type, data), move({ x, y }), ink(drawing), voice(pcm), blocked, line(text). */
 export class Engine extends EventEmitter {
   state = "off";
 
@@ -115,7 +116,7 @@ export class Engine extends EventEmitter {
     const brain = (run.brain = this.brain);
     const relay = (run.relay = new Relay({ brainUrl: `ws://127.0.0.1:${brain.port}/v1/session`, ownerToken: brain.token }));
     relay.on("message", (type, data) => this.emit("message", type, data));
-    for (const name of ["move", "ink", "voice"]) relay.on(name, (d) => this.emit(name, d));
+    for (const name of ["move", "ink", "voice", "blocked"]) relay.on(name, (d) => this.emit(name, d));
     if (STAYS) {
       relay.on("open", () => this.#say("ready"));
       relay.on("closed", () => run === this.run && this.rest("failed", run.client?.said.at(-1)));
@@ -144,7 +145,11 @@ export class Engine extends EventEmitter {
   #spawn(brain, command, args, env, done) {
     const child = spawn(command, args, { env, cwd: dirname(command), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     child.said = [];
-    const keep = (b) => child.said.push(...b.toString().split("\n").filter(Boolean)) > 50 && child.said.splice(0, 20);
+    const keep = (b) => {
+      const lines = b.toString().split("\n").filter(Boolean);
+      for (const l of lines) this.emit("line", l);
+      if (child.said.push(...lines) > 50) child.said.splice(0, 20);
+    };
     child.stdout.on("data", keep);
     child.stderr.on("data", keep);
     child.stdin.on("error", () => {});

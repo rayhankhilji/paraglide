@@ -18,10 +18,12 @@ public protocol EventPoster: AnyObject {
 public enum PostError: Error, CustomStringConvertible, Equatable {
     case createFailed(String)
     case noPostAccess
+    /// The client's error when macOS drops our input.
+    public static let blocked = "input_blocked: macOS does not let Paraglide move the pointer (Accessibility)"
     public var description: String {
         switch self {
         case .createFailed(let k): return "could not create \(k) event"
-        case .noPostAccess: return "no permission to post events (Accessibility)"
+        case .noPostAccess: return Self.blocked
         }
     }
 }
@@ -48,6 +50,45 @@ public final class CGEventPoster: EventPoster {
     }
 
     public static var canPost: Bool { CGPreflightPostEventAccess() }
+
+    static func pointer() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
+
+    /// Whether posted input arrives. Asked of the pointer itself: macOS drops
+    /// input without an error, and its own answer can be out of date. Moves
+    /// the pointer one point and back.
+    public static func reaches() -> Bool {
+        let p = pointer()
+        let poster = CGEventPoster()
+        for x in [p.x + 1, p.x - 1] {
+            try? poster.post(OSEvent(.mouseMove, x: Double(x), y: Double(p.y)), to: .system)
+            usleep(40_000)
+            let moved = pointer() != p
+            try? poster.post(OSEvent(.mouseMove, x: Double(p.x), y: Double(p.y)), to: .system)
+            if moved { return true }
+        }
+        return false
+    }
+
+    /// A click as a hand makes it. Many apps look at what the pointer is over
+    /// a moment after it arrives, and miss a press that starts and ends at once.
+    static let settleUS: useconds_t = 25_000
+    static let pressUS: useconds_t = 35_000
+    /// Where the pointer was before the move that leads to a click.
+    private var cameFrom: CGPoint?
+
+    /// Before a button goes down: the pointer has to have come along.
+    private func arrive(at point: CGPoint) throws {
+        guard let from = cameFrom else { return }
+        cameFrom = nil
+        func far(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) > 2 || abs(a.y - b.y) > 2 }
+        usleep(Self.settleUS)
+        guard far(from, point) else { return }
+        for _ in 0..<4 {
+            if far(Self.pointer(), from) || !far(Self.pointer(), point) { return }
+            usleep(Self.settleUS)
+        }
+        throw PostError.noPostAccess
+    }
 
     /// kCGMouseEventWindowUnderMousePointer(ThatCanHandleThisEvent).
     static let windowUnderPointer = CGEventField(rawValue: 91)!
@@ -111,6 +152,11 @@ public final class CGEventPoster: EventPoster {
             case .mouseDown: type = t.down
             case .mouseUp: type = t.up
             default: type = t.drag
+            }
+            if case .system = target {
+                if e.kind == .mouseMove { cameFrom = Self.pointer() }
+                if e.kind == .mouseDown { try arrive(at: point) }
+                if e.kind == .mouseUp { usleep(Self.pressUS) }
             }
             guard let ev = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: t.cg) else {
                 throw PostError.createFailed(e.kind.rawValue)

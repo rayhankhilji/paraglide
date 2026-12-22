@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from io import BytesIO
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 from mcp.shared.memory import create_connected_server_and_client_session
 
 from brain_host import as_brain_host
@@ -20,6 +20,7 @@ from paraglide.server import Hub
 from paraglide.server.session import HEADER, Session
 from paraglide.server.dispatch import WireGate, stale
 from paraglide.commands import parse_line
+from paraglide.types import Frame
 
 # Use a shortcut that triggers the real platform's confirmation rule.
 # A Mac delete shortcut the gate always asks about; the tests using it run as a
@@ -279,6 +280,37 @@ def test_region_freshness():
     assert not stale(cmd, old, s.ring.newest(), old.t + 1)
     assert stale(cmd, old, s.ring.newest(), old.t + 2)
     s.tasks.close()
+
+
+def test_a_live_desktop_does_not_make_a_click_stale():
+    """A caret, the pointer or a second JPEG pass at the target is the same
+    picture; a dialog over it is not. Both ends of a drag count."""
+
+    def shot(draw=None, quality=70):
+        im = Image.new("RGB", (400, 300), "white")
+        d = ImageDraw.Draw(im)
+        d.rectangle((90, 90, 170, 120), outline="black", fill="#dde6ee")
+        d.text((100, 98), "Save", fill="black")
+        if draw:
+            draw(d)
+        buf = BytesIO()
+        im.save(buf, "JPEG", quality=quality)
+        return Frame(buf.getvalue(), 400, 300, 1.0, seq=1)
+
+    base = shot()
+    click, drag = parse_line("click 130 105"), parse_line("drag 130 105 300 250")
+    same = [
+        shot(quality=60),
+        shot(lambda d: d.line((131, 95, 131, 115), fill="black")),
+        shot(lambda d: d.polygon([(125, 100), (125, 118), (137, 112)], fill="black", outline="white")),
+        shot(lambda d: d.rectangle((0, 0, 60, 300), fill="red")),
+    ]
+    for f in same:
+        assert not stale(click, base, f, 9.0)
+    dialog = shot(lambda d: d.rectangle((110, 60, 399, 299), fill="#334455"))
+    assert stale(click, base, dialog, 9.0)
+    assert stale(drag, base, shot(lambda d: d.rectangle((270, 220, 399, 299), fill="red")), 9.0)
+    assert not stale(click, base, dialog, 2.0)
 
 
 def test_brain_rejects_browser_origins_and_bad_handshakes(monkeypatch):

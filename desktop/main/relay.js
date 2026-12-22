@@ -20,11 +20,12 @@ export function toDesktop(target, frame, displays) {
 }
 
 const KEPT_FRAMES = 64;
+const BLOCKED = "input_blocked"; // macOS dropped a click
 const AUDIO_IN = 2;
 const VOICE_OUT = 3;
 const HEAD_BYTES = 13;
 
-/** Events: open, message(type, data) with `at` on commands that have a place, move({ x, y }), ink(drawing), voice(pcm), escaped, closed(reason). */
+/** Events: open, message(type, data) with `at` on commands that have a place, move({ x, y }), ink(drawing), voice(pcm), escaped, blocked, closed(reason). */
 export class Relay extends EventEmitter {
   constructor({ brainUrl, ownerToken }) {
     super();
@@ -88,6 +89,8 @@ export class Relay extends EventEmitter {
       if (this.frames.size > KEPT_FRAMES) this.frames.delete(this.frames.keys().next().value);
     } else if (m.type === "computer.input.nack") {
       if (m.data.scope === "escape") this.emit("escaped");
+    } else if (m.type === "computer.command.results") {
+      if (m.data.results?.some((r) => r.error?.startsWith(BLOCKED))) this.emit("blocked");
     } else if (m.type === "ax.elements") {
       if (!m.data.unchanged) this.table = m.data;
     }

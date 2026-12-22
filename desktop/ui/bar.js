@@ -471,7 +471,7 @@ eco.on("off", () => {
   confirm = null;
   if (state === "run") ask();
 });
-eco.on("problem", (text) => shown && problem(text));
+eco.on("problem", ({ text, fix }) => shown && problem(text, fix));
 
 const isOver = (d) => d.state === "done" || d.state === "stopped";
 eco.on("event", ({ type, data }) => {

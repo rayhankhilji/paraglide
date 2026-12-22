@@ -81,6 +81,9 @@ public final class Executor {
     /// app's window. Sessions set this from the capture mode: on in Private
     /// mode, off when the whole screen is shared (the agent may act on any window).
     public var restrictClicksToTarget = true
+    /// No target app: element commands act on the app in front, and only
+    /// while it still is.
+    public var followsFrontApp = false
     /// Drive mode with a target app: every on-screen window that can take the
     /// click now, front to back, marked when the target owns it; nil when the
     /// target is not running. Replaceable in tests.
@@ -345,6 +348,9 @@ public final class Executor {
                 }
                 // A release goes where its key went down.
                 keysTo = keyPID.map { .process($0) }
+            }
+            if targetApp == nil, let at = planned.first(where: { $0.kind == .mouseDown }), let x = at.x, let y = at.y {
+                bringForward(CGPoint(x: x, y: y))
             }
             let t = clock.now()
             do {
@@ -907,7 +913,15 @@ public final class Executor {
             ExecOutcome(ok: false, error: why, via: "none", observed: detail.map { ["detail": $0] } ?? [:])
         }
         if mode == .guide && !cmd.isGuideSafe { return fail(Self.guideRefusal) }
-        guard let name = targetApp, let pid = Apps.find(name)?.processIdentifier else { return fail("no_target_app") }
+        let pid: pid_t
+        if let name = targetApp {
+            guard let found = Apps.find(name)?.processIdentifier else { return fail("no_target_app") }
+            pid = found
+        } else {
+            guard followsFrontApp, let front = frontmostPID() else { return fail("no_target_app") }
+            guard front == expected.pid else { return fail("stale_target", "another app came to the front") }
+            pid = front
+        }
         guard expected.pid == pid, node.pid == pid else { return fail("off_target_element") }
         let now = ElementReader.snapshot(node)
         if let why = ElementCheck.changed(expected, now) { return fail("stale_target", why) }
@@ -1013,6 +1027,28 @@ public final class Executor {
         preferAX = false
         defer { preferAX = prevPreferAX }
         return execute(.type(text: text), mapping: mapping)  // keys to the focused field
+    }
+
+    /// The first click on a window of an app that is not in front only brings
+    /// it forward; the control under it never hears of it. Do that part first.
+    func bringForward(_ p: CGPoint) {
+        guard poster is CGEventPoster,
+              let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return }
+        // Only an ordinary window on top: raising what is under an open menu
+        // would close the menu.
+        let top = info.first { w in
+            guard let b = w[kCGWindowBounds as String] as? [String: CGFloat], let owner = w[kCGWindowOwnerPID as String] as? pid_t,
+                  owner != ownPID, owner != OwnWindows.host || (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowAlpha as String] as? Double) ?? 1 > 0 else { return false }
+            return CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0).contains(p)
+        }
+        guard let top, (top[kCGWindowLayer as String] as? Int) == 0, let pid = top[kCGWindowOwnerPID as String] as? pid_t,
+              pid != frontmostPID() else { return }
+        let app = AXNode.application(pid: pid)
+        if let window = app.element(at: p)?.node(kAXWindowAttribute) { window.perform(kAXRaiseAction) }
+        guard app.set(kAXFrontmostAttribute, kCFBooleanTrue) else { return }
+        _ = waitFrontmost(pid)
     }
 
     func waitFrontmost(_ pid: pid_t) -> Bool {

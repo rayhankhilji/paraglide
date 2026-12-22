@@ -7,7 +7,7 @@ import uuid
 from contextlib import suppress
 from io import BytesIO
 
-from PIL import Image
+from PIL import Image, ImageChops
 from .. import draw
 from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
@@ -81,7 +81,15 @@ def crop_png(frame, a):
 READS_ITS_FRAME = frozenset({"inspect"})
 
 
+STALE_RADIUS = 24  # pixels around the target that must still look the same
+STALE_STEP = 32  # steps of one colour: past JPEG noise and the edges of moving text
+STALE_SHARE = 0.15  # of those pixels: past a caret or the pointer going by
+
+
 def stale(cmd, frame, latest, now):
+    """The place a line acts on has become another picture since the frame it
+    was planned on. An exact comparison refused nearly every click on a live
+    desktop: a caret, the pointer or JPEG noise is not another picture."""
     if cmd.verb in ELEMENT_REF_VERBS:
         return False  # the client re-reads the element itself before acting
     if cmd.verb in READS_ITS_FRAME:
@@ -99,13 +107,19 @@ def stale(cmd, frame, latest, now):
         return False
     x, y = point["x"], point["y"]
     u, v = cmd.args.get("x2", x), cmd.args.get("y2", y)
-    box = (min(x, u) - 8, min(y, v) - 8, max(x, u) + 9, max(y, v) + 9)
 
-    def pixels(f):
-        with Image.open(BytesIO(f.jpeg)) as im:
-            return im.crop(box).tobytes()
+    def around(im, px, py):
+        r = STALE_RADIUS
+        return im.crop((max(0, px - r), max(0, py - r), min(im.width, px + r + 1), min(im.height, py + r + 1)))
 
-    return pixels(frame) != pixels(latest)
+    with Image.open(BytesIO(frame.jpeg)) as a, Image.open(BytesIO(latest.jpeg)) as b:
+        was, new = a.convert("RGB"), b.convert("RGB")
+    for p in {(x, y), (u, v)}:
+        red, green, blue = ImageChops.difference(around(was, *p), around(new, *p)).split()
+        counts = ImageChops.lighter(red, ImageChops.lighter(green, blue)).histogram()
+        if sum(counts[STALE_STEP:]) > STALE_SHARE * sum(counts):
+            return True
+    return False
 
 
 def _reported_name(name: str) -> str:

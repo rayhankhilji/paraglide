@@ -205,6 +205,34 @@ public enum PointerTolerance: String, CaseIterable, Codable, Sendable {
     }
 }
 
+/// A coarse picture of one frame: enough to tell whether one spot of the
+/// screen still looks the same.
+public struct FrameLook: Equatable, Sendable {
+    public var cols: Int, rows: Int
+    public var width: Int, height: Int  // of the frame, in pixels
+    public var luma: [UInt8]
+
+    public init(cols: Int, rows: Int, width: Int, height: Int, luma: [UInt8]) {
+        (self.cols, self.rows, self.width, self.height, self.luma) = (cols, rows, width, height, luma)
+    }
+
+    /// Whether the picture within `radius` pixels of `point` became another
+    /// one. The pointer passing by or a blinking caret is not enough. nil
+    /// when the two frames cannot be compared.
+    public func changed(since old: FrameLook, at point: (x: Int, y: Int), radius: Int) -> Bool? {
+        guard cols > 0, rows > 0, width > 0, height > 0, luma.count == cols * rows, old.luma.count == luma.count,
+              old.cols == cols, old.width == width, old.height == height else { return nil }
+        func cells(_ v: Int, _ size: Int, _ n: Int) -> ClosedRange<Int> {
+            let lo = min(n - 1, max(0, (v - radius) * n / size)), hi = min(n - 1, max(0, (v + radius) * n / size))
+            return lo...max(lo, hi)
+        }
+        let xs = cells(point.x, width, cols), ys = cells(point.y, height, rows)
+        var moved = 0
+        for r in ys { for c in xs where abs(Int(luma[r * cols + c]) - Int(old.luma[r * cols + c])) > 16 { moved += 1 } }
+        return Double(moved) > 0.15 * Double(xs.count * ys.count)
+    }
+}
+
 /// Stale-target check: drop a command
 /// whose frame is older than `staleMs` when the screen changed since.
 public struct FrameHistory: Sendable {
@@ -212,6 +240,7 @@ public struct FrameHistory: Sendable {
         public var seq: UInt32
         public var ts: Double
         public var changedRect: [Int]?
+        public var look: FrameLook?
     }
 
     public var staleMs: Double
@@ -223,8 +252,9 @@ public struct FrameHistory: Sendable {
         self.capacity = capacity
     }
 
-    public mutating func record(seq: UInt32, ts: Double, changedRect: [Int]?) {
-        entries.append(Entry(seq: seq, ts: ts, changedRect: changedRect))
+    public mutating func record(seq: UInt32, ts: Double, changedRect: [Int]?, look: FrameLook? = nil) {
+        // A heartbeat shows the same picture as the frame before it.
+        entries.append(Entry(seq: seq, ts: ts, changedRect: changedRect, look: look ?? (changedRect == [] ? entries.last?.look : nil)))
         if entries.count > capacity { entries.removeFirst(entries.count - capacity) }
     }
 
@@ -239,6 +269,10 @@ public struct FrameHistory: Sendable {
         let later = entries.filter { $0.seq > seq }
         guard !later.isEmpty else { return false }
         guard let p = point else { return true }
+        // changedRect is one box around everything that changed: a clock in
+        // one corner and a video in another cover the whole screen. With the
+        // pictures at hand, look at the target itself.
+        if let was = base.look, let now = later.last?.look, let changed = now.changed(since: was, at: p, radius: 24) { return changed }
         for e in later {
             guard let r = e.changedRect else { return true }  // unknown region: assume it changed
             if r.isEmpty { continue }  // heartbeat: nothing changed since the previous frame
