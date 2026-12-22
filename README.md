@@ -60,6 +60,17 @@ From when you begin to ask until the task ends, the company whose key you use re
 
 **Detailed log** keeps your last 20 sessions on your Mac, with screenshots, for finding out what went wrong. It is off until you turn it on. The known gaps are in [SECURITY.md](SECURITY.md).
 
+## How well it works
+
+Eleven everyday tasks on test pages (mail, calendar, shop, files, video, drawing), four runs each, with live models:
+
+| Speed | Finished | Median time |
+|---|---|---|
+| Balanced | 44 of 44 | 8.0 s |
+| Fast | 40 of 44 | 7.5 s |
+
+These pages are simpler than most real apps, and the runs used a browser on Linux. Expect lower numbers on your own Mac.
+
 ## The engine by itself
 
 It runs from the terminal too, with more providers, local models and an MCP server:
