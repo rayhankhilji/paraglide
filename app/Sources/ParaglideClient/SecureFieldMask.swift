@@ -453,7 +453,7 @@ public final class SecureFieldMask: @unchecked Sendable {
 
     /// True when `front` owns the frontmost on-screen window, at any level
     /// (CGWindowList order, front to back): no window of another process sits
-    /// above that app's top window. Skipped: our own windows (the overlay),
+    /// above that app's top window. Skipped: our own windows and the host's (the overlay),
     /// invisible or empty windows, `nonFocusOwners` running from their exact
     /// system binary, and any app's menu bar item (`isStatusItem`). False when
     /// `front` has no window on screen. `menuBars`: each screen's menu bar
@@ -462,6 +462,7 @@ public final class SecureFieldMask: @unchecked Sendable {
                              menuBars: [CGRect] = [], path: (pid_t) -> String? = processPath) -> Bool {
         for w in windows {
             guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != own else { continue }
+            if OwnWindows.isHostOverlay(pid: pid, layer: w[kCGWindowLayer as String] as? Int) { continue }
             if let alpha = w[kCGWindowAlpha as String] as? Double, alpha <= 0 { continue }
             guard let b = w[kCGWindowBounds as String] as? [String: CGFloat],
                   (b["Width"] ?? 0) > 1, (b["Height"] ?? 0) > 1 else { continue }

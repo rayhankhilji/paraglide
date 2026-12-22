@@ -8,10 +8,10 @@ nav button { width: 30px; height: 30px; border-radius: 9px; display: grid; place
 nav button:disabled { opacity: .3; }
 nav button:enabled:hover { background: var(--hover); }
 nav svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-#paraglide { display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 13px 0 8px; border-radius: 99px; font-size: 13px; font-weight: 500; transition: background .15s, scale .3s var(--land); }
+#paraglide { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px 0 10px; border-radius: 99px; font-size: 13px; font-weight: 500; transition: background .15s, scale .3s var(--land); }
 #paraglide:hover { background: var(--hover); }
 #paraglide:active { scale: .95; }
-#paraglide img { width: 21px; transition: transform .5s var(--land); }
+#paraglide img { width: 17px; transition: transform .5s var(--land); }
 #paraglide:hover img { transform: translate(-1px, -2px) rotate(-10deg); }
 #offline { height: calc(100% - 88px); display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; }
 #offline h1 { font-size: 28px; font-weight: 400; letter-spacing: -.02em; margin-top: 26px; }

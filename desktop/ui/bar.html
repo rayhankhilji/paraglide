@@ -1,31 +1,40 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'self'">
 <title>Paraglide</title>
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="bar.css">
 <body>
 <main id="glass" role="group" aria-label="Paraglide">
-  <div id="rim"></div>
+  <canvas id="light" aria-hidden="true"></canvas>
   <img id="globe" src="assets/globe.webp" alt="">
+  <i id="orbit" aria-hidden="true"></i>
   <form class="layer" data-for="ask">
-    <input id="text" placeholder="Ask Paraglide to do anything" aria-label="Ask Paraglide" autocomplete="off" spellcheck="false">
-    <button class="round" id="mic" type="button" aria-label="Talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
+    <input id="text" placeholder="Open an app, or ask for anything" aria-label="Ask Paraglide" autocomplete="off" spellcheck="false">
+    <button class="round" id="mic" type="button" aria-label="Dictate"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
+    <button class="round blue" id="talk" type="button" aria-label="Talk with Paraglide"><svg viewBox="0 0 24 24"><path d="M5 10.5v3M9.67 7v10M14.33 9v6M19 10.5v3"/></svg></button>
     <button class="round solid" id="go" type="submit" aria-label="Go" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
   </form>
   <div class="layer" data-for="run">
     <div id="status" role="status" aria-live="polite"></div>
-    <div id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    <button class="round solid" id="stop" aria-label="Stop"><b></b><svg viewBox="0 0 24 24"><path pathLength="1" d="m6.5 12.5 3.7 3.7 7.3-8.2"/></svg></button>
+    <button class="round small" id="stop" aria-label="Stop"><b></b></button>
+    <svg id="tick" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="m6 12.5 4 4 8-9"/></svg>
+  </div>
+  <div class="layer" data-for="listen">
+    <p id="words" aria-live="polite"></p>
+    <div class="row">
+      <button class="round small" id="cancel" aria-label="Cancel"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+      <button class="round small solid" id="send" aria-label="Done talking"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </div>
   </div>
   <div class="layer" data-for="confirm" role="alertdialog" aria-labelledby="ask-what">
     <p id="ask-what"></p>
     <div class="row">
-      <button class="button quiet" id="no">Cancel</button>
+      <button class="button quiet" id="no">Don't</button>
       <button class="button main" id="yes">Allow <svg id="ring" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="7" pathLength="1"/></svg></button>
     </div>
   </div>
+  <div id="more"><div id="inner"></div></div>
 </main>
-<section id="reply" aria-live="polite"></section>
 <script type="module" src="bar.js"></script>

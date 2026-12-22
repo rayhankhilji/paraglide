@@ -7,12 +7,17 @@ Say what you want done and Paraglide does it on your screen. It works with any m
 
 ## EcoGPT for the desktop
 
-`desktop/` is an Electron app: ecogpt.com in its own window, with Paraglide on **⌃Space** from anywhere.
+`desktop/` is an Electron app: ecogpt.com in its own window, with Paraglide on **⌃Space** from anywhere and **⌃⇧Space** to talk.
 
 ```bash
-make venv && cargo build --release --manifest-path clients/Cargo.toml  # on macOS: make app
+make ecogpt  # macOS: builds, signs, installs and opens EcoGPT.app
+```
+
+It opens apps and sites by name itself, with no model. For the rest it takes an Anthropic, OpenAI or OpenRouter key and drives your real mouse. Speech to text runs on the Mac; an OpenAI key adds live conversation. On Windows and Linux it only shows what it would do:
+
+```bash
+make venv && cargo build --release --manifest-path clients/Cargo.toml
 cd desktop && npm ci && npm start
-npm run engine && npm run dist  # an installer for this computer, unsigned
 ```
 
 ## Install

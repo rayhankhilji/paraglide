@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import re
 from typing import AsyncIterator, Sequence
 
 from ._http import sse_json
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
 
 API_VERSION = "2023-06-01"
+
+# Claude 5 models think before they answer unless told otherwise, and thinking
+# counts against max_tokens: a 600-token turn can spend it all and return no
+# command. Haiku can turn it off; the others keep the lowest effort and get
+# room for it on top. Billed only when used.
+THINKING_HEADROOM = 2048
+_THINKS = re.compile(r"claude-(?:fable|mythos|opus|sonnet)-5(?:-|$)")
 
 
 def build_payload(model: str, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
@@ -26,8 +34,14 @@ def build_payload(model: str, messages: list[Message], images: Sequence[Frame], 
         # Images before the text of the last user turn, as Anthropic recommends.
         convo[-1]["content"] = blocks + convo[-1]["content"]
     payload = {"model": model, "max_tokens": max_tokens, "messages": convo, "stream": True}
+    if model.startswith("claude-haiku-5"):
+        payload["thinking"] = {"type": "disabled"}
+    elif _THINKS.match(model):
+        payload["output_config"] = {"effort": "low"}
+        payload["max_tokens"] = max_tokens + THINKING_HEADROOM
     if system:
-        payload["system"] = system
+        # The same instructions go out every turn: cached, they are read, not reprocessed.
+        payload["system"] = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
     return payload
 
 
@@ -78,11 +92,17 @@ class AnthropicProvider:
                     yield text
             elif kind == "message_start":
                 usage = ev.get("message", {}).get("usage", {})
-                self.timing.input_tokens = usage.get("input_tokens")
+                counts = [
+                    usage.get(k) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+                ]
+                self.timing.input_tokens = sum(n for n in counts if n) if counts[0] is not None else None
             elif kind == "message_delta":
                 self.timing.output_tokens = ev.get("usage", {}).get("output_tokens")
-                if (ev.get("delta") or {}).get("stop_reason") == "max_tokens":
+                stop = (ev.get("delta") or {}).get("stop_reason")
+                if stop == "max_tokens":
                     self.timing.truncated = True
+                elif stop == "refusal":
+                    raise ProviderError("Claude declined this request")
             elif kind == "error":
                 raise ProviderError(f"Anthropic error: {ev.get('error', {}).get('type', 'unknown')}")
             elif kind == "message_stop":

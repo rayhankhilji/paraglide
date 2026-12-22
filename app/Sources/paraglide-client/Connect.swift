@@ -17,6 +17,16 @@ enum Connect {
             guard let u = URL(string: s) else { fail("bad --brain URL") }
             cfg.brainURL = u
         }
+        OwnWindows.host = args.options["host-pid"].flatMap { pid_t($0) }
+        if OwnWindows.host != nil { cfg.motionGrace = 1 }
+        // Apps asked for their accessibility tree go back as they were, even
+        // when this process is killed: the next run reads the list.
+        if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            let dir = support.appendingPathComponent("Paraglide", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            SecureFieldMask.manualStateFile = dir.appendingPathComponent("connect-manual-accessibility.json")
+            SecureFieldMask.restoreAfterCrash()
+        }
         cfg.mode = args.mode(default: .background)
         cfg.driveConsent = args.flags.contains("drive-consent")
         if cfg.mode == .drive && !cfg.driveConsent { fail("drive mode needs --drive-consent (it moves your real pointer)") }
@@ -78,7 +88,7 @@ enum Connect {
         s.events.liveState = { l in log("live \(l.on ? "on" : "off") \(l.provider ?? "")\(l.fps.map { " fps=\($0)" } ?? "")\(l.error.map { " error=\($0)" } ?? "")") }
         s.events.liveTranscript = { t in if t.final == true { log("\(t.role): \"\(t.text)\"") } }
         s.events.axQuery = { _, n, ms in log(String(format: "ax.query -> %d elements in %.0f ms", n, ms)) }
-        s.events.disconnected = { why in log("disconnected: \(why)"); exit(why.contains("1000") ? 0 : 3) }
+        s.events.disconnected = { why in log("disconnected: \(why)"); SecureFieldMask.restoreManualAccessibility(); exit(why.contains("1000") ? 0 : 3) }
         s.events.label = { l in log("label \(l.label)\(l.detail.map { " (\($0))" } ?? "")") }
         s.events.say = { log("say \"\($0)\"") }
         s.events.guide = { m in

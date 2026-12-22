@@ -64,9 +64,29 @@ def test_anthropic_stream(mock, monkeypatch):
     assert "".join(collect(p)) == "click 1 2\n"
     body = json.loads(seen[0].content)
     assert seen[0].headers["x-api-key"] == "k"
-    assert body["system"] == "sys" and body["stream"] is True
+    assert body["system"] == [{"type": "text", "text": "sys", "cache_control": {"type": "ephemeral"}}]
+    assert body["stream"] is True
+    # Haiku 5.5 thinks by default, inside max_tokens: a short turn came back empty.
+    assert body["thinking"] == {"type": "disabled"} and "output_config" not in body
     assert body["messages"][0]["content"][0]["type"] == "image"
     assert p.timing.input_tokens == 12 and p.timing.first_token_at is not None
+
+
+@pytest.mark.parametrize("model", ["claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"])
+def test_anthropic_models_that_always_think_get_room_for_it(mock, monkeypatch, model):
+    seen = mock(lambda r: sse([{"type": "message_stop"}]))
+    p = get_provider(f"anthropic:{model}", cfg_with(monkeypatch, ANTHROPIC_API_KEY="k"))
+    collect(p)
+    body = json.loads(seen[0].content)
+    assert "thinking" not in body  # turning it off is a 400
+    assert body["output_config"] == {"effort": "low"} and body["max_tokens"] > 2048
+
+
+def test_anthropic_reports_a_declined_request(mock, monkeypatch):
+    mock(lambda r: sse([{"type": "message_delta", "delta": {"stop_reason": "refusal"}}, {"type": "message_stop"}]))
+    p = get_provider("anthropic:claude-haiku-5-5", cfg_with(monkeypatch, ANTHROPIC_API_KEY="k"))
+    with pytest.raises(ProviderError, match="declined"):
+        collect(p)
 
 
 def test_gemini_stream(mock, monkeypatch):

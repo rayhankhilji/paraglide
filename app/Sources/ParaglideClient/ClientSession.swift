@@ -45,6 +45,10 @@ public struct SessionConfig {
     /// How much pointer motion counts as a takeover (Settings > Safety).
     /// Applies in Drive and Dry-run; Background keeps Standard.
     public var pointerTolerance: PointerTolerance = .standard
+    /// Seconds after a task starts, or goes on after a question, in which
+    /// plain pointer motion is not a takeover. For a host app whose buttons
+    /// start and approve tasks with this same pointer.
+    public var motionGrace: Double = 0
     public var takeoverTolerance: PointerTolerance { pointerTolerance.effective(for: mode) }
     /// Live mode: play the agent's voice (brain -> client PCM). Off for paraglide-client.
     public var speakLive = false
@@ -905,7 +909,9 @@ public final class ClientSession {
             if let l = try? env.payload(LabelUpdated.self) {
                 // The first response can take seconds. A confirmation
                 // is waiting for the user to click or type.
+                let wasPlanning = planning
                 planning = l.label == "Thinking" || l.label == "Working"
+                if planning, !wasPlanning, config.motionGrace > 0 { tap?.ignoreMotion(for: config.motionGrace) }
                 if l.label == "Paused" || l.label == "Listening" {
                     takeoverPending = false
                     halt(nack: nil)

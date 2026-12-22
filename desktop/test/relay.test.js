@@ -17,24 +17,32 @@ test("a frame pixel lands on the right display", () => {
 });
 
 const paths = locate("", resolve(import.meta.dirname, "../.."));
-const built = paths.python && paths.client && process.platform === "linux";
+const built = paths.python && paths.client && process.platform === "linux" && (process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
 
-test("the real brain and client run a task through the relay", { skip: !built && "engine not built", timeout: 40_000 }, async (t) => {
+test("the real brain and client run a task, rest, and wake at once", { skip: !built && "needs the engine built, on Linux, with a display", timeout: 40_000 }, async (t) => {
   process.env.HOME = mkdtempSync(join(tmpdir(), "eco-"));
   const engine = new Engine(paths);
   t.after(() => engine.stop());
   const seen = [];
   const moves = [];
   engine.on("move", (at) => moves.push(at));
-  engine.on("message", (type, data) => seen.push([type, data]));
-  const ready = once(engine, "state").then(function next([s, d]) {
-    return s === "ready" ? d : s === "starting" ? once(engine, "state").then(next) : assert.fail(`${s}: ${d}`);
-  });
-  engine.start({ provider: "fake:demo", mode: "dry-run" });
-  assert.match(await ready, /^fake/);
+  engine.on("message", (type, data) => (assert.notEqual(type, "error", data.message), seen.push([type, data])));
+  const options = { provider: "fake:demo", mode: "dry-run" };
+  await engine.open(options);
+  assert.equal(engine.state, "ready");
   await assert.rejects(once(new WebSocket(engine.run.url, { origin: "https://ecogpt.com" }), "open"), "no web page gets in");
-  assert.ok(engine.ask("show me a dry run"));
-  while (!seen.some(([type, d]) => type === "task.updated" && d.state === "done")) await once(engine, "message");
-  assert.ok(seen.some(([type]) => type === "computer.commands"));
+  for (const text of ["show me a dry run", "and once more"]) {
+    seen.length = 0;
+    if (engine.state !== "ready") {
+      const start = Date.now();
+      await engine.open(options);
+      assert.ok(Date.now() - start < 1000, "the brain stayed warm");
+    }
+    assert.ok(engine.ask(text));
+    while (!seen.some(([type, d]) => type === "task.updated" && d.state === "done")) await once(engine, "message");
+    assert.ok(seen.some(([type]) => type === "computer.commands"));
+    engine.rest();
+    assert.equal(engine.state, "off");
+  }
   assert.ok(moves.length > 0, "the cursor was told where to go");
 });

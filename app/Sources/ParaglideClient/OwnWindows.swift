@@ -6,6 +6,17 @@ import Foundation
 /// `ClientSession.halt` waits on that queue from main, so the check cannot
 /// ask main. The overlay publishes here instead and the check reads a copy.
 public enum OwnWindows {
+    /// The app that started this client and draws Paraglide's cursor and bar
+    /// itself (EcoGPT for desktop). Its windows above the ordinary level are
+    /// treated like our own: never captured, never a reason to hold frames.
+    /// Set once, before the session starts.
+    public static var host: pid_t?
+
+    static func isHostOverlay(pid: pid_t?, layer: Int?) -> Bool {
+        guard let host, let pid, let layer else { return false }
+        return pid == host && layer > 0
+    }
+
     private static let lock = NSLock()
     private static var clickThrough: Set<Int> = []
     private static var takingClicks: [String: [CGRect]] = [:]

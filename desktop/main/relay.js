@@ -21,8 +21,10 @@ export function toDesktop(target, frame, displays) {
 
 const KEPT_FRAMES = 64;
 const AUDIO_IN = 2;
+const VOICE_OUT = 3;
+const HEAD_BYTES = 13;
 
-/** Events: open, message(type, data) with `at` on commands that have a place, move({ x, y }), ink(drawing), escaped, closed(reason). */
+/** Events: open, message(type, data) with `at` on commands that have a place, move({ x, y }), ink(drawing), voice(pcm), escaped, closed(reason). */
 export class Relay extends EventEmitter {
   constructor({ brainUrl, ownerToken }) {
     super();
@@ -53,6 +55,8 @@ export class Relay extends EventEmitter {
     brain.on("open", () => waiting.splice(0).forEach(([raw, binary]) => brain.send(raw, { binary })));
     client.on("message", (raw, binary) => up(binary ? raw : this.#fromClient(raw.toString()), binary));
     brain.on("message", (raw, binary) => {
+      // The interface has the speakers: it plays the voice, and can cut it off.
+      if (binary && raw[0] === VOICE_OUT) return this.emit("voice", raw.subarray(HEAD_BYTES));
       const out = binary ? raw : this.#fromBrain(raw.toString());
       if (out !== null && client.readyState === WebSocket.OPEN) client.send(out, { binary });
     });
@@ -154,7 +158,7 @@ export class Relay extends EventEmitter {
   /** PCM16, 24 kHz, mono. */
   audio(pcm) {
     if (!this.ready || this.brain?.readyState !== WebSocket.OPEN) return;
-    const head = Buffer.alloc(13);
+    const head = Buffer.alloc(HEAD_BYTES);
     head.writeUInt8(AUDIO_IN, 0);
     head.writeDoubleBE(performance.now() / 1000, 1);
     head.writeUInt32BE(this.audioSeq++, 9);

@@ -24,7 +24,7 @@
     "appId": "com.ecogpt.desktop",
     "publish": null,
     "directories": { "buildResources": "packaging" },
-    "files": ["main", "ui", "packaging/tray*.png"],
+    "files": ["main", "ui", "packaging/tray*.png", "packaging/icon.png"],
     "extraResources": [{ "from": "engine", "to": "engine" }],
     "mac": {
       "target": "dmg",
@@ -33,7 +33,8 @@
       "category": "public.app-category.productivity",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Paraglide listens while you talk to it.",
-        "NSScreenCaptureUsageDescription": "Paraglide looks at your screen while it works on something."
+        "NSScreenCaptureUsageDescription": "Paraglide looks at your screen while it works on something.",
+        "NSSpeechRecognitionUsageDescription": "Paraglide turns what you say into words, on this Mac."
       }
     },
     "win": { "target": "nsis" },

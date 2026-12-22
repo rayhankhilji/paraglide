@@ -70,6 +70,9 @@ public final class UserInputTap {
         return d
     }
 
+    /// See `InputArbiter.motionIgnoredUntil`.
+    public func ignoreMotion(for seconds: Double) { arbiter.motionIgnoredUntil = clock.now() + seconds }
+
     public func resetKillSwitch() { arbiter.killSwitch.reset() }
 
     /// Install on the main run loop. Needs Accessibility or Input Monitoring;

@@ -102,6 +102,10 @@ public struct InputArbiter: Sendable {
     /// window to the newest one before motion counts; 0 = any distance.
     /// Without locations on the events the count alone decides.
     public var minTravel = 0.0
+    /// Plain motion before this time is the hand leaving the button that
+    /// started or approved the task, not a takeover. Clicks, keys, scrolls
+    /// and drags still interrupt.
+    public var motionIgnoredUntil = 0.0
     private var moves: [(time: Double, x: Double?, y: Double?)] = []
     public private(set) var lastUserInput: Double?
     /// Modifier state from the last untagged `flagsChanged` event that
@@ -141,6 +145,7 @@ public struct InputArbiter: Sendable {
         case .keyDown, .mouseDown, .scroll, .mouseDrag, .flagsChanged:
             return .interrupt
         case .mouseMove:
+            guard e.time >= motionIgnoredUntil else { return .ignore }
             moves = moves.filter { e.time - $0.time <= moveWindow } + [(e.time, e.x, e.y)]
             guard moves.count >= moveThreshold else { return .ignore }
             guard minTravel > 0, let a = moves.first, let ax = a.x, let ay = a.y, let bx = e.x, let by = e.y else {

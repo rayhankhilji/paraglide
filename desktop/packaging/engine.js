@@ -22,5 +22,8 @@ const [name] = readdirSync(download).filter((n) => n.startsWith("cpython-") && n
 cpSync(join(download, name), join(out, "python"), { recursive: true, verbatimSymlinks: true });
 rmSync(download, { recursive: true });
 const python = join(out, "python", process.platform === "win32" ? "python.exe" : "bin/python3");
-run("pip", "install", "--python", python, "--break-system-packages", "--compile-bytecode", repo);
+run("pip", "install", "--python", python, "--break-system-packages", repo);
+// All of it compiled ahead, whatever happens to the files' dates on the way:
+// a signed app must not change, and starting must not wait.
+execFileSync(python, ["-m", "compileall", "-q", "-j", "0", "--invalidation-mode", "unchecked-hash", execFileSync(python, ["-c", "import sysconfig; print(sysconfig.get_path('stdlib'))"], { encoding: "utf8" }).trim()], { stdio: "inherit" });
 cpSync(client, join(out, basename(client)));

@@ -19,7 +19,7 @@ test("a flight starts and lands exactly, and is never a wait", () => {
   const f = flight({ x: 10, y: 20 }, { x: 900, y: 400 });
   assert.deepEqual([f.at(0).x, f.at(0).y], [10, 20]);
   assert.deepEqual([f.at(f.length).x, f.at(f.length).y], [900, 400]);
-  assert.ok(duration(0) >= 220 && duration(9999) <= 760);
+  assert.ok(duration(0) >= 90 && duration(9999) <= 180);
 });
 
 test("a spring comes to rest on its target at any frame rate", () => {

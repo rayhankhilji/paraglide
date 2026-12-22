@@ -1,31 +1,44 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import electron from "electron";
-import { Engine, locate } from "./engine.js";
+import { Apps, launch, wanted } from "./apps.js";
+import { Engine, STAYS, doctor, locate } from "./engine.js";
 import { MODELS, Settings } from "./settings.js";
 import { HOME, guard } from "./site.js";
+import { switchesInput } from "./keys.js";
+import { Ear, HEARS } from "./voice.js";
 
 const { BrowserWindow, Menu, Tray, WebContentsView, app, globalShortcut, desktopCapturer, ipcMain, nativeImage, nativeTheme, screen, session, shell, systemPreferences } = electron;
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MAC = process.platform === "darwin";
 const TITLE_BAR = 44;
-const BAR = { width: 520, height: 400 };
-const SHORTCUTS = ["Control+Space", "Control+Shift+Space"];
+const WELCOME_VERSION = 2; // a higher one shows the first run again after an update
+const WELCOME = { width: 960, height: 660 };
+const BAR = { width: 760, height: 640 };
+const CLICK_LANDS_MS = 450;
+const READY_WAIT_MS = 30_000;
 const page = (name) => join(ROOT, "ui", `${name}.html`);
 const local = { preload: join(ROOT, "main/preload.cjs"), contextIsolation: true, sandbox: true };
 
 if (!app.requestSingleInstanceLock()) app.quit();
+// Paraglide answers aloud when it was spoken to, with no click first.
+app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 
-let settings, engine, main, site, bar, sky, welcome, tray;
+let settings, engine, apps, main, site, bar, sky, welcome, tray;
 let shortcut = null;
-let engineState = "off";
+let talkKeys = null;
+let ear = null;
+let hits = []; // what the bar offers right now
+let allowed = null; // what macOS lets Paraglide do, once it is everything
 let asked = 0; // goes up with every request and every stop
 let busy = false;
+let trouble = null; // why the engine last stopped
+let aside = 0; // until then the bar lets every click through
 let quitting = false;
 
 const tell = (win, name, data) => win && !win.isDestroyed() && win.webContents.send(`eco:${name}`, data);
-const nameOf = (keys) => keys.replace("Control", MAC ? "⌃" : "Ctrl").replace("Shift", MAC ? "⇧" : "Shift").replaceAll("+", MAC ? "" : " ");
+const nameOf = (keys) => keys.replace("Control", MAC ? "⌃" : "Ctrl").replace("Alt", MAC ? "⌥" : "Alt").replace("Shift", MAC ? "⇧" : "Shift").replaceAll("+", MAC ? "" : " ");
 
 // ---- EcoGPT
 
@@ -78,7 +91,7 @@ const overlayColors = () => ({ color: "#00000000", symbolColor: nativeTheme.shou
 function overlay(name, options) {
   const win = new BrowserWindow({
     show: false, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false, skipTaskbar: true,
-    fullscreenable: false, ...(MAC ? { type: "panel" } : {}), webPreferences: { ...local, backgroundThrottling: false }, ...options,
+    fullscreenable: false, acceptFirstMouse: true, ...(MAC ? { type: "panel" } : {}), webPreferences: { ...local, backgroundThrottling: false }, ...options,
   });
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -97,7 +110,36 @@ function makeOverlays() {
   mouse(false);
 }
 
-const setUpBar = () => tell(bar, "setup", { voice: Boolean(settings.stt) });
+const setUpBar = () => {
+  const { stt, live } = settings.model ?? {};
+  tell(bar, "setup", { mic: HEARS || Boolean(STAYS && stt), talk: HEARS || Boolean(STAYS && live), open: shortcut && nameOf(shortcut), speak: talkKeys && nameOf(talkKeys) });
+};
+
+/** While Paraglide types, its keys must reach the app underneath, and its own
+ * text box must not look like a password being typed. */
+function letGo() {
+  if (MAC) bar.setFocusable(false);
+  bar.blur();
+  stepAside(0);
+}
+
+/** Paraglide clicks with the same pointer the user has: for the moment that
+ * takes, its own bar must not be what it hits. */
+function stepAside(ms) {
+  aside = Date.now() + ms;
+  mouse(false);
+  setTimeout(() => tell(bar, "settle"), ms);
+}
+const underBar = ({ x, y }) => {
+  const b = bar.getBounds();
+  return x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+};
+
+function takeKeys() {
+  if (MAC) bar.setFocusable(true);
+  bar.show();
+  bar.focus();
+}
 
 /** Outside the glass, the mouse goes to whatever is underneath. */
 function mouse(over) {
@@ -111,39 +153,45 @@ function placeOverlays() {
   sky.setBounds(d.bounds);
 }
 
-function toggle() {
+function summon(name) {
   if (!bar.isVisible()) {
     placeOverlays();
-    bar.show();
     sky.showInactive();
+    if (settings.model) wake();
   }
-  tell(bar, "toggle");
-  if (settings.data.model) ready();
+  takeKeys();
+  tell(bar, name);
+  tell(welcome, "tried");
 }
+const toggle = () => summon("toggle");
+const talk = () => summon("talk");
 
 const PROBLEMS = {
   missing: () => "Paraglide's engine isn't part of this build yet. Build it first, then open EcoGPT again.",
-  failed: (why) => `Paraglide stopped. ${why ?? "Try again."}`.slice(0, 280),
+  failed: (why) => `Paraglide stopped. ${why?.replace(/^\[[\d. ]+\] /, "") ?? "Try again."}`.slice(0, 280),
 };
 
 function wireEngine() {
   // Points on the desktop, as the cursor's window counts them.
   const here = (at) => ({ x: at.x - sky.getBounds().x, y: at.y - sky.getBounds().y });
   engine.on("state", (state, detail) => {
-    engineState = state;
     if (state !== "starting") busy = false;
     if (state === "off") tell(bar, "off");
-    if (PROBLEMS[state]) tell(bar, "problem", PROBLEMS[state](detail));
+    trouble = PROBLEMS[state]?.(detail) ?? null;
+    if (trouble) tell(bar, "problem", trouble);
     if (state !== "ready" && state !== "starting") tell(sky, "rest");
   });
   engine.on("message", (type, data) => {
     if (type === "task.updated") busy = data.state === "active" || data.state === "queued";
     // While a task goes on, its Stop button has to stay.
     if (type === "error") return tell(bar, busy && data.code !== "client" ? "note" : "problem", data.message ?? "That didn't work. Try again.");
+    // Before the client has it: the relay passes a message on after this.
+    if (type === "computer.commands" && data.cmds.some(({ at }) => at && underBar(at))) stepAside(CLICK_LANDS_MS);
     if (type === "computer.commands") data = { steps: data.cmds.map(({ line, at }) => ({ line, at: at && here(at) })) };
     tell(bar, "event", { type, data });
     tell(sky, "event", { type, data });
   });
+  engine.on("voice", (pcm) => tell(bar, "voice", pcm));
   engine.on("move", (at) => tell(sky, "move", here(at)));
   engine.on("ink", (d) => {
     const { x, y } = here({ x: 0, y: 0 });
@@ -152,51 +200,129 @@ function wireEngine() {
   });
 }
 
-/** Ready to take a task, or why not. */
-async function ready() {
-  if (engineState === "ready") return null;
-  if (engineState !== "starting") {
-    try {
-      engine.start(settings.engineOptions());
-    } catch {
-      return openWelcome("model"), "The saved key can't be read any more. Paste it again.";
-    }
+/** Starts what a task needs. False when the saved key can't be read. */
+function wake() {
+  try {
+    engine.open(settings.engineOptions());
+    return true;
+  } catch {
+    return false;
   }
-  const state = await new Promise((ok) => {
-    engine.on("state", function next(s) {
-      if (s === "starting") return;
-      engine.off("state", next);
-      ok(s);
+}
+
+/** What macOS still holds back, by name. */
+async function lacking() {
+  if (!settings.acts || allowed || !engine.paths.client) return [];
+  const has = await doctor(engine.paths.client);
+  if (has.screen && has.control) allowed = has;
+  return Object.keys(has).filter((k) => !has[k]);
+}
+
+const NEEDS = { screen: "see your screen", control: "click and type" };
+
+/** Ready to take a task: nothing, or { problem, fix } to show. */
+async function ready() {
+  if (!settings.model) return { problem: "Choose what powers Paraglide first.", fix: "model" };
+  const missing = await lacking();
+  if (missing.length) return { problem: `Your Mac doesn't let Paraglide ${missing.map((k) => NEEDS[k]).join(" or ")} yet.`, fix: "permissions" };
+  if (engine.state !== "ready" && !wake()) return { problem: "The saved key can't be read any more. Paste it again.", fix: "model" };
+  if (engine.state === "starting") {
+    await new Promise((ok) => {
+      const late = setTimeout(() => engine.rest("failed", "It took too long to start. Try again."), READY_WAIT_MS);
+      engine.once("state", () => (clearTimeout(late), ok()));
     });
-  });
-  return state === "ready" ? null : ""; // the bar already says what went wrong
+  }
+  return engine.state === "ready" ? null : { problem: trouble ?? "Paraglide stopped. Try again." };
+}
+
+/** Do what was asked: { opened }, { problem, fix } or {}. */
+async function take(text) {
+  const mine = ++asked;
+  // Opening something by name needs no model, no key and no permission.
+  const open = wanted(text);
+  const target = open && apps.find(open.name);
+  if (target) {
+    launch(shell, target);
+    if (!open.more) return { opened: target.name };
+  }
+  const problem = await ready();
+  if (mine !== asked) return { stopped: true };
+  if (problem) return problem;
+  letGo();
+  if (!engine.ask(text.slice(0, 4000))) return { problem: "Paraglide is still busy with the last thing." };
+  return {};
+}
+
+/** Turn what the microphone hears into words. */
+async function listen() {
+  ear?.drop();
+  ear = null;
+  if (!HEARS || !engine.paths.client) return ready();
+  const mine = (ear = new Ear(engine.paths.client, apps.all.map((a) => a.name), {
+    heard: (text, final) => {
+      if (final && ear === mine) ear = null;
+      tell(bar, "heard", { text, final });
+    },
+    failed: (why) => {
+      if (ear === mine) ear = null;
+      tell(bar, "deaf", why === "denied" ? { problem: "Speech recognition is off for EcoGPT.", fix: "speech" }
+        : { problem: "Your Mac can't turn speech into text yet. Turn on Dictation in System Settings, under Keyboard.", fix: "dictation" });
+    },
+  }));
+  return null;
+}
+
+const icons = new Map();
+async function iconOf(path) {
+  if (!icons.has(path)) {
+    const find = process.platform === "linux" ? Promise.reject() : MAC ? nativeImage.createThumbnailFromPath(path, { width: 64, height: 64 }) : app.getFileIcon(path);
+    icons.set(path, find.catch(() => app.getFileIcon(path)).then((i) => i.toDataURL(), () => null));
+  }
+  return icons.get(path);
 }
 
 // ---- first run
 
-function openWelcome(step = "hello") {
-  if (welcome && !welcome.isDestroyed()) return welcome.show();
+const STEPS = ["hello", "model", "permissions", "ready"];
+
+function openWelcome(step = STEPS.includes(settings.data.step) ? settings.data.step : "hello") {
+  if (welcome && !welcome.isDestroyed()) return tell(welcome, "step", step), welcome.show();
   welcome = new BrowserWindow({
-    width: 860, height: 640, resizable: false, maximizable: false, fullscreenable: false, show: false, title: "EcoGPT",
-    titleBarStyle: "hidden", trafficLightPosition: { x: 18, y: 18 }, ...(MAC ? {} : { titleBarOverlay: overlayColors() }),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#212121" : "#fbfcfd", webPreferences: local,
+    ...WELCOME, resizable: false, maximizable: false, fullscreenable: false, show: false, title: "EcoGPT",
+    titleBarStyle: "hidden", trafficLightPosition: { x: 20, y: 20 }, ...(MAC ? {} : { titleBarOverlay: { color: "#00000000", symbolColor: "#ffffff", height: TITLE_BAR } }),
+    backgroundColor: "#04070f", webPreferences: local,
   });
   welcome.loadFile(page("welcome"), { hash: step });
   welcome.once("ready-to-show", () => welcome.show());
 }
 
-const permissions = () => ({
-  screen: systemPreferences.getMediaAccessStatus("screen") === "granted",
-  control: systemPreferences.isTrustedAccessibilityClient(false),
-  voice: systemPreferences.getMediaAccessStatus("microphone") === "granted",
-});
+/** A small card next to System Settings while something is turned on there. */
+function besideSettings(small) {
+  const { workArea: a } = screen.getDisplayMatching(welcome.getBounds());
+  const [width, height] = small ? [340, 340] : [WELCOME.width, WELCOME.height];
+  const x = small ? a.x + a.width - width - 24 : a.x + (a.width - width) / 2;
+  welcome.setAlwaysOnTop(small === true, "floating");
+  welcome.setBounds({ x: Math.round(x), y: Math.round(a.y + (a.height - height) / 2), width, height }, true);
+  if (!small) app.focus({ steal: true });
+}
+
+const openApp = () => (settings.data.welcomed === WELCOME_VERSION ? openMain() : openWelcome());
+
+async function permissions() {
+  return { ...(await doctor(engine.paths.client)), voice: systemPreferences.getMediaAccessStatus("microphone") === "granted" };
+}
 
 const PANE = "x-apple.systempreferences:com.apple.preference.security?Privacy_";
+/** This app as Finder shows it, to drag into a list it isn't on yet. */
+const BUNDLE = MAC ? resolve(process.execPath, "../../..") : process.execPath;
+
 const grant = {
   // Asking for a picture first is what puts EcoGPT on the list.
   screen: async () => (await desktopCapturer.getSources({ types: ["screen"] }).catch(() => {}), shell.openExternal(`${PANE}ScreenCapture`)),
-  control: () => systemPreferences.isTrustedAccessibilityClient(true),
+  control: () => systemPreferences.isTrustedAccessibilityClient(true) || shell.openExternal(`${PANE}Accessibility`),
   voice: async () => (await systemPreferences.askForMediaAccess("microphone")) || shell.openExternal(`${PANE}Microphone`),
+  speech: () => shell.openExternal(`${PANE}SpeechRecognition`),
+  dictation: () => shell.openExternal("x-apple.systempreferences:com.apple.Keyboard-Settings.extension"),
 };
 
 // ---- what the pages may ask for
@@ -209,44 +335,62 @@ function wirePages() {
   const theWelcome = () => welcome;
   const theMain = () => main;
 
-  on("over", theBar, mouse);
-  on("tall", theBar, (tall) => process.platform === "linux" && bar.setShape([{ x: 0, y: 0, width: BAR.width, height: tall ? BAR.height : 104 }]));
-  on("hidden", theBar, () => (bar.hide(), sky.hide(), engine.stop()));
+  on("over", theBar, (over) => mouse(over === true && Date.now() >= aside));
+  on("room", theBar, (rects) => process.platform === "linux" && bar.setShape(rects));
+  on("hidden", theBar, () => (asked++, ear?.drop(), (ear = null), bar.hide(), sky.hide(), engine.rest()));
   on("stop", theBar, () => (asked++, engine.halt(), tell(sky, "rest")));
-  on("confirm", theBar, ({ confirm_id, approved }) => (engine.send("confirm.reply", { confirm_id, approved: approved === true }), bar.blur()));
-  on("audio", theBar, (pcm) => engine.audio(pcm));
-  answer("audio-end", theBar, () => (bar.blur(), engine.send("input.audio.end")));
-  answer("ready", theBar, ready);
-  answer("ask", theBar, async (text) => {
-    if (!settings.data.model) return openWelcome("model"), "Choose what powers Paraglide first.";
-    const mine = ++asked;
+  on("focus", theBar, takeKeys);
+  on("confirm", theBar, ({ confirm_id, approved }) => (engine.send("confirm.reply", { confirm_id, approved: approved === true }), letGo()));
+  on("fix", theBar, (what) => (STEPS.includes(what) ? openWelcome(what) : Object.hasOwn(grant, what) && grant[what]()));
+  answer("search", theBar, async (text) => {
+    hits = apps.search(String(text));
+    return Promise.all(hits.map(async ({ name, path, url }) => ({ name, site: Boolean(url), icon: path ? await iconOf(path) : null })));
+  });
+  answer("open", theBar, (i) => hits[i] && launch(shell, hits[i]));
+  answer("ask", theBar, (text) => take(String(text)));
+  answer("listen", theBar, listen);
+  on("audio", theBar, (pcm) => (ear ? ear.hear(pcm) : engine.audio(pcm)));
+  // Live answers by itself; what the brain heard comes back as an ordinary task.
+  on("listened", theBar, () => (letGo(), ear ? ear.finish() : engine.send("input.audio.end")));
+  on("deafen", theBar, () => (ear?.drop(), (ear = null)));
+  answer("talk", theBar, async (on) => {
+    if (!on) return engine.send("live.stop");
+    const provider = settings.model?.live;
+    if (!provider || !STAYS) return { live: false };
     const problem = await ready();
-    if (mine !== asked) return null; // stopped while it was starting
-    if (problem !== null) return problem;
-    if (!engine.ask(String(text).slice(0, 4000))) return "Paraglide is still busy with the last thing.";
-    bar.blur(); // what Paraglide types goes to the app underneath
-    return null;
+    if (problem) return { live: false, ...problem };
+    letGo();
+    return { live: engine.send("live.start", { provider, speak: true }) };
   });
 
   on("go", theMain, (way) => site.webContents.navigationHistory[way === "back" ? "goBack" : "goForward"]());
   on("retry", theMain, () => site.webContents.loadURL(HOME));
   on("paraglide", theMain, toggle);
   on("try", theWelcome, toggle);
-  answer("facts", theWelcome, () => ({
-    shortcut: shortcut && nameOf(shortcut),
-    model: settings.data.model,
-    models: Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, { name: m.name, voice: Boolean(m.stt) && MAC, key: !m.env || Boolean(settings.data.keys?.[id]) }])),
-    acts: MAC,
-    permissions: MAC ? permissions() : null,
+  on("at", theWelcome, (step) => STEPS.includes(step) && settings.save({ step }));
+  on("small", theWelcome, besideSettings);
+  on("drag", theWelcome, () => welcome.webContents.startDrag({ file: BUNDLE, icon: nativeImage.createFromPath(join(ROOT, "packaging/icon.png")).resize({ width: 64 }) }));
+  on("page", theWelcome, (model) => Object.hasOwn(MODELS, model) && MODELS[model].page && shell.openExternal(MODELS[model].page));
+  answer("facts", theWelcome, async () => ({
+    shortcut: shortcut && nameOf(shortcut), talk: talkKeys && nameOf(talkKeys),
+    model: settings.model && settings.data.model,
+    models: Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, { name: m.name, hint: m.hint, key: !m.env || Boolean(settings.data.keys?.[id]) }])),
+    acts: settings.acts, voice: HEARS,
+    // Run from a terminal, every permission would belong to the terminal.
+    loose: MAC && !app.isPackaged,
   }));
-  answer("model", theWelcome, ({ model, key }) => {
-    const problem = settings.setModel(model, key);
-    if (!problem) engine.stop(), setUpBar();
-    return problem;
+  answer("permissions", theWelcome, () => (MAC && engine.paths.client ? permissions() : null));
+  answer("model", theWelcome, async ({ model, key }) => {
+    const problem = await settings.setModel(model, key);
+    if (problem) return problem;
+    engine.stop();
+    allowed = null;
+    engine.warm(settings.engineOptions());
+    setUpBar();
   });
   answer("grant", theWelcome, (what) => MAC && Object.hasOwn(grant, what) && grant[what]());
   on("finish", theWelcome, () => {
-    settings.save({ welcomed: true });
+    settings.save({ welcomed: WELCOME_VERSION, step: null });
     openMain();
     welcome.close();
   });
@@ -255,7 +399,10 @@ function wirePages() {
 function makeMenus() {
   const paraglide = [
     { label: "Open Paraglide", accelerator: shortcut ?? undefined, registerAccelerator: false, click: toggle },
+    { label: "Talk to Paraglide", accelerator: talkKeys ?? undefined, registerAccelerator: false, click: talk },
+    { type: "separator" },
     { label: "Paraglide Settings…", click: () => openWelcome("model") },
+    ...(MAC ? [{ label: "Permissions…", click: () => openWelcome("permissions") }] : []),
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(MAC ? [{ role: "appMenu" }] : []),
@@ -273,7 +420,18 @@ function makeMenus() {
 app.whenReady().then(() => {
   settings = new Settings(join(app.getPath("userData"), "settings.json"));
   engine = new Engine(locate(process.resourcesPath, existsSync(join(ROOT, "../src/paraglide")) ? resolve(ROOT, "..") : ROOT));
-  shortcut = SHORTCUTS.find((keys) => globalShortcut.register(keys, toggle)) ?? null;
+  apps = new Apps();
+  const first = (shift, f) => (switchesInput() ? ["Alt", "Control"] : ["Control", "Alt"]).map((k) => `${k}+${shift}Space`).find((keys) => globalShortcut.register(keys, f)) ?? null;
+  shortcut = first("", toggle);
+  talkKeys = first("Shift+", talk);
+  // The first question shouldn't wait for the engine.
+  if (settings.model) {
+    try {
+      engine.warm(settings.engineOptions());
+    } catch {
+      // Said when it is needed: the bar asks for the key again.
+    }
+  }
   // The local pages ask for one thing only: the bar's microphone.
   session.defaultSession.setPermissionRequestHandler((c, permission, done) => done(permission === "media" && c === bar?.webContents));
   wireEngine();
@@ -281,12 +439,11 @@ app.whenReady().then(() => {
   makeOverlays();
   makeMenus();
   nativeTheme.on("updated", () => !MAC && main && !main.isDestroyed() && main.setTitleBarOverlay(overlayColors()));
-  if (settings.data.welcomed) openMain();
-  else openWelcome();
+  openApp();
 });
 
-app.on("second-instance", () => (settings.data.welcomed ? openMain() : openWelcome()));
-app.on("activate", () => (settings.data.welcomed ? openMain() : openWelcome()));
+app.on("second-instance", openApp);
+app.on("activate", openApp);
 // Paraglide stays a shortcut away when the window is closed; Quit quits.
 app.on("window-all-closed", () => {});
 app.on("before-quit", () => (quitting = true));

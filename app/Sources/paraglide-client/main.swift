@@ -6,7 +6,7 @@ import ParaglideCore
 //
 //   paraglide-client connect [--brain URL] [--mode background|dry-run|drive|guide] [--target-app NAME] [--capture screen|app]
 //               [--confirmations on|off] [--fps 4] [--text "task"] [--overlay] [--drive-consent] [--once SECONDS]
-//               [--tts system|openai|off]
+//               [--tts system|openai|off] [--host-pid PID]   PID draws the cursor and bar; its overlays stay out of frames
 //               [--live [--live-provider gemini-live:gemini-4-live] [--speak]]
 //   paraglide-client act [--mode ...] [--target-app NAME] LINE...      run lines locally (no brain)
 //   paraglide-client ax --app NAME [--depth N]                         print the AX tree
@@ -15,6 +15,7 @@ import ParaglideCore
 //   paraglide-client elements --app NAME [--mode ...] [LINE...]        the element table; run `press #N` lines on it
 //   paraglide-client overlay-demo [--seconds N] [--state all|...]      show the overlay states
 //   paraglide-client draw-shots --fixture PNG [--fixture-dark PNG] --out DIR   render every drawing offscreen
+//   paraglide-client listen [--language en-US] [--words "Spotify,Xcode"]   PCM16 24 kHz on stdin to text, on this Mac
 //   paraglide-client doctor                                            permissions and displays
 //   paraglide-client update check|install|brain|rollback --app APP [--profile DIR] [--python PY]   built-in updates, no UI
 
@@ -123,6 +124,8 @@ case "doctor":
     Doctor.run()
 case "connect":
     Connect.run(args)
+case "listen":
+    Listen.run(args)
 case "overlay-demo":
     OverlayDemo.run(args)
 case "draw-shots":

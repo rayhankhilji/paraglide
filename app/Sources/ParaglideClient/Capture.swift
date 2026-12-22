@@ -421,8 +421,10 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         let choice = OwnWindowFilter.choose(includeOwn: includeOwn, drawVisible: layer.visible, drawWindows: layer.ids)
         switch choice {
         case .excludeApp(let except):
-            let own = content.applications.filter { $0.processID == me }
-            let keep = content.windows.filter { except.contains($0.windowID) }
+            let own = content.applications.filter { $0.processID == me || $0.processID == OwnWindows.host }
+            let keep = content.windows.filter { w in
+                except.contains(w.windowID) || (w.owningApplication?.processID == OwnWindows.host && w.windowLayer == 0)
+            }
             return SCContentFilter(display: d, excludingApplications: own, exceptingWindows: keep)
         case .excludeWindows(let ids):
             return SCContentFilter(display: d, excludingWindows: content.windows.filter { ids.contains($0.windowID) })

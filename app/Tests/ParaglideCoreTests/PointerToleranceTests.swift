@@ -119,4 +119,19 @@ import Testing
             #expect(t.effective(for: .dryRun) == t)
         }
     }
+
+    /// The hand leaving the Allow button is not a takeover; a click still is.
+    @Test func motionRightAfterAnApprovalIsNotATakeover() {
+        for t in PointerTolerance.allCases {
+            var a = arbiter(t)
+            a.motionIgnoredUntil = 2
+            for i in 0..<20 {
+                #expect(a.observe(.init(kind: .mouseMove, time: 1 + Double(i) * 0.02, x: Double(i) * 40, y: 0), agentBusy: true) == .ignore)
+            }
+            #expect(a.observe(.init(kind: .mouseDown, time: 1.5), agentBusy: true) == .interrupt)
+            var d = InputArbiter.Decision.ignore
+            for i in 0..<5 { d = a.observe(.init(kind: .mouseMove, time: 2.1 + Double(i) * 0.02, x: Double(i) * 40, y: 0), agentBusy: true) }
+            #expect(d == .interrupt)
+        }
+    }
 }

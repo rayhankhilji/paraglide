@@ -2,9 +2,10 @@
 PY := .venv/bin/python
 CLI := $(PY) -m paraglide.cli
 
-.PHONY: app app-debug app-stable app-adhoc forget-signing brain-only open brain doctor demo dmg dmg-check test test-python test-swift clean help
+.PHONY: ecogpt app app-debug app-stable app-adhoc forget-signing brain-only open brain doctor demo dmg dmg-check test test-python test-swift clean help
 
 help:
+	@echo "make ecogpt      EcoGPT.app with Paraglide inside: build, sign, install and open it (macOS)"
 	@echo "make app         Python brain + Paraglide.app in one go (scripts/install.sh), signed with a"
 	@echo "                 stable identity so rebuilds keep macOS permissions (the build says which)"
 	@echo "make app-debug   same, with a faster debug build of the app"
@@ -24,6 +25,9 @@ help:
 	@echo "make ci          the merge gate: lint, schema, tests with coverage, Rust, Swift, security (what CI runs)"
 	@echo "make fmt         format Python (ruff) and Rust (cargo fmt), and apply safe lint fixes"
 	@echo "make clean       remove .venv and build output"
+
+ecogpt:
+	desktop/packaging/mac.sh
 
 app:
 	PARAGLIDE_SIGNING=stable scripts/install.sh
