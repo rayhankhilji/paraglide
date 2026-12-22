@@ -10,7 +10,7 @@ from paraglide import ground, video
 from paraglide.commands import Command, Rejected, parse_line
 from paraglide.elements import ElementTable
 from test_conversation import ended, take
-from test_head_start import session
+from test_head_start import asked_by_now, session
 from test_server import ack, frame, send, until
 
 CAPS = {"capabilities": ["ax.elements", "ax.elements.front"]}
@@ -232,5 +232,115 @@ def test_a_drag_asks_last_and_a_direct_one_is_refused(monkeypatch):
             assert (await until(ws, "error"))["code"] == "needs_pointer"
             await ended(ws)
             assert "real pointer" in (await s.call("act", lines=["drag 1 1 9 9"]))[-1]
+
+    asyncio.run(run())
+
+
+def test_text_no_box_took_is_not_sent(monkeypatch):
+    """Typed before the reply box had the keyboard: Send would send an empty message."""
+    plan = ["press #1", 'type "Budget"', 'press "Next"', 'done "ok"']
+
+    def replies(text):
+        return ['done "gave up"'] if "Turn 2" in text else plan
+
+    async def run():
+        async with session(monkeypatch, replies, CAPS) as (ws, s, asked):
+            await shows(ws, 18, el(1, "Open"))
+            await asyncio.sleep(0.05)
+            await send(ws, "input.text.append", text="call it Budget and go on", join=True)
+            await take(ws, "press #1")
+            with pytest.raises(TimeoutError):  # nothing is typed before the box is there
+                async with asyncio.timeout(0.2):
+                    await until(ws, "computer.commands")
+            box = el(1, "Message", "AXTextArea"), el(2, "Next", x=60)
+            await shows(ws, 19, *box, color="gray")
+            await take(ws, 'type "Budget"')
+            await take(ws, 'done "gave up"')
+            assert "nowhere on the screen" in asked[1]
+
+    asyncio.run(run())
+
+
+def test_text_that_shows_is_sent(monkeypatch):
+    plan = ['type "Budget"', 'press "Next"']
+
+    async def run():
+        async with session(
+            monkeypatch,
+            lambda _: plan,
+            CAPS,
+        ) as (ws, s, _):
+            await shows(ws, 18, el(1, "Message", "AXTextArea"), el(2, "Next", x=60))
+            await asyncio.sleep(0.05)
+            await send(ws, "input.text.append", text="call it Budget and go on", join=True)
+            await take(ws, plan[0])
+            await shows(ws, 19, el(1, "Message", "AXTextArea", value="Budget"), el(2, "Next", x=60))
+            await take(ws, "press #2")
+
+    asyncio.run(run())
+
+
+def test_a_name_that_never_came_is_not_waited_for_that_long_again(monkeypatch):
+    monkeypatch.setattr("paraglide.brain.loop.REACTS_WITHIN_S", 9)
+    monkeypatch.setattr("paraglide.brain.loop.APPEARS_WITHIN_S", 0.8)
+    monkeypatch.setattr("paraglide.brain.loop.SHOWS_WITHIN_S", 0.1)
+
+    async def run():
+        async with session(monkeypatch, lambda t: ['done "x"'] if "Turn 3" in t else ['press "Rename"'], CAPS) as (
+            ws,
+            s,
+            asked,
+        ):
+            await shows(ws, 18, el(1, "File"))
+            await asyncio.sleep(0.05)
+            await send(ws, "input.text.append", text="rename it", join=True)
+            await asked_by_now(asked, 2)
+            begun = asyncio.get_running_loop().time()
+            await asked_by_now(asked, 3)
+            assert asyncio.get_running_loop().time() - begun < 0.6
+
+    asyncio.run(run())
+
+
+def test_a_page_that_is_loading_is_not_asked_about(monkeypatch):
+    """The model could only say wait, and that costs a whole turn."""
+    page = [el(n, f"Item {n}", x=n * 12) for n in range(1, 7)]
+
+    def replies(text):
+        return ['done "x"'] if "Turn 2" in text else ["press #1"]
+
+    async def run():
+        async with session(monkeypatch, replies, CAPS, slow=0.3) as (ws, s, asked):
+            await shows(ws, 18, *page)
+            await asyncio.sleep(0.05)
+            await send(ws, "input.text.append", text="have a look at it", join=True)
+            await take(ws, "press #1")
+            await shows(ws, 19, el(1, "Back"), color="gray")
+            await asyncio.sleep(0.15)
+            await shows(ws, 20, *page[:5], color="black")
+            await take(ws, 'done "x"')
+            assert "Item 5" in asked[-1]
+
+    asyncio.run(run())
+
+
+def test_the_same_message_is_not_sent_twice_by_mistake(monkeypatch):
+    """The planner took the page after Send for the inbox and answered again."""
+
+    def replies(text):
+        return ['done "sent"'] if "already pressed" in text else ['type #1 "Friday it is"', "press #2"]
+
+    async def run():
+        async with session(monkeypatch, replies, CAPS) as (ws, s, asked):
+            await shows(ws, 18, el(1, "Message", "AXTextArea"), el(2, "Go", x=60))
+            await asyncio.sleep(0.05)
+            await send(ws, "input.text.append", text="have a look at it", join=True)
+            for seq, color in ((19, "gray"), (20, "black")):
+                await take(ws, 'type #1 "Friday it is"')
+                await shows(ws, seq, el(1, "Message", "AXTextArea", value=color), el(2, "Go", x=60), color=color)
+                if seq == 19:
+                    await take(ws, "press #2")
+                    await shows(ws, 21, el(1, "Message", "AXTextArea"), el(2, "Go", x=60), color="red")
+            await take(ws, 'done "sent"')
 
     asyncio.run(run())

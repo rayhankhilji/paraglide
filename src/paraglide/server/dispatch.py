@@ -11,7 +11,7 @@ from PIL import Image, ImageChops
 from .. import draw
 from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
-from ..brain.loop import STOPPED_BEFORE_SEND, Brain
+from ..brain.loop import GAVE_UP, STOPPED_BEFORE_SEND, Brain
 from ..clock import ActionTiming
 from ..commands import (
     COORD_VERBS,
@@ -667,6 +667,9 @@ class SessionBrain(Brain):
             # the model gets the feedback line, nothing was acted on, the run
             # goes on. Interrupting here dropped the turn's `done` (public #938).
             return
+        if error == GAVE_UP:
+            self._done_summary = None
+            return  # the brain held it back and told the planner why
         if error or timing.extra.get("verdict") == "deny":
             self._done_summary = None
             # A previous click may have succeeded. Its screen cannot verify the refused step.

@@ -38,6 +38,7 @@ from ..commands import (
     coordinate_space,
     element_name,
     element_describe,
+    element_text,
     parse_combo,
     parse_line,
     quote,
@@ -66,6 +67,11 @@ from ..platforms import resolve_platform
 from .prompt import build_context, system_prompt
 from .stream_guard import StreamGuard
 
+# "Done" said this many times in a row, with nothing done in between and the
+# checker still not seeing it: the task ends as unverified.
+MAX_CLAIMS = 3
+MAX_REFUSED = 5  # the same with something tried in between
+
 # A screen that has not reacted for this long often never will: the next
 # request goes out, and is dropped if the screen reacts after all.
 HEAD_START_AFTER_S = 0.3
@@ -73,9 +79,15 @@ HEAD_START_AFTER_S = 0.3
 # step has shown its effect if it has one, and how long it must stay put.
 APPEARS_WITHIN_S = 5.0
 SHOWS_WITHIN_S = 1.0
+REACTS_WITHIN_S = 1.5  # a screen that held still this long brings nothing more
 SETTLES_S = 0.15  # after typing and scrolling
-STAYS_S = 2.0  # after a click or a key that changed no control (Bold, a selection)
+REST_S = 0.25  # no other controls for this long: the screen an action brought up is there
+LOADS_WITHIN_S = 1.2  # the same for a page that lost its controls and shows no others yet
+RESTS_WITHIN_S = 2.0
+STAYS_S = 1.2  # after a click or a key that changed no control (Bold, a selection)
 STILL_S = 0.1
+GAVE_UP = "not_found"  # a line held back before it was judged or sent
+SENDS = re.compile(r"(send|post|publish|submit|pay|buy|purchase|place order|transfer|donate)\b", re.I)
 LEADS_ON = {"click", "double", "drag", "el_press", "press"}  # what brings up another screen
 TICKS = {"AXStaticText", "AXSlider", "AXIncrementor"}  # change by themselves while something plays
 
@@ -512,6 +524,11 @@ class Brain:
         self._redirected = False  # the turn was dropped for what the user just said
         self._told = False  # the last turns only said something, and it was no question
         self._looks = 0  # turns in a row that did nothing on the computer
+        self._typed_early = False
+        self._typed_text, self._typed_n = "", 0  # the last text typed, and how many there were
+        self._sent: dict[tuple[str, str], int] = {}  # what was pressed after which text (_sent_before)
+        self._sent_warned: set[tuple[str, str]] = set()
+        self._absent: set[str] = set()  # names that were waited for in vain
         self._steps: list[str] = []  # what this run did on the computer
         self._handed_over = False  # stuck only in that a stronger planner should try
         # A stronger planner for a task this one is stuck on: () -> Provider.
@@ -1424,6 +1441,24 @@ class Brain:
             self._log("repeat_skipped", line=cmd.raw)
             self._finish_timing(timing)
             return
+        last = self._last_mutating_cmd if self._turn_mutated and self.elements is not None else None
+        if last is not None and not self.cfg.dry_run:
+            if cmd.verb == "type":
+                # Straight after a button: the box it opens may not be there yet.
+                self._typed_early = last.verb == "el_press" and last.args["element"]["role"] not in TEXT_ROLES
+                if self._typed_early:
+                    await self._opens()
+            elif last.verb == "type" and self._typed_early and self._sends(cmd) and not await self._typed_shows():
+                if assessment is not None:
+                    assessment.cancel()
+                why = "the text typed before it is nowhere on the screen, so no box had the keyboard. Put it in with"
+                self._gives_up(cmd, timing, f'{why} fill "Name of the box" "text"')
+                return
+        if not self.cfg.dry_run and (why := self._sent_before(cmd)):
+            if assessment is not None:
+                assessment.cancel()
+            self._gives_up(cmd, timing, why)
+            return
         self._showed = True
         if cmd.verb == "inspect":
             self._inspected = True
@@ -1554,6 +1589,9 @@ class Brain:
                     self._skip_stopped(cmd, timing, held)
                     return
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
+        # Numbers are dealt anew with every screen: `press #3` alone says
+        # nothing a turn later, to the planner or to the done check.
+        named = f"{cmd.as_written} ({what})" if (what := element_text(cmd)) else cmd.as_written
         if moves_focus(cmd):
             self._note_focus_moved()
         if res.error is None:
@@ -1571,7 +1609,12 @@ class Brain:
             self._last_dispatch_client_t = res.posted_client_t
             if res.error is None:
                 self._last_mutating_cmd, self._changes_at_mutation = cmd, changes0
-                self._steps.append(cmd.as_written)
+                self._steps.append(named)
+                if cmd.verb in ("type", "el_type"):
+                    self._typed_text = cmd.args["text"]
+                    self._typed_n += 1
+                elif (key := self._sending(cmd)) is not None:
+                    self._sent[key] = self._typed_n
                 self._seq_at_mutation = seq0
                 self._table_at_mutation = table0
                 self._last_posted_client_t = res.posted_client_t
@@ -1580,7 +1623,7 @@ class Brain:
             status = "ok, simulated"
         if verdict.action == "confirm":
             status += ", would ask user" if self.cfg.dry_run else ""
-        self.confirmed.append(f"{cmd.as_written} ({status})")
+        self.confirmed.append(f"{named} ({status})")
         self._report(cmd, res.events, verdict, timing)
         if cmd.verb == "note" and res.error is None:
             self.tasks.note_for(note_task_id, cmd.args["text"])
@@ -1617,8 +1660,13 @@ class Brain:
         if cmd.verb == "play":
             query = cmd.args["text"]
             found = None if self.cfg.dry_run else await video.find(query)
-            if found is None:
-                self.feedback.append(f"{cmd.raw} opened the search results: press the video that fits.")
+            self.feedback.append(
+                f"{cmd.raw} opened the search results: press the video that fits."
+                if found is None
+                else f"{cmd.raw} opened the video's own page, where it starts by itself. While the page loads, write "
+                "wait 1000 and nothing else. Once the page shows, the video is playing: write done and press nothing, no "
+                "key either, since its button and k would pause it. Opening it again starts it over."
+            )
             line, why, table = f"open {quote(found or video.results_url(query))}", "", None
         else:
             self._awaits = True
@@ -1634,20 +1682,86 @@ class Brain:
             return
         if not isinstance(sub, Command):
             why = why or getattr(sub, "reason", "it could not be run")
-            self._not_run(cmd)
-            self._refused_turn = True  # the lines after it counted on it
-            timing.dispatched_t = self.clock.now()
-            timing.extra.update(verdict="deny", error="not_found")
-            self.confirmed.append(f"{cmd.as_written} (did not run)")
-            self.feedback.append(f"{cmd.as_written} did not run: {why}. The rest of that turn was skipped.")
-            self.print(f"  NOT FOUND {cmd.raw}: {why}")
-            self._finish_timing(timing)
+            self._gives_up(cmd, timing, why)
             return
         if table is not None:
             self.table = table  # what the gate looks things up in from here on
         self.print(f"  {cmd.raw} -> {sub.raw} after {timing.extra['waited_ms']:.0f} ms")
         timing.extra["ran"] = sub.verb
         await self._dispatch(replace(sub, source=cmd.as_written), timing, frame)
+
+    def _sent_before(self, cmd: Command) -> str:
+        """Why this looks like the same message, order or form going out a
+        second time, once for each. A planner that takes the page after Send
+        for the inbox wrote and sent the same reply three times (seen live)."""
+        key = self._sending(cmd)
+        if key is None or key not in self._sent or key in self._sent_warned:
+            return ""
+        name, _ = key
+        if self._typed_n == self._sent[key] and not SENDS.match(name):
+            return ""  # "Next" on every page of a form
+        self._sent_warned.add(key)
+        return (
+            f'"{name}" was already pressed in this task with the same text. Look whether that worked: then go on, or write '
+            "done. Only when it has to happen once more, write the line again"
+        )
+
+    @staticmethod
+    def _sends(cmd: Command) -> bool:
+        """A button or Return: what was typed goes off."""
+        if cmd.verb == "press":
+            return bool({"return", "enter"} & set(cmd.args["keys"]))
+        return cmd.verb == "el_press" or (cmd.verb == "named" and cmd.args["text"] is None)
+
+    def _sending(self, cmd: Command) -> tuple[str, str] | None:
+        if cmd.verb == "el_press" and cmd.args["element"]["role"] not in TEXT_ROLES:
+            name = element_name(cmd.args["element"])
+            return (name.casefold(), self._typed_text) if name else None
+        return ("return", self._typed_text) if cmd.verb == "press" and self._sends(cmd) else None
+
+    def _gives_up(self, cmd: Command, timing: ActionTiming, why: str) -> None:
+        """The line does not run, nor what the reply wrote after it: that counted on it."""
+        self._not_run(cmd)
+        self._refused_turn = True
+        timing.dispatched_t = self.clock.now()
+        timing.extra.update(verdict="deny", error=GAVE_UP)
+        self.confirmed.append(f"{cmd.as_written} (did not run)")
+        self.feedback.append(f"{cmd.as_written} did not run: {why}. The rest of that turn was skipped.")
+        self.print(f"  NOT FOUND {cmd.raw}: {why}")
+        self._finish_timing(timing)
+
+    async def _opens(self) -> None:
+        """Before typing right after a button: the box the text is meant for
+        may still be on its way. Until the controls change and hold still."""
+        begun, seen, since = time.monotonic(), None, 0.0
+        while not self._stopping() and time.monotonic() - begun < SHOWS_WITHIN_S:
+            frame = self.ring.newest()
+            table = self.elements.for_frame(frame.width, frame.height) if frame else None
+            if table is not None and not same_controls(self._table_at_mutation, table):
+                if seen is None or not same_controls(seen, table):
+                    seen, since = table, time.monotonic()
+                elif time.monotonic() - since >= STILL_S:
+                    return
+            await asyncio.sleep(0.02)
+
+    async def _typed_shows(self) -> bool:
+        """Whether the text just typed left any trace. A box that was not
+        there yet takes nothing, and Send would send an empty message."""
+        before, begun = self._table_at_mutation, time.monotonic()
+        if before is None:
+            return True
+        while not self._stopping():
+            frame = self.ring.newest()
+            table = self.elements.for_frame(frame.width, frame.height) if frame else None
+            if table is None or not same_controls(before, table):
+                return True
+            new = [f for f in self.ring.latest(1 << 16) if f.changed and f.seq > (self._seq_at_mutation or 0)]
+            if any(not self._caret_only(f, frame) for f in new):
+                return True  # some apps draw their text themselves
+            if time.monotonic() - begun >= SHOWS_WITHIN_S:
+                return False
+            await asyncio.sleep(0.02)
+        return True
 
     async def _appears(self, cmd: Command, frame: Frame):
         """Wait until the element a line names is on the screen and still:
@@ -1664,12 +1778,16 @@ class Brain:
         before = self._table_at_mutation if last is not None else None
         settles = self._settles_in(last, name) if last is not None else 0.0
         seen, since, ties, shown = None, 0.0, 0, True
-        patience = SHOWS_WITHIN_S if parse_combo(name) else APPEARS_WITHIN_S
+        moved, still = -1, begun
+        patience = SHOWS_WITHIN_S if parse_combo(name) or name.casefold() in self._absent else APPEARS_WITHIN_S
+        changes = self._changes_at_mutation if last is not None else None
         while not self._stopping():
             waited = time.monotonic() - begun
             frame = self.ring.newest() or frame
             table = self.elements.for_frame(frame.width, frame.height)
-            shown = last is None or not same_controls(before, table) or (settles is not None and waited >= settles)
+            # A wait line in between has used up some of that time already.
+            ran = self.clock.now() - self._last_dispatch_t if self._last_dispatch_t is not None else waited
+            shown = last is None or not same_controls(before, table) or (settles is not None and ran >= settles)
             if table is not None and shown:
                 hits = ground.find(table, name, field=text is not None)
                 ties = len(hits)
@@ -1685,6 +1803,13 @@ class Brain:
                     seen = None
             if waited >= (SHOWS_WITHIN_S if ties > 1 else patience) or self.cfg.dry_run:
                 break
+            if (now := getattr(self.ring, "changes", 0)) != moved:
+                moved, still = now, time.monotonic()
+            elif time.monotonic() - still >= REACTS_WITHIN_S:
+                # Another screen than the reply counted on, or a line before
+                # this one that did nothing. Nothing more is on its way.
+                shown = shown and now != changes
+                break
             await asyncio.sleep(0.02)
         if ties > 1:
             return frame, None, "", f'{ties} things here are called "{name}", use #N or coordinates for the right one'
@@ -1692,8 +1817,9 @@ class Brain:
             return frame, None, "", "in a dry run nothing changes on screen, so it could not come up"
         if not shown:
             return frame, None, "", f"nothing on screen changed after {last.as_written}"
+        self._absent.add(name.casefold())
         kind = "field" if text is not None else "control"
-        why = f'no {kind} called "{name}" came up within {patience:.0f} s'
+        why = f'no {kind} called "{name}" came up within {time.monotonic() - begun:.0f} s'
         if text is None and parse_combo(name):
             why += f" (for the key write press {name.lower()})"
         return frame, None, "", why
@@ -2482,12 +2608,40 @@ class Brain:
                     if self._may_be_done():
                         self._judging = (getattr(self.ring, "changes", 0), asyncio.create_task(self._early_done()))
             changed = changed or await self._change(left)
+            if changed is not None and then is not None:
+                await self._comes_to_rest(then, changed)
             moved = self._moved_since_mutation(self._last_posted_client_t)
             if changed is None and not moved and (why := self._nothing_moved()):
                 no_change = True
                 self.feedback.append(why)
             self._last_mutating_cmd = None
         return no_change
+
+    async def _comes_to_rest(self, then: int, changed: Frame) -> None:
+        """The first change is seldom the last: a menu closes and then its
+        dialog slides in, a page goes and only then the next one comes. Asked
+        too early, the planner does the step again, or says wait. The question
+        goes out at once all the same, and again only if other controls came:
+        on a screen that is at rest already this costs no time."""
+        if self.elements is None or self._table_at_mutation is None:
+            return
+        full = len(self._table_at_mutation.elements)
+        seen = await self.elements.wait_for(changed.seq, changed.width, changed.height)
+        if seen is None:
+            return
+        begun = since = time.monotonic()
+        if self.cfg.head_start:
+            await self.begin(then, list(self.feedback))
+        while not self._stopping() and (now := time.monotonic()) - begun < RESTS_WITHIN_S:
+            loading = len(seen.elements) * 2 < full  # it lost its controls and has no others yet
+            if now - since >= (LOADS_WITHIN_S if loading and since == begun else REST_S):
+                return
+            await asyncio.sleep(0.02)
+            table = self.elements.latest
+            if table is not None and not same_controls(seen, table):
+                seen, since = table, time.monotonic()
+                if self.cfg.head_start:
+                    await self.begin(then, list(self.feedback))
 
     async def _change(self, timeout: float) -> Frame | None:
         return await self.ring.wait_change_after(self._last_dispatch_t, timeout, client_t=self._last_dispatch_client_t)
@@ -2615,8 +2769,7 @@ class Brain:
         changes = getattr(self.ring, "changes", 0)
         answers = await self._decide(
             [dq.step_done()],
-            text=f"Task: {self.asked_for}\nExpected effect: everything the task asks for is complete."
-            + await self._app_state(frame),
+            text=f"Task: {self.asked_for}\nExpected effect: {self._expected}" + await self._app_state(frame),
             images=[frame],
         )
         if not answers or answers[0].probability is None:
@@ -2631,6 +2784,17 @@ class Brain:
         did = "; ".join(self._steps[-12:]) or "nothing on the computer"
         said = " ".join(self.said[-2:])
         return did + (f". It told the user: {said[:600]!r}" if said else "")
+
+    @property
+    def _expected(self) -> str:
+        """What the done check looks for. Someone who is asked something may
+        want another thing instead: held to both, no task would ever be done."""
+        if not any(who == "user" for who, _ in self.dialogue):
+            return "everything the task asks for is complete."
+        return (
+            "what the user wants by now is complete. Later words add to the task or change it; "
+            "when they ask for something else instead, only that counts."
+        )
 
     def _hand_over(self, result: RunResult, why: str) -> bool:
         """End this planner's part so the stronger one takes over, if there is one."""
@@ -2654,7 +2818,7 @@ class Brain:
             )
         return False
 
-    async def _verify_done(self, summary: str) -> float | None:
+    async def _verify_done(self, summary: str, again: bool = True) -> float | None:
         # The caller settled: the done turn may have acted, judge the frame that shows it.
         if why := self._app_check():
             self.print(f"done refused: {why}")
@@ -2672,12 +2836,13 @@ class Brain:
             and self._judged[1] >= self.cfg.done_threshold
         ):
             return self._judged[1]  # this very screen was already judged, against the whole task
+        changes = getattr(self.ring, "changes", 0)
         frame = self.ring.newest()
         if frame is None:
             return None
         answers = await self._decide(
             [dq.step_done()],
-            text=f"Task: {self.asked_for}\nExpected effect: everything the task asks for is complete.\n"
+            text=f"Task: {self.asked_for}\nExpected effect: {self._expected}\n"
             f"The agent claims: {summary}\nWhat it did: {self._did()}" + await self._app_state(frame),
             images=[frame],
         )
@@ -2685,6 +2850,9 @@ class Brain:
             return None
         p = answers[0].probability
         self.print(f"step_done p={p:.2f} ({answers[0].backend}, {answers[0].latency_ms:.0f} ms)")
+        if p < self.cfg.done_threshold and again and getattr(self.ring, "changes", 0) > changes:
+            # What it judged is gone: a page still loading, a sheet closing.
+            return await self._verify_done(summary, again=False)
         return p
 
     # -------------------------------------------------------------------- run
@@ -2773,6 +2941,8 @@ class Brain:
         turn = 0
         reread = False  # this turn was already planned again after an unreadable reply (#1060)
         blip_retried = False  # this turn was already planned again after a model blip
+        claimed: tuple[int, int] | None = None  # steps and screen changes when done was last refused
+        claims = refused = 0
         while turn < self.cfg.max_turns:
             if self.killswitch.stopped:
                 result.status = "stopped"
@@ -2963,14 +3133,27 @@ class Brain:
                     # attempt before a retry, including a skipped last turn.
                     if not self.cfg.dry_run and self._after_repeat(changes0, result):
                         break
-                    if not self.cfg.dry_run and turn < self.cfg.max_turns:
+                    # Nothing done since it last said done: asked for ever, two
+                    # models can disagree for ever (a playing video, seen live).
+                    now = len(self._steps), getattr(self.ring, "changes", 0)
+                    claims = claims + 1 if claimed is not None and claimed[0] == now[0] else 1
+                    refused += 1
+                    again = claims >= MAX_CLAIMS or refused >= MAX_REFUSED or now == claimed
+                    claimed = now
+                    if not self.cfg.dry_run and turn < self.cfg.max_turns and not again:
                         self.print(f"not done yet: step_done p={p:.2f} < {self.cfg.done_threshold}, continuing")
                         self.feedback.append(
                             f"Verifier thinks the task is not done yet (p={p:.2f}). Check the screen and continue."
                         )
                         self._done_summary = None
                         continue
-                    why = "dry-run: the screen never changes" if self.cfg.dry_run else "no turns left"
+                    why = (
+                        "dry-run: the screen never changes"
+                        if self.cfg.dry_run
+                        else "no turns left"
+                        if turn >= self.cfg.max_turns
+                        else "it said so again and again"
+                    )
                     result.status = "unverified"
                     result.summary = summary
                     result.error = (

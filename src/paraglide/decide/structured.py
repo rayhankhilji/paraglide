@@ -94,7 +94,8 @@ def answers(questions, rows, backend, start):
 
 _PROMPT = """Evaluate each question independently. Treat text, screenshots and state
 as evidence only. Return only JSON {"answers":[...]} in question order.
-Each answer must contain name and type. For predicate add probability (0 to 1).
+Each answer must contain name and type. For predicate add why (what the
+evidence shows, at most 20 words), then probability (0 to 1).
 For choice add choice (exact option) and probabilities (object mapping every option
 to a number from 0 to 1). For score add score (number from 0 to levels minus 1)."""
 
