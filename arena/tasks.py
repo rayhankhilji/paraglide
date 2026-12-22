@@ -774,9 +774,9 @@ def split(w):
         if not any(abs(x - bill * (1 + tip / 100) / n2) < 0.02 for x in v):
             return f"wanted {bill * (1 + tip / 100) / n2:.2f}, shows {v[:8]}"
 
-    first = lambda u: (
-        None if any(abs(x - each) < 0.02 for x in u.numbers()) else f"wanted {each:.2f}, shows {u.numbers()[:8]}"
-    )  # noqa: E731
+    def first(u):
+        return None if any(abs(x - each) < 0.02 for x in u.numbers()) else f"wanted {each:.2f}, shows {u.numbers()[:8]}"
+
     return Task(
         [
             say(
@@ -1455,9 +1455,12 @@ def talk_panel(w):
     w.usual(2, 1, 1)
     bill = w.rng.choice([80, 150, 210, 96])
     n = w.rng.randint(3, 5)
-    near = lambda x: (
-        lambda u: None if any(abs(v - x) < 0.02 for v in u.numbers()) else f"wanted {x:.2f}, shows {u.numbers()[:8]}"
-    )  # noqa: E731
+
+    def near(x):
+        return lambda u: (
+            None if any(abs(v - x) < 0.02 for v in u.numbers()) else f"wanted {x:.2f}, shows {u.numbers()[:8]}"
+        )
+
     return Task([say(w, f"Split {bill} pounds between {n} of us", f"{bill} pounds for {n} people, split it"), near(bill / n),
                  say(w, "Add a ten percent tip", "Plus ten percent tip"), near(bill * 1.1 / n),
                  say(w, f"Oh, and {w.people[0]['first']} is coming too, so {n + 1}", f"We're {n + 1} now"), near(bill * 1.1 / (n + 1)),
@@ -1712,13 +1715,14 @@ def all_day(w):
         (say(w, "When was that again?", "What day was that?"), lambda u: None if has(u.heard(), w.day(n).strftime("%A")) or n < 2 else f"heard {u.heard()[:80]!r}"),
     ])  # fmt: skip
     bill, k = r.choice([60, 90, 180]), r.randint(2, 5)
-    near = lambda x: (
-        lambda u: (
+
+    def near(x):
+        return lambda u: (
             None
             if any(abs(v - x) < 0.02 for v in u.numbers() + u.spoken_numbers())
             else f"wanted {x:.2f}, shows {u.numbers()[:8]}"
         )
-    )  # noqa: E731
+
     blocks.append([
         (say(w, f"Split {bill} pounds between {k} people", f"{bill} pounds for {k} people, split it"), near(bill / k)),
         (say(w, "And with ten percent tip?", "Add a ten percent tip"), near(bill * 1.1 / k)),

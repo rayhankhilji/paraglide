@@ -54,6 +54,7 @@ class Plan:
     back: list = field(default_factory=list)  # steps that take it back
     after: object = None  # (answers) -> None: what is known now
     otherwise: dict = field(default_factory=dict)  # step -> another way when it fails
+    made: str = ""  # how the later steps call what the first one makes; its id takes the place of this
 
 
 def parse(line: str):
@@ -153,10 +154,29 @@ class Orders:
     def undo(self) -> Plan:
         if not self.k.undo:
             raise Wrong("there is nothing to take back")
-        says, steps, after = self.k.undo.pop()
-        if not steps:
-            raise Wrong(f"this cannot be taken back: {says}")
-        return Plan(list(steps), f"took back: {says}", [], after)
+        # All of what the last request did, the latest first.
+        turn, last = self.k.undo[-1][3:], []
+        while self.k.undo and self.k.undo[-1][3:] == turn:
+            last.append(self.k.undo.pop())
+        stays = [says for says, steps, *_ in last if not steps]
+        last = [u for u in last if u[1]]
+        if not last:
+            raise Wrong(f"this cannot be taken back: {'; '.join(stays)}")
+
+        def after(answers):
+            for _, steps, known, *_ in last:
+                mine, answers = answers[: len(steps)], answers[len(steps) :]
+                if known:
+                    known(mine)
+            self.k.read_at.clear()  # the apps know best how it is now
+
+        return Plan(
+            [step for u in last for step in u[1]],
+            f"took back: {'; '.join(u[0] for u in last)}"
+            + (f" (what cannot be taken back: {'; '.join(stays)})" if stays else ""),
+            [],
+            after,
+        )
 
     # ------------------------------------------------------------- calendar
     def _event(self, i: Item) -> str:
@@ -164,6 +184,9 @@ class Orders:
 
     def once_more(self, i: Item, ident: str, data: dict) -> None:
         """Deleted, and now wanted after all: the same thing under its new id."""
+        self.k.undo[:] = [
+            (u[0], [(app, st.replace(quoted(i.id), quoted(ident))) for app, st in u[1]], *u[2:]) for u in self.k.undo
+        ]
         i.id, i.data = ident, data
         self.k.order[i.kind].append(i.ref)
         self.k.undo[:] = [u for u in self.k.undo if not re.match(rf"{i.ref} (?:taken out|deleted)", u[0])]
@@ -265,12 +288,14 @@ class Orders:
                     + "}",
                 )
             ]
-            return Plan(
+            p = Plan(
                 [("Calendar", f"delete {e}")],
                 f"{i.ref} taken out of the calendar: {brief(old)}",
                 back,
                 lambda _: self.k.drop(i.ref),
             )
+            p.gone = lambda answers: self.once_more(i, new_id(answers[0]), old)
+            return p
         new = dict(old)
         steps, back = [], []
 
@@ -558,7 +583,7 @@ class Orders:
                 for a, _ in who
             ]
         steps.append(("Mail", f"send {first}"))
-        return Plan(steps, f"mail sent to {', '.join(n for _, n in people)}: {subject!r}")
+        return Plan(steps, f"mail sent to {', '.join(n for _, n in people)}: {subject!r}", made=first)
 
     async def _sort_mail(self, d) -> Plan:
         items = self.things(d["id"], "mail")

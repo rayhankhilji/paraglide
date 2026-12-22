@@ -60,8 +60,20 @@ BROAD = re.compile(
 )
 
 
+EVERYWHERE = re.compile(
+    r"\b(?:prepare me|prep me|what (?:should|do) i (?:need to )?know|about to (?:talk|speak|meet|call|see)|going on with|"
+    r"open (?:between|with)|look everywhere|everything (?:about|on|from)|(?:tell me|what do (?:i|we) (?:have|know)) about|up to speed)\b",
+    re.I,
+)
+AHEAD = re.compile(r"\b(?:coming up|overdue|late with|my week|the week|week ahead|this week|next days)\b", re.I)
+
+
 def about(text: str) -> set[str]:
     out = {k for k, r in _ABOUT.items() if r.search(text)}
+    if EVERYWHERE.search(text):
+        out |= {"calendar", "reminders", "mail", "notes"}
+    if AHEAD.search(text):
+        out |= {"calendar", "reminders"}
     return out | {"calendar", "reminders", "mail"} if BROAD.search(text) else out
 
 
@@ -102,7 +114,10 @@ class Known:
         self.heard: dict[str, str] = {}  # name -> how speech-to-text wrote it
         self.times: list[dt.time] = []  # clock times in the request
         self.it = ""  # what was last made, changed or drawn
-        self.undo: list[tuple[str, list[tuple[str, str]], object]] = []
+        self.undo: list[tuple] = []  # (what was done, the steps back, what is known then, the request)
+        self.turn = 0  # which request it is
+        self.acted = -1e9  # when something was last changed
+        self.lengths = False  # they ask for hours: every event says how long it is
 
     # ------------------------------------------------------------- the numbers
     def item(self, kind: str, ident: str, data: dict) -> Item:
@@ -484,6 +499,7 @@ class Known:
                     i.data["start"],
                     f"  {_clock(i.data, day)} {i.ref} {i.data['title']!r}"
                     + (f" at {i.data['place']}" if i.data.get("place") else "")
+                    + (_hours(i.data) if self.lengths else "")
                     + f" [{i.data['calendar']}]",
                 )
                 for i in days[day]
@@ -529,7 +545,12 @@ class Known:
     def _say_reminders(self):
         rows = [
             f"{i.ref} {i.data['text']!r}"
-            + (f" due {stamp(i.data['due'])}" if i.data.get("due") else "")
+            + (f" due {stamp(due)}" if (due := i.data.get("due")) else "")
+            + (
+                " OVERDUE"
+                if isinstance(due, dt.datetime) and due < dt.datetime.now() and not i.data.get("done")
+                else ""
+            )
             + (f" ({i.data['notes']})" if i.data.get("notes") else "")
             + (" [done]" if i.data.get("done") else "")
             for i in self.have("reminders")
@@ -640,6 +661,13 @@ def _plain(why: str) -> str:
 
 def stamp(v) -> str:
     return f"{v:%Y-%m-%d %H:%M}" if isinstance(v, dt.datetime) else str(v or "")
+
+
+def _hours(d: dict) -> str:
+    s, e = d["start"], d["end"]
+    if d.get("allday") or not isinstance(s, dt.datetime) or not isinstance(e, dt.datetime):
+        return ""
+    return f" ({(e - s).total_seconds() / 3600:.4g} h)"
 
 
 def _clock(d: dict, day) -> str:

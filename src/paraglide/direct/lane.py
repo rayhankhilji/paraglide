@@ -18,12 +18,13 @@ from ..providers.base import Message
 from ..redact import error_text
 from ..sheets import Bad, SHEET_VERBS
 from .. import lookup
+from ..scripting import quoted
 from ..sheets import parse as parse_sheet
 from . import prompt
 from .formula import figures
 from .meant import HALF, ME, OTHER
 from .known import APPS, LETTER, SECTIONS, Known, about, is_news, _plain
-from .orders import VERBS as ORDERS, Orders, Which, Wrong, parse
+from .orders import VERBS as ORDERS, Orders, Which, Wrong, new_id, parse, when
 from .orders import line as order_line
 
 SMALL_LINES = 8  # one under the other, with nothing between them: it is going in circles
@@ -187,7 +188,7 @@ _JUST_SEND = re.compile(
     re.I,
 )
 _DRAFT = re.compile(
-    r"\b(?:draft|help me (?:reply|answer|respond|write)|(?:write|prepare|compose) (?:me )?(?:a|an|the|some) (?:reply|answer|response|mail|e-?mail|message))",
+    r"\b(?:draft|(?:start|begin) (?:me )?(?:a|an|the) (?:new )?(?:mail|e-?mail|message|reply|letter)|help me (?:reply|answer|respond|write)|(?:write|prepare|compose) (?:me )?(?:a|an|the|some) (?:reply|answer|response|mail|e-?mail|message))",
     re.I,
 )
 _SEND = re.compile(r"\b(?:send|sends|sending|text|message|tell|forward|e-?mail (?:it|him|her|them))\b", re.I)
@@ -213,6 +214,28 @@ _SHIFT = re.compile(
     r"\b(?:mov|push|shift|chang|resched|postpon|bring|mak|earlier|later|instead|actually|sorry|no,|not )", re.I
 )
 _COMPARE = re.compile(r"\b(?:compare|versus|vs|pros and cons|difference between)\b", re.I)
+# Taken back without a model: the steps were written down when it was done.
+_UNDO = re.compile(
+    r"\W*(?:(?:no|oh|wait|sorry|please|okay|ok|actually|hey|um|uh)\W+)*(?:undo(?: (?:that|it|this|the last (?:one|thing)))?|(?:take|put) (?:that|it) back(?: (?:the way|how|where|as|like) it was)?|revert (?:that|it))(?: again)?(?:\W+please)?\W*",
+    re.I,
+)
+_IF_FREE = re.compile(
+    r"\b(?:(?:if|when|where|one|time|slot)s? i(?:['’]m| am) free|free means|if (?:i can|nothing|there(?:['’]s| is) nothing|it fits)|works? for me|suits? me|(?:first|next|a) free (?:slot|time|hour|gap)|find (?:me )?(?:a|some) (?:time|slot|gap))\b",
+    re.I,
+)
+_LOOK_AGAIN = re.compile(
+    r"\b(?:(?:look|check|read)(?: \w+){0,2} (?:again|once more)|still (?:right|true|the case|correct)|(?:did|has) (?:that|it|anything|something) changed?|anything new|refresh)\b",
+    re.I,
+)
+_DROP_IT = re.compile(
+    r"\b(?:forget|scrap|drop|never ?mind|cancel|leave) (?:it|that|this|all|about|everything)\b|\bnever ?mind\b|\bdon['’]?t want (?:it|that)\b",
+    re.I,
+)
+_DRAWING = re.compile(
+    r"\b(?:draw|sketch|with a (?:drawing|picture|diagram)|a (?:drawing|diagram|sketch) of)\b(?! (?:up|money|a line under))",
+    re.I,
+)
+_FIX = re.compile(r"\W*(?:no|actually|make|rather|better|instead|sorry|i mean|i meant|at \d)\b", re.I)
 _FILLER = re.compile(r"(?:is there )?(?:what|anything|something) else(?: (?:i can|can i) (?:do|help)[^?]*)?\?$", re.I)
 _OFFER = re.compile(r"\b(?:want (?:me to|an?|the)|(?:shall|should) i|would you like me to)\b[^?]*\?\s*$", re.I)
 # "No, you have the review from 4 to 5, but 2pm itself is free."
@@ -255,6 +278,11 @@ _BRIEF = re.compile(
 )
 _MONEY = re.compile(r"[£$€]\s?(\d[\d,]*(?:\.\d+)?)")
 _SUM = re.compile(r"\{=?\s*([\d.+\-*/() ]+)\}")
+
+
+def takes_back(text: str, known: Known) -> bool:
+    """ "Undo" right after something was done here means that, not the app in front."""
+    return bool(_UNDO.fullmatch(text) and known.undo) and time.monotonic() - known.acted < 300
 
 
 def summed(text: str) -> str:
@@ -506,6 +534,11 @@ class DirectLane:
         self.sections = about(whole) | {
             LETTER_OF[r[0]] for r in re.findall(r"\b[ermnfc]\d+\b", " ".join(a for _, a, _ in s.history[-2:]))
         }
+        if m := re.match(r"[ernfm]\d+", k.it):
+            self.sections.add(LETTER_OF[m[0][0]])
+        if _LOOK_AGAIN.search(text):
+            k.read_at.clear()  # not from memory
+        k.lengths = bool(re.search(r"\bhours?\b|\bhow (?:long|much time)\b", whole, re.I))
         k.clock_times(whole)
         await k.refresh(self.sections, whole)
         await k.people_in(whole)
@@ -514,6 +547,7 @@ class DirectLane:
     async def run(self, text: str, seen: set[str] | None = None) -> RunResult | None:
         """None: this one is for the planner that sees the screen."""
         self.k.busy, self.held = True, ""
+        self.k.turn += 1
         try:
             return await self._run(text)
         finally:
@@ -532,6 +566,10 @@ class DirectLane:
                 self.drop()
                 verdict = text, self.s.judge(b.dialogue[-1][1] if b.dialogue else text, b.dialogue, b._log)
             self.verdict = verdict
+            if _UNDO.fullmatch(text) and self.k.undo and len(b.dialogue) < 2:
+                if feed:
+                    feed.task.cancel()
+                return await self.take_back()
             if not feed:
                 messages = await self.prepare(text, [t for _, t in b.dialogue])
                 while len(b.dialogue) > heard:  # they went on while their things were read
@@ -575,9 +613,10 @@ class DirectLane:
                 elif self.held and not self.failed:
                     await self.speak(self.as_shown(self.held))
                 self.held = ""
-                if not (self.failed or self.learned or more or looked) and self.unsure(text):
+                wish = self.wish(text)
+                if not (self.failed or self.learned or more or looked) and self.unsure(wish):
                     looked = self.over_it = True
-                    messages += [Message("assistant", wrote.strip()), Message("user", self.look_over(text))]
+                    messages += [Message("assistant", wrote.strip()), Message("user", self.look_over(wish))]
                     provider = self.other()
                     continue
                 if not (self.failed or self.learned or more):
@@ -603,10 +642,32 @@ class DirectLane:
         b.confirmed += [f"{d} (ok)" for d in self.did]
         return None
 
+    def wish(self, text: str) -> str:
+        """All they asked for, less what they called off."""
+        said = [text, *(t for who, t in self.b.dialogue if who == "user" and t != text)]
+        off = [n for n, t in enumerate(said) if n and _DROP_IT.search(t)]
+        return ". ".join(said[off[-1] :] if off else said)
+
+    async def take_back(self) -> RunResult:
+        if not await self.for_us("undo"):
+            self.b.aside = True
+            return RunResult("done", "", 1, 0)
+        self.k.ask = self.ask
+        try:
+            plan = self.orders.undo()
+            names = dict.fromkeys(re.findall(r"(?<!\w)['\"]([^'\"]{1,60})['\"]", plan.says))
+            await self.do(plan)
+            await self.speak(f"Taken back: {', '.join(names)}." if names else "Taken back.")
+        except Wrong as exc:
+            self.b._log("direct_undo", failed=str(exc))
+            await self.speak("I can't take that one back.")
+        return self.end("done", "", 1)
+
     async def press(self, lines: list[str], wish: str) -> bool:
         """What a button on a panel does: no model, the same gate. True when all of it ran."""
         b = self.b
         b.task, self.k.ask = wish, self.ask
+        self.k.turn += 1
         self.orders.said = " ".join(q for q, _, _ in self.s.history).lower()
         with b.acting():
             for line in lines:
@@ -648,6 +709,8 @@ class DirectLane:
             self.k.it = f"the open panel {sheet.id} ({sheet.title}){field}"
         elif done:
             self.k.it = ""
+        elif len(talked := self.talked()) == 1:
+            self.k.it = f"{talked[0].ref} {talked[0].data.get('title') or talked[0].data.get('text')!r}, which they just asked about"
         told = " ".join(self.said)
         return RunResult(
             status,
@@ -655,6 +718,15 @@ class DirectLane:
             rounds,
             len(self.did),
         )
+
+    def talked(self) -> list:
+        """What a question and its answer were about."""
+        things = [i for kind in ("calendar", "reminders", "notes") for i in self.k.have(kind)]
+        name = lambda i: str(i.data.get("title") or i.data.get("text") or "").casefold()  # noqa: E731
+        for words in (self.b.task, " ".join(self.said)):
+            if hit := [i for i in things if len(name(i)) > 2 and name(i) in words.casefold()]:
+                return hit
+        return []
 
     # ------------------------------------------------------------- what it is told
     def context(self, text: str) -> str:
@@ -688,7 +760,17 @@ class DirectLane:
             )
         else:
             out.append(f"The user says: {text}")
-            if earlier and self.k.it and len(text) < 90 and re.search(r"\b(?:it|that|this|one)\b", text, re.I):
+            if (
+                earlier
+                and self.k.it
+                and (
+                    len(text) < 90
+                    and re.search(r"\b(?:it|that|this|one)\b", text, re.I)
+                    and not re.search(r"\b(?:first|second|third|middle|last|other|next) one\b", text, re.I)
+                    or len(text) < 40
+                    and _FIX.match(text)
+                )
+            ):
                 out[-1] += f'\n(Here "it" is {self.k.it.split(" (was ")[0]}, unless they plainly mean something else.)'
         if s.just_before:
             out.insert(
@@ -888,6 +970,7 @@ class DirectLane:
                 raise Wrong("they asked for a reminder, not an event: write reminder")
             order = (order[0], spelled(order[1], b.task))
             self.sure(*order)
+            self.free_for(*order)
             if (key := again(*order)) in self.before:
                 return  # done in an earlier round already
             await self.do(await self.orders.plan(*order))
@@ -963,6 +1046,32 @@ class DirectLane:
             self.asked_twice.add(key)
             raise Wrong(f"they did not ask {what}. Leave it out, unless they plainly want it: then write it once more")
 
+    def free_for(self, verb: str, d: dict) -> None:
+        """They want it only when they are free: whether they are is looked up here."""
+        if verb != "event" or not d.get("start") or "taken" in self.asked_twice or not _IF_FREE.search(self.b.task):
+            return
+        old = self.k.items.get(str(d.get("id")))
+        start = when(d["start"])
+        long = dt.timedelta(minutes=int(d.get("minutes") or 60))
+        if old and isinstance(old.data.get("end"), dt.datetime):
+            long = old.data["end"] - old.data["start"]
+        end = when(d["end"], "end") if d.get("end") else start + long
+        for i in self.k.have("calendar"):
+            s, e = i.data["start"], i.data["end"]
+            if (
+                i is not old
+                and not i.data.get("allday")
+                and isinstance(s, dt.datetime)
+                and isinstance(e, dt.datetime)
+                and s < end
+                and start < e
+            ):
+                self.asked_twice.add("taken")
+                raise Wrong(
+                    f"they are not free then: {i.data['title']!r} is from {s:%A %H:%M} to {e:%H:%M}. They want it only "
+                    "when they are free. Do what they asked for in that case, or take a time at which nothing is"
+                )
+
     def claims(self, text: str) -> str:
         """What the sentence calls done although nothing did it, in its own words."""
         if self.failed or self.finds or self.learned or _ASKS.match(self.b.task):
@@ -1024,6 +1133,9 @@ class DirectLane:
         """An order's statements, one after the other, and what it changed."""
         answers = []
         for n, step in enumerate(plan.steps):
+            if plan.made and answers and (made := new_id(answers[0])):
+                made = made if made.isdigit() else quoted(made)
+                step = (step[0], step[1].replace(plan.made, f"(outgoing message id {made})"))
             line = step if isinstance(step, str) else tell(step)
             try:
                 answers.append(await self.direct(line))
@@ -1039,7 +1151,9 @@ class DirectLane:
             plan.after(answers)
         if plan.says:
             self.did.append(plan.says)
-            self.k.undo.append((plan.says, plan.back, getattr(plan, "gone", None)))
+            self.k.acted = time.monotonic()
+        if plan.says and not plan.says.startswith("took back"):
+            self.k.undo.append((plan.says, plan.back, getattr(plan, "gone", None), self.k.turn))
             del self.k.undo[:-20]
 
     # ------------------------------------------------------------- panels, looking
@@ -1269,6 +1383,27 @@ class DirectLane:
             self.asked_twice.add("table")
             return "They asked for a comparison and see none. Compare the two for the usual case, in a table on a panel, with what you know: no city, date or model is needed."
         if (
+            _DRAWING.search(self.b.task)
+            and "drawing" not in self.asked_twice
+            and (self.showed or not self.did)
+            and not any(p["kind"] in ("svg", "chart") for s in self.b.sheets.open.values() for p in s.parts.values())
+        ):
+            self.asked_twice.add("drawing")
+            return "They asked for a drawing and see none. Put one svg part on the panel: shapes, arrows and short labels that show how it works."
+        if any("moved to" in d and re.match(r"f\d", d) for d in self.did) and "files" not in self.asked_twice:
+            self.asked_twice.add("files")
+            asked = {w.rstrip("s") for w in re.findall(r"[a-z\d]{3,}", self.b.task.lower())} - _NO_NAME
+            left = [
+                i
+                for i in self.k.have("files")
+                if i.data["where"].lower() == "desktop"
+                and "older" not in str(i.data["kind"])
+                and asked & {w.rstrip("s") for w in re.findall(r"[a-z\d]{3,}", i.data["name"].lower())}
+            ]
+            if left:
+                names = ", ".join(f"{i.ref} {i.data['name']!r}" for i in left[:12])
+                return f"Still on the desktop: {names}. If what they asked covers one of these, write the order for it, else write the one word: done"
+        if (
             self.did
             and _NEWS_AWAY.search(self.b.task)
             and (left := [i.ref for i in self.k.have("mail") if is_news(i.data)])
@@ -1283,4 +1418,6 @@ class DirectLane:
         return None
 
 
+# Words of a request about files that are no part of a file's name.
+_NO_NAME = set("the and all put into folder file desktop everything with from for called name named move them that this new pdf jpg png txt picture photo image document".split())  # fmt: skip
 LETTER_OF = {v: k for k, v in LETTER.items()}

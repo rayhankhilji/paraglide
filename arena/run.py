@@ -44,6 +44,8 @@ import websockets  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 import tasks  # noqa: E402
+import uses  # noqa: E402, F401
+import wide  # noqa: E402, F401
 from osa import Fail  # noqa: E402
 from ui import Ui  # noqa: E402
 

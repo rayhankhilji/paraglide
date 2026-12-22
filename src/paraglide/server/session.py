@@ -32,7 +32,7 @@ from ..capture.ring import FrameRing
 from ..clock import SessionClock
 from ..commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
-from ..direct.lane import SCREEN, DirectLane, used_apps
+from ..direct.lane import SCREEN, DirectLane, takes_back, used_apps
 from ..direct.meant import meant, second_look
 from ..direct.orders import is_order
 from ..providers import get_provider
@@ -1455,7 +1455,7 @@ class Session:
             )
             if intent is None and (mode or self.mode) != "guide" and self.named_lines(text):
                 intent = instant.Intent("named", text=text)
-            if intent is not None:
+            if intent is not None and not (user and takes_back(text, self.talk.known)):
                 return self.start_instant(text, intent, mode, decider, user=user)
         self.require_key(provider or self.cfg.provider)
         # A scripted planner (fake:demo and friends) replays fixed clicks and
