@@ -18,3 +18,4 @@ dist/
 node_modules/
 desktop/engine/
 desktop/dist/
+arena/results/

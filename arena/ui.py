@@ -98,18 +98,28 @@ class Ui:
                             out += [formula(y, names | {"x": hi}) for y in p["y"] if isinstance(y, str)]
                         except Exception:
                             pass
-                    out += self._numbers_in({k: v for k, v in p.items() if k not in ("id", "digits", "kind", "actions", "after")}, names)
+                    out += self._numbers_in(
+                        {k: v for k, v in p.items() if k not in ("id", "digits", "kind", "actions", "after")}, names
+                    )
         return out
 
     def spoken_numbers(self):
         return self._numbers_in(" ".join(t for _, t in self.said), {})
 
     def fields(self):
-        return {n: v for s in self.sheets.values() for p in s["parts"].values() if p["kind"] == "field" for n, v in [(p["field"], s["values"].get(p["field"], p["value"]))]}
+        return {
+            n: v
+            for s in self.sheets.values()
+            for p in s["parts"].values()
+            if p["kind"] == "field"
+            for n, v in [(p["field"], s["values"].get(p["field"], p["value"]))]
+        }
 
     @staticmethod
     def words(p):
-        return json.dumps({k: v for k, v in p.items() if k not in ("id", "kind", "svg", "digits")}, ensure_ascii=False) + (" " + re.sub(r"<[^>]+>", " ", p["svg"]) if p.get("svg") else "")
+        return json.dumps(
+            {k: v for k, v in p.items() if k not in ("id", "kind", "svg", "digits")}, ensure_ascii=False
+        ) + (" " + re.sub(r"<[^>]+>", " ", p["svg"]) if p.get("svg") else "")
 
     def seen(self):
         return " ".join(s["title"] + " " + " ".join(map(self.words, s["parts"].values())) for s in self.sheets.values())

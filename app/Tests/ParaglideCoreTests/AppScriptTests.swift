@@ -36,7 +36,10 @@ import Testing
     @Test func givesTheAnswerAsOneLine() throws {
         let fake = try script(#"printf '%s\nthen %s' "$3" "$4""#)
         let result = AppScriptRun(app: "Spotify", statement: "play track \"a b\"", osascript: fake).run()
-        #expect(result == .init(answer: "-e then tell application \"Spotify\" to play track \"a b\""))
+        // A line break in a list with texts is kept, the way AppScript writes it: it belongs to a note or a mail.
+        #expect(result == .init(answer: "-e\\nthen tell application \"Spotify\" to play track \"a b\""))
+        let bare = try script(#"printf 'one\ntwo'"#)
+        #expect(AppScriptRun(app: "Spotify", statement: "pause", osascript: bare).run().answer == "one two")
     }
 
     @Test func aLongAnswerDoesNotHangIt() throws {

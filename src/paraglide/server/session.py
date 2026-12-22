@@ -1333,7 +1333,11 @@ class Session:
             self.half = None
         if text.strip().lower().startswith(half[0].strip(" .?!…").lower()):
             return text
-        return half[0].rstrip(" .?!…,") + " " + (text[:1].lower() + text[1:] if text[1:2].islower() and not text.startswith("I ") else text)
+        return (
+            half[0].rstrip(" .?!…,")
+            + " "
+            + (text[:1].lower() + text[1:] if text[1:2].islower() and not text.startswith("I ") else text)
+        )
 
     async def unhalve(self, wait):
         """Nothing more came: that was all they said."""
@@ -1367,9 +1371,15 @@ class Session:
             shown = "; ".join(filter(None, [shown, "music is playing"]))
         shown = "; ".join(filter(None, [shown, *self.talk.known.knows(text)]))
         if order is not None:
-            return asyncio.create_task(second_look(text, get_provider(stronger, self.cfg), order, before, self.just_before, since, log, shown))
+            return asyncio.create_task(
+                second_look(text, get_provider(stronger, self.cfg), order, before, self.just_before, since, log, shown)
+            )
         providers = [get_provider(s.strip(), self.cfg) for s in self.cfg.direct_provider.split(",")]
-        return asyncio.create_task(meant(text, providers, lambda: get_provider(stronger, self.cfg), before, self.just_before, since, log, shown))
+        return asyncio.create_task(
+            meant(
+                text, providers, lambda: get_provider(stronger, self.cfg), before, self.just_before, since, log, shown
+            )
+        )
 
     async def overheard(self, b, text, verdict):
         if await verdict == "other":

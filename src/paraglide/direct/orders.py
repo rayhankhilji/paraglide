@@ -71,7 +71,11 @@ def parse(line: str):
     try:
         d = json.loads(rest, strict=False)
     except ValueError:
-        fixed = re.sub(r"\}\s*[.;,]?\s*$", "}", rest)
+        fixed = re.sub(
+            r'([{,]\s*")(\w+):(-?\d+(?:\.\d+)?|true|false)(?=\s*[,}])',
+            r'\1\2":\3',
+            re.sub(r"\}\s*[.;,]?\s*$", "}", rest),
+        )  # "minutes:60
         try:
             d, end = json.JSONDecoder(strict=False).raw_decode(fixed)
         except ValueError as exc:
@@ -122,8 +126,17 @@ class Orders:
     def things(self, refs, kind) -> list[Item]:
         refs = refs if isinstance(refs, list) else [refs]
         if kind == "mail":
-            groups = {"newsletters": is_news, "newsletter": is_news, "unread": lambda m: not m["read"], "all": lambda m: True}
-            refs = [r for x in refs for r in ([i.ref for i in self.k.have("mail") if groups[x](i.data)] if x in groups else [x])]
+            groups = {
+                "newsletters": is_news,
+                "newsletter": is_news,
+                "unread": lambda m: not m["read"],
+                "all": lambda m: True,
+            }
+            refs = [
+                r
+                for x in refs
+                for r in ([i.ref for i in self.k.have("mail") if groups[x](i.data)] if x in groups else [x])
+            ]
         if not refs:
             raise Wrong("no id given")
         return [self.thing(r, kind) for r in dict.fromkeys(map(str, refs))]
@@ -161,8 +174,18 @@ class Orders:
             # "Clear my afternoon." And a breath later: "Move all of it to Thursday."
             was = gone.data
             start = when(d["start"]) if d.get("start") else was["start"]
-            end = when(d["end"], "end") if d.get("end") else start + (dt.timedelta(minutes=int(d["minutes"])) if d.get("minutes") else was["end"] - was["start"])
-            d = dict(title=was["title"], place=was.get("place") or "", calendar=was.get("calendar") or "", allday=bool(was.get("allday"))) | {k: v for k, v in d.items() if k != "id"}
+            end = (
+                when(d["end"], "end")
+                if d.get("end")
+                else start
+                + (dt.timedelta(minutes=int(d["minutes"])) if d.get("minutes") else was["end"] - was["start"])
+            )
+            d = dict(
+                title=was["title"],
+                place=was.get("place") or "",
+                calendar=was.get("calendar") or "",
+                allday=bool(was.get("allday")),
+            ) | {k: v for k, v in d.items() if k != "id"}
             d |= dict(start=f"{start:%Y-%m-%d %H:%M}", end=f"{end:%Y-%m-%d %H:%M}")
         else:
             gone = None
@@ -174,11 +197,17 @@ class Orders:
         start = when(d["start"])
         if allday:
             start = start.replace(hour=0, minute=0)
-        end = when(d["end"], "end") if d.get("end") else start + (dt.timedelta(days=1) if allday else dt.timedelta(minutes=int(d.get("minutes") or 60)))
+        end = (
+            when(d["end"], "end")
+            if d.get("end")
+            else start + (dt.timedelta(days=1) if allday else dt.timedelta(minutes=int(d.get("minutes") or 60)))
+        )
         if end <= start:
             raise Wrong("the end is not after the start")
         names = [n for n, w in self.k.calendars if w]
-        cal = next((n for n in names if n.casefold() == str(d.get("calendar", "")).casefold()), names[0] if names else None)
+        cal = next(
+            (n for n in names if n.casefold() == str(d.get("calendar", "")).casefold()), names[0] if names else None
+        )
         props = {"summary": quoted(str(d["title"])), "start date": self.at(start), "end date": self.at(end)}
         if allday:
             props["allday event"] = "true"
@@ -187,8 +216,24 @@ class Orders:
         if d.get("notes"):
             props["description"] = quoted(str(d["notes"]))
         target = f"calendar {quoted(cal)}" if cal else "calendar 1"
-        data = dict(title=str(d["title"]), start=start, end=end, allday=allday, place=str(d.get("place") or ""), calendar=cal or "")
-        p = Plan([("Calendar", f"make new event at end of events of {target} with properties {{" + ", ".join(f"{k}:{v}" for k, v in props.items()) + "}")])
+        data = dict(
+            title=str(d["title"]),
+            start=start,
+            end=end,
+            allday=allday,
+            place=str(d.get("place") or ""),
+            calendar=cal or "",
+        )
+        p = Plan(
+            [
+                (
+                    "Calendar",
+                    f"make new event at end of events of {target} with properties {{"
+                    + ", ".join(f"{k}:{v}" for k, v in props.items())
+                    + "}",
+                )
+            ]
+        )
 
         def after(answers):
             if gone is not None:
@@ -212,8 +257,20 @@ class Orders:
                 props |= {"start date": self.at(old["start"]), "end date": self.at(old["end"])}
             if old.get("place"):
                 props["location"] = quoted(old["place"])
-            back = [("Calendar", f"make new event at end of events of calendar {quoted(old['calendar'])} with properties {{" + ", ".join(f"{k}:{v}" for k, v in props.items()) + "}")]
-            return Plan([("Calendar", f"delete {e}")], f"{i.ref} taken out of the calendar: {brief(old)}", back, lambda _: self.k.drop(i.ref))
+            back = [
+                (
+                    "Calendar",
+                    f"make new event at end of events of calendar {quoted(old['calendar'])} with properties {{"
+                    + ", ".join(f"{k}:{v}" for k, v in props.items())
+                    + "}",
+                )
+            ]
+            return Plan(
+                [("Calendar", f"delete {e}")],
+                f"{i.ref} taken out of the calendar: {brief(old)}",
+                back,
+                lambda _: self.k.drop(i.ref),
+            )
         new = dict(old)
         steps, back = [], []
 
@@ -234,7 +291,11 @@ class Orders:
             if not isinstance(s0, dt.datetime) or not isinstance(e0, dt.datetime):
                 raise Wrong("its times could not be read, so it cannot be moved")
             s1 = when(d["start"]) if d.get("start") else s0
-            e1 = when(d["end"], "end") if d.get("end") else s1 + (dt.timedelta(minutes=int(d["minutes"])) if d.get("minutes") else e0 - s0)
+            e1 = (
+                when(d["end"], "end")
+                if d.get("end")
+                else s1 + (dt.timedelta(minutes=int(d["minutes"])) if d.get("minutes") else e0 - s0)
+            )
             if e1 <= s1:
                 e1 = s1 + (e0 - s0)
             new |= dict(start=s1, end=e1)
@@ -262,7 +323,11 @@ class Orders:
         if gone is not None and gone.kind == "reminders":
             was = gone.data
             due = was.get("due")
-            d = dict(text=was["text"], notes=was.get("notes") or "") | (dict(due=f"{due:%Y-%m-%d %H:%M}") if isinstance(due, dt.datetime) else {}) | {k: v for k, v in d.items() if k != "id"}
+            d = (
+                dict(text=was["text"], notes=was.get("notes") or "")
+                | (dict(due=f"{due:%Y-%m-%d %H:%M}") if isinstance(due, dt.datetime) else {})
+                | {k: v for k, v in d.items() if k != "id"}
+            )
         else:
             gone = None
         due = when(d["due"], "due") if d.get("due") else None
@@ -276,7 +341,16 @@ class Orders:
                 props["body"] = quoted(str(d["notes"]))
             where = f" at end of reminders of list {quoted(str(d['list']))}" if d.get("list") else ""
             data = dict(text=str(d["text"]), due=due, notes=str(d.get("notes") or ""), done=False)
-            p = Plan([("Reminders", f"make new reminder{where} with properties {{" + ", ".join(f"{k}:{v}" for k, v in props.items()) + "}")])
+            p = Plan(
+                [
+                    (
+                        "Reminders",
+                        f"make new reminder{where} with properties {{"
+                        + ", ".join(f"{k}:{v}" for k, v in props.items())
+                        + "}",
+                    )
+                ]
+            )
             if where:
                 p.otherwise[0] = ("Reminders", p.steps[0][1].replace(where, ""))
 
@@ -298,7 +372,9 @@ class Orders:
             r = f"(first reminder whose id is {quoted(i.id)})"
             if d.get("gone") is True:
                 steps.append(("Reminders", f"delete {r}"))
-                props = f"name:{quoted(i.data['text'])}" + (f", due date:{self.at(i.data['due'])}" if isinstance(i.data.get("due"), dt.datetime) else "")
+                props = f"name:{quoted(i.data['text'])}" + (
+                    f", due date:{self.at(i.data['due'])}" if isinstance(i.data.get("due"), dt.datetime) else ""
+                )
                 back.append(("Reminders", f"make new reminder with properties {{{props}}}"))
                 says.append(f"{i.ref} deleted: {i.data['text']!r}")
                 continue
@@ -313,7 +389,12 @@ class Orders:
             if "due" in d:
                 steps.append(("Reminders", f"set due date of {r} to {self.at(due) if due else 'missing value'}"))
                 was = i.data.get("due")
-                back.append(("Reminders", f"set due date of {r} to {self.at(was) if isinstance(was, dt.datetime) else 'missing value'}"))
+                back.append(
+                    (
+                        "Reminders",
+                        f"set due date of {r} to {self.at(was) if isinstance(was, dt.datetime) else 'missing value'}",
+                    )
+                )
                 says.append(f"{i.ref} is due {due:%a %d %b %H:%M}" if due else f"{i.ref} has no date now")
         if not steps:
             raise Wrong("nothing to change was given")
@@ -322,7 +403,11 @@ class Orders:
             for i in items:
                 if d.get("gone") is True:
                     self.k.drop(i.ref)
-                i.data |= {k: v for k, v in dict(text=d.get("text"), due=due, done=d.get("done")).items() if k in d and v is not None}
+                i.data |= {
+                    k: v
+                    for k, v in dict(text=d.get("text"), due=due, done=d.get("done")).items()
+                    if k in d and v is not None
+                }
 
         def restore(_):
             for i in items:
@@ -340,7 +425,9 @@ class Orders:
                 raise Wrong("a new note needs title and text")
             title = title or text.split("\n")[0][:60]
             data = dict(title=title, text=text)
-            p = Plan([("Notes", f"make new note with properties {{name:{quoted(title)}, body:{quoted(body_html(text))}}}")])
+            p = Plan(
+                [("Notes", f"make new note with properties {{name:{quoted(title)}, body:{quoted(body_html(text))}}}")]
+            )
 
             def after(answers):
                 i = self.k.put("notes", new_id(answers[0]), data)
@@ -353,10 +440,18 @@ class Orders:
         i = self.thing(d["id"], "notes")
         n = f"note id {quoted(i.id)}"
         if d.get("gone") is True:
-            return Plan([("Notes", f"delete {n}")], f"{i.ref} deleted: note {i.data['title']!r}", [], lambda _: self.k.drop(i.ref))
+            return Plan(
+                [("Notes", f"delete {n}")],
+                f"{i.ref} deleted: note {i.data['title']!r}",
+                [],
+                lambda _: self.k.drop(i.ref),
+            )
         if d.get("add"):
             more = quoted("<div>" + body_html(str(d["add"])) + "</div>")
-            p = Plan([("Notes", f"set body of {n} to (body of {n}) & {more}")], f"{i.ref} {i.data['title']!r} has more: {str(d['add'])[:80]!r}")
+            p = Plan(
+                [("Notes", f"set body of {n} to (body of {n}) & {more}")],
+                f"{i.ref} {i.data['title']!r} has more: {str(d['add'])[:80]!r}",
+            )
             if i.data.get("text") is not None:
                 i.data["text"] = f"{i.data['text']}\n{d['add']}"
             return p
@@ -365,7 +460,11 @@ class Orders:
         title = str(d.get("title") or i.data["title"])
         if "text" not in d and i.data.get("text") is None:
             await self.k.note_text(i)
-        text = str(d["text"]) if "text" in d else re.sub(rf"^{re.escape(i.data['title'])}\n?", "", i.data.get("text") or "")
+        text = (
+            str(d["text"])
+            if "text" in d
+            else re.sub(rf"^{re.escape(i.data['title'])}\n?", "", i.data.get("text") or "")
+        )
         if text.split("\n")[0].strip() == title:
             text = text.partition("\n")[2]
         new = "<div><b>" + html.escape(title, quote=False) + "</b></div><div>" + body_html(text) + "</div>"
@@ -389,7 +488,9 @@ class Orders:
         m = re.search(r"<([^>]+)>", who)
         plain = m[1] if m else who
         if by == "emails" and _ADDRESS.match(plain):
-            seen = {i.data["address"].lower() for i in self.k.items.values() if i.kind == "mail"} | {a.lower() for i in self.k.items.values() if i.kind == "people" for a in i.data["emails"]}
+            seen = {i.data["address"].lower() for i in self.k.items.values() if i.kind == "mail"} | {
+                a.lower() for i in self.k.items.values() if i.kind == "people" for a in i.data["emails"]
+            }
             if plain.lower() in seen or plain.lower() in self.said:
                 return plain, plain
             who = re.split(r"[@._]", plain)[0]
@@ -400,11 +501,17 @@ class Orders:
         except LookupError as exc:
             raise Wrong(f"Contacts could not be read: {exc}") from None
         if by == "emails" and not found:
-            mails = {i.data["address"]: i.data["sender"] for i in self.k.items.values() if i.kind == "mail" and who.casefold() in i.data["sender"].casefold()}
+            mails = {
+                i.data["address"]: i.data["sender"]
+                for i in self.k.items.values()
+                if i.kind == "mail" and who.casefold() in i.data["sender"].casefold()
+            }
             if len(mails) == 1:
                 return next(iter(mails.items()))
         if not found:
-            raise Wrong(f"nobody called {who!r} with {'a mail address' if by == 'emails' else 'a number'} is in Contacts: ask the user for it")
+            raise Wrong(
+                f"nobody called {who!r} with {'a mail address' if by == 'emails' else 'a number'} is in Contacts: ask the user for it"
+            )
         if len({p.data[by][0] for p in found}) > 1:
             raise Which(who, found)
         return found[0].data[by][0], found[0].data["name"]
@@ -422,15 +529,34 @@ class Orders:
             raise Wrong("a mail needs to, or re with the mail it answers")
         to = d.get("to") or re_.ref
         people = [await self.reach(w, "emails") for w in (to if isinstance(to, list) else [to])]
-        cc = [await self.reach(w, "emails") for w in (d["cc"] if isinstance(d.get("cc"), list) else [d["cc"]])] if d.get("cc") else []
+        cc = (
+            [await self.reach(w, "emails") for w in (d["cc"] if isinstance(d.get("cc"), list) else [d["cc"]])]
+            if d.get("cc")
+            else []
+        )
         subject = str(d.get("subject") or "").strip()
         if not subject:
-            subject = re.sub(r"^(?:re:\s*)*", "Re: ", re_.data["subject"], flags=re.I) if re_ else str(d["text"]).strip().split("\n")[0][:60]
+            subject = (
+                re.sub(r"^(?:re:\s*)*", "Re: ", re_.data["subject"], flags=re.I)
+                if re_
+                else str(d["text"]).strip().split("\n")[0][:60]
+            )
         s = quoted(subject)
         first = f"(first outgoing message whose subject is {s})"
-        steps = [("Mail", f"make new outgoing message with properties {{subject:{s}, content:{quoted(str(d['text']))}, visible:false}}")]
+        steps = [
+            (
+                "Mail",
+                f"make new outgoing message with properties {{subject:{s}, content:{quoted(str(d['text']))}, visible:false}}",
+            )
+        ]
         for kind, who in (("to", people), ("cc", cc)):
-            steps += [("Mail", f"make new {kind} recipient at end of {kind} recipients of {first} with properties {{address:{quoted(a)}}}") for a, _ in who]
+            steps += [
+                (
+                    "Mail",
+                    f"make new {kind} recipient at end of {kind} recipients of {first} with properties {{address:{quoted(a)}}}",
+                )
+                for a, _ in who
+            ]
         steps.append(("Mail", f"send {first}"))
         return Plan(steps, f"mail sent to {', '.join(n for _, n in people)}: {subject!r}")
 
@@ -477,7 +603,9 @@ class Orders:
             raise Wrong(f"Mail could not be read: {exc}") from None
         accounts, boxes = (got[0], got[1]) if isinstance(got, list) and len(got) == 2 else ([], [])
         accounts = accounts if isinstance(accounts, list) else [accounts]
-        want = [name.lower()] + (["archive", "all mail", "[gmail]/all mail", "archiv", "archives"] if name.lower() == "archive" else [])
+        want = [name.lower()] + (
+            ["archive", "all mail", "[gmail]/all mail", "archiv", "archives"] if name.lower() == "archive" else []
+        )
         for w in want:
             for account, names in zip(accounts, boxes):
                 for b in names if isinstance(names, list) else [names]:
@@ -503,24 +631,49 @@ class Orders:
         name = str(d.get("name") or "").strip()
         if not name or re.search(r"[:/]", name):
             raise Wrong("a folder needs a name without : and /")
-        i = self.k.item("files", f"item {quoted(name)} of desktop", dict(name=name, place="desktop", where="desktop", kind="Folder"))
-        return Plan([("Finder", f"make new folder at desktop with properties {{name:{quoted(name)}}}")], f"{i.ref} folder {name!r} made", [("Finder", f"delete folder {quoted(name)} of desktop")], lambda _: self.k.put("files", i.id, i.data))
+        i = self.k.item(
+            "files", f"item {quoted(name)} of desktop", dict(name=name, place="desktop", where="desktop", kind="Folder")
+        )
+        return Plan(
+            [("Finder", f"make new folder at desktop with properties {{name:{quoted(name)}}}")],
+            f"{i.ref} folder {name!r} made",
+            [("Finder", f"delete folder {quoted(name)} of desktop")],
+            lambda _: self.k.put("files", i.id, i.data),
+        )
 
     async def file(self, d) -> Plan:
         if isinstance(d.get("names"), dict) and d["names"]:
-            plans = [self._rename(self.thing(r, "files"), str(n)) for r, n in d["names"].items()]
+            mine = {self.thing(r, "files").ref: str(n) for r, n in d["names"].items()}
+            bare = lambda n: re.sub(r"\.\w{1,5}$", "", n).casefold()  # noqa: E731
+            kept = [bare(i.data["name"]) for i in self.k.have("files") if i.ref not in mine]
+            new = [bare(n) for n in mine.values()]
+            if twice := sorted({n for n in new if (kept + new).count(n) > 1}):
+                raise Wrong(
+                    f"two files would be called {', '.join(twice)}: every file gets a name of its own. Write all the names again"
+                )
+            plans = [self._rename(self.thing(r, "files"), n) for r, n in mine.items()]
 
             def after(a):
                 for p in plans:
                     p.after(a)
 
-            out = Plan([s for p in plans for s in p.steps], f"{len(plans)} files renamed", [s for p in reversed(plans) for s in p.back], after)
+            out = Plan(
+                [s for p in plans for s in p.steps],
+                f"{len(plans)} files renamed",
+                [s for p in reversed(plans) for s in p.back],
+                after,
+            )
             out.gone = lambda _: self.k.read_at.pop("files", None)
             return out
         items = self.things(d.get("id"), "files")
         what = items[0].id if len(items) == 1 else "{" + ", ".join(i.id for i in items) + "}"
         if d.get("gone") is True:
-            return Plan([("Finder", f"delete {what}")], f"{len(items)} in the bin: {', '.join(i.data['name'] for i in items[:4])}", [], lambda _: [self.k.drop(i.ref) for i in items])
+            return Plan(
+                [("Finder", f"delete {what}")],
+                f"{len(items)} in the bin: {', '.join(i.data['name'] for i in items[:4])}",
+                [],
+                lambda _: [self.k.drop(i.ref) for i in items],
+            )
         if d.get("name"):
             if len(items) > 1:
                 raise Wrong('several files get their names with "names":{"f1":"...","f2":"..."}')
@@ -541,8 +694,19 @@ class Orders:
         if there is not None or steps:
             target = f"folder {quoted(name)} of desktop"
         steps.append(("Finder", f"move {what} to {target}"))
-        back = [("Finder", f"move item {quoted(i.data['name'])} of {target} to {'desktop' if i.data['place'] == 'desktop' else i.data['place']}") for i in items]
-        p = Plan(steps, f"{len(items)} moved to {name}", back, lambda _: ([self.k.drop(i.ref) for i in items], self.k.read_at.pop("files", None)))
+        back = [
+            (
+                "Finder",
+                f"move item {quoted(i.data['name'])} of {target} to {'desktop' if i.data['place'] == 'desktop' else i.data['place']}",
+            )
+            for i in items
+        ]
+        p = Plan(
+            steps,
+            f"{len(items)} moved to {name}",
+            back,
+            lambda _: ([self.k.drop(i.ref) for i in items], self.k.read_at.pop("files", None)),
+        )
         p.gone = lambda _: self.k.read_at.pop("files", None)
         return p
 
@@ -562,19 +726,31 @@ class Orders:
         def restore(_):
             i.id, i.data = was, {**i.data, "name": old}
 
-        p = Plan([("Finder", f"set name of {was} to {quoted(name)}")], f"{i.ref} {old!r} is now called {name!r}", [("Finder", f"set name of {now} to {quoted(old)}")], after)
+        p = Plan(
+            [("Finder", f"set name of {was} to {quoted(name)}")],
+            f"{i.ref} {old!r} is now called {name!r}",
+            [("Finder", f"set name of {now} to {quoted(old)}")],
+            after,
+        )
         p.gone = restore
         return p
 
     # ------------------------------------------------------------- music
     async def music(self, d) -> Plan:
         m = self.k.music or {}
-        app = {"spotify": "Spotify", "music": "Music", "apple music": "Music"}.get(str(d.get("app") or "").lower()) or m.get("app") or "Spotify"
+        app = (
+            {"spotify": "Spotify", "music": "Music", "apple music": "Music"}.get(str(d.get("app") or "").lower())
+            or m.get("app")
+            or "Spotify"
+        )
         if d.get("play"):
             words = " ".join(str(d["play"]).split())
             if app == "Spotify":
                 return Plan([f'play {json.dumps(words, ensure_ascii=False)} in "Spotify"'], "")
-            return Plan([("Music", f"play (first track of library playlist 1 whose name contains {quoted(words)})")], f"{app} plays {words}")
+            return Plan(
+                [("Music", f"play (first track of library playlist 1 whose name contains {quoted(words)})")],
+                f"{app} plays {words}",
+            )
         steps, back, says = [], [], []
         if "volume" in d:
             try:
@@ -586,13 +762,30 @@ class Orders:
                 back.append((app, f"set sound volume to {m['volume']}"))
             says.append(f"volume {v}")
         if d.get("do"):
-            verb = {"next": "next track", "skip": "next track", "previous": "previous track", "pause": "pause", "stop": "pause", "play": "play", "resume": "play"}.get(str(d["do"]).lower())
+            verb = {
+                "next": "next track",
+                "skip": "next track",
+                "previous": "previous track",
+                "pause": "pause",
+                "stop": "pause",
+                "play": "play",
+                "resume": "play",
+            }.get(str(d["do"]).lower())
             if verb is None:
                 raise Wrong("do is next, previous, pause or play")
             steps.append((app, verb))
-            opposite = {"next track": "previous track", "previous track": "next track", "pause": "play", "play": "pause"}[verb]
+            opposite = {
+                "next track": "previous track",
+                "previous track": "next track",
+                "pause": "play",
+                "play": "pause",
+            }[verb]
             back.append((app, opposite))
-            says.append({"next track": "next song", "previous track": "the song before", "pause": "paused", "play": "playing"}[verb])
+            says.append(
+                {"next track": "next song", "previous track": "the song before", "pause": "paused", "play": "playing"}[
+                    verb
+                ]
+            )
         if not steps:
             raise Wrong("nothing to do was given: do, volume or play")
 

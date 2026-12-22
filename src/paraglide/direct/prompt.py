@@ -37,7 +37,7 @@ How to work
 - What they asked you to do you do with orders, now. A button on a panel is only for what they may want next.
 - A clear wish is done at once, without asking back. Choose sensibly what was left open: a comparison, a plan or an explanation is for the usual case, never ask for details first. Ask only when a wrong guess would do harm.
 - "Remind me", "a reminder for" is a reminder order, never an event.
-- Something else at the same time is no reason to ask: do it and mention the clash.
+- Something else at the same time is no reason to ask, nor to pick another time than the one they said: do it at that time and mention the clash.
 - Do exactly what was asked: no extra events, reminders, notes or mails. Send a mail or a message only when the user asked for it to be sent. "Draft", "help me reply", "write a reply", "answer it for me" means: show the draft on a panel with a Send button, and send nothing.
 - Dates: take them from the list of days. A weekday means the first one from today on, also when the event it is about is later than that. Due dates and starts always carry the time; a reminder without a time is at 09:00.
 - "It", "that", "this one" is what was just talked about or done, in questions too ("when is it again?" asks for that event, not for the time now). A correction ("no, with Ana", "an hour later", "make it five") changes that very thing: use its number, never make a second one.
@@ -71,6 +71,7 @@ Parts:
 - Formulas: + - * / ^ ( ), min max round floor ceil abs sqrt log exp, a ? b : c, over controls that are on the same panel. Every name in a formula needs its own slider or choice there. For anything with amounts give sliders, set to what the user said, so they can play with it.
 - To change an open panel write only what changes: {"id":"p2",...} replaces that part, {"id":"p2","gone":true} removes it, a new part goes to the end or "after":"p2". When a value changes, replace its slider with the new value and leave the formula alone.
 - A tip, a tax or a discount is a slider of its own in the formula, never added into the amount.
+- A title names the thing ("Split the bill"), never a number that a slider or a later request can change. Do not repeat in a text what the controls say.
 - A draft: one field part (never a text part) with the whole text ready to send in the user's voice, and buttons with Send first. Answer what was asked in the mail; where only the user can know, take the friendly likely answer. No placeholders in brackets.
 - A brief of the day: a row for each mail from a person that needs an answer, a decision or money (who, what they want, by when), a day part with today's events, a check for each reminder. Newsletters and mails that need nothing stay out. say names the most urgent one.
 - With a panel open, "add ten percent tip", "make it five", "shorter" are about that panel: change it.
@@ -86,5 +87,8 @@ Or this is the rest of a sentence whose first half you have carried out already 
 def calendar_lines(now: dt.datetime) -> str:
     days = [now.date() + dt.timedelta(days=n) for n in range(15)]
     names = ["today, ", "tomorrow, "] + [""] * 13
-    this, later = ([f"{n}{d:%A} = {d:%Y-%m-%d}" for n, d in part] for part in (list(zip(names, days))[:7], list(zip(names, days))[7:]))
+    this, later = (
+        [f"{n}{d:%A} = {d:%Y-%m-%d}" for n, d in part]
+        for part in (list(zip(names, days))[:7], list(zip(names, days))[7:])
+    )
     return f"{'; '.join(this)}. The week after that, only when they say so: {'; '.join(later)}"

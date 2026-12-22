@@ -21,7 +21,7 @@ Paraglide is the part of EcoGPT that uses your computer. Press **⌃Space** and 
 
 Then keep going: "make it shorter", "drop the invoice one", "now the other one". Buttons and sliders on a panel work at once, without asking the model again.
 
-The bar opens listening. Start typing instead and it becomes a text box. What you say is answered aloud; what you type is answered silently. For hands-free, press **⌃⇧Space** and talk; say "goodbye" when you're finished.
+The bar opens listening. Start typing instead and it becomes a text box. What you say is answered aloud; what you type is answered silently. For hands-free, press **⌃⇧Space** and talk. It leaves alone what you say to other people, waits when you stop in the middle of a sentence, and goes quiet when you talk over it. Say "goodbye" when you're finished.
 
 ## How it gets things done
 
@@ -71,14 +71,20 @@ From when you begin to ask until the task ends, the company whose key you use re
 
 ## How well it works
 
-Eleven everyday tasks on test pages (mail, calendar, shop, files, video, drawing), four runs each, with live models:
+We put it to work on made-up Macs with live models, and code checks what is left on them: the right event at the right time, the mail to the right person, nothing else touched. Balanced, December 2026:
 
-| Speed | Finished | Median time |
-|---|---|---|
-| Balanced | 44 of 44 | 8.0 s |
-| Fast | 40 of 44 | 7.5 s |
+| | Runs | Right | Median | Slowest tenth |
+|---|---|---|---|---|
+| Typed | 1,092 | 99.2% | 1.0 s | 2.2 s |
+| Spoken, hands-free, with other people talking in the room | 819 | 97.9% | 1.8 s from the last word to the first sound | 3.0 s |
 
-These pages are simpler than most real apps, and the runs used a browser on Linux. Expect lower numbers on your own Mac.
+On 182 of the typed runs we also graded the version before this one. It took 6.7 s where this one takes 0.9 s, and got 92% right where this one gets 98%.
+
+A whole day of requests in one go is the hardest: 11 of 12 typed, 4 of 9 spoken. One slip fails the day.
+
+What needs the screen is slower. Eleven everyday tasks on test pages finished 44 of 44 times, with a median of 8 seconds.
+
+The Macs were made up, the voices synthetic and the apps simulated, so expect lower numbers on yours. [`arena/`](arena/README.md) has the tasks, and runs them again.
 
 ## The engine by itself
 

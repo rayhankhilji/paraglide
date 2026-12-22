@@ -12,7 +12,22 @@ def _halfup(v, d=0):
     return math.floor(v * 10**d + 0.5) / 10**d
 
 
-WORKS = dict(min=min, max=max, round=_halfup, floor=math.floor, ceil=math.ceil, abs=abs, sqrt=math.sqrt, log=math.log, log10=math.log10, exp=math.exp, pow=pow, sin=math.sin, cos=math.cos, tan=math.tan)
+WORKS = dict(
+    min=min,
+    max=max,
+    round=_halfup,
+    floor=math.floor,
+    ceil=math.ceil,
+    abs=abs,
+    sqrt=math.sqrt,
+    log=math.log,
+    log10=math.log10,
+    exp=math.exp,
+    pow=pow,
+    sin=math.sin,
+    cos=math.cos,
+    tan=math.tan,
+)
 RANK = {"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "+": 5, "-": 5, "*": 6, "/": 6, "%": 6}
 DO = {"||": lambda a, b: a or b, "&&": lambda a, b: a and b, "==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b, ">": lambda a, b: a > b, "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b, "+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b, "/": lambda a, b: a / b, "%": math.fmod}  # fmt: skip
 

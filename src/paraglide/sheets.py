@@ -214,6 +214,9 @@ def clean(d: dict) -> dict:
         for k in ("before", "after"):
             if k in d:
                 out[k] = _text(d[k], 20)
+        if (sign := out.get("after", "").strip()) in ("£", "$", "€", "¥", "₹"):
+            out.pop("after")
+            out["before"] = sign
     elif kind == "choice":
         out["choice"] = _name(v)
         options = d.get("options")
@@ -260,7 +263,9 @@ def parse(verb: str, rest: str) -> dict | str:
         if m is None:
             return 'write show name "Title"'
         title = json.loads(m[2]) if _json_ok(m[2]) else m[2][1:-1]
-        name = next((n for n in (m[1], m[3]) if n and n not in ("name", "panel", "title")), None) or re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:24].strip("-")
+        name = next((n for n in (m[1], m[3]) if n and n not in ("name", "panel", "title")), None) or re.sub(
+            r"[^a-z0-9]+", "-", title.lower()
+        ).strip("-")[:24].strip("-")
         return {"id": name if ID.match(name) else "panel", "title": _text(title, 120)}
     if verb == "hide":
         name = re.sub(r"^name\s+", "", rest).lstrip("@").strip('" ')
@@ -273,7 +278,17 @@ def parse(verb: str, rest: str) -> dict | str:
     try:
         d = json.loads(rest)
     except ValueError as exc:
-        return f"a part is one line of JSON ({str(exc)[:80]})"
+        # The slips quick models make: a row of a table without its [, a number
+        # behind a key without its closing quote.
+        fixed = (
+            re.sub(r'\],\s*(?="[^"]*"\s*,)', "],[", rest)
+            if '"table"' in rest
+            else re.sub(r'([{,]\s*")(\w+):(-?\d+(?:\.\d+)?|true|false)(?=\s*[,}])', r'\1\2":\3', rest)
+        )
+        try:
+            d = json.loads(fixed)
+        except ValueError:
+            return f"a part is one line of JSON ({str(exc)[:80]})"
     return {"part": d} if isinstance(d, dict) else "a part is one JSON object"
 
 
@@ -385,6 +400,20 @@ class Sheets:
             del sheet.parts[key]
             return {"op": "gone", "id": sheet.id, "part": {"id": key}}
         part = clean(d)
+        if key is None:
+            # The same button written again takes the old one's place: two Sends
+            # side by side would send two different texts.
+            names = (
+                {a["label"] for a in part.get("actions", ()) if a.get("main")} if part["kind"] == "buttons" else set()
+            )
+            key = next(
+                (
+                    k
+                    for k, p in sheet.parts.items()
+                    if names and p["kind"] == "buttons" and names & {a["label"] for a in p["actions"]}
+                ),
+                None,
+            )
         if key is None:
             sheet.counted += 1
             key = f"p{sheet.counted}"

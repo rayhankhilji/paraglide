@@ -11,7 +11,15 @@ FIRST = "Sam Priya Ana Tom Lena Marcus Yuki Omar Nina Felix Chloe Diego Hana Osc
 LAST = "Chen Nair Lopez Becker Okafor Tanaka Haddad Weber Moreau Silva Larsen Novak Costa Meyer Doyle Rossi Kaur Lindt Park Mensah Olsen Iyer Quinn Vogel Ito Marsh".split()
 SHOPS = "Cloudhost Brightgas Northline Papertrail Aquaflow Voltix Telora Homeloop".split()
 NEWS = [("Medium Daily", "10 habits of great founders"), ("Runner's Digest", "Five shoes for wet days"), ("Design Weekly", "The best grids of the year"), ("Shopkart", "48 hours: up to 60% off"), ("Travelzip", "Flights from £19"), ("Foodie Letter", "Soups for cold evenings"), ("Techwire", "What we know about the new chips"), ("Gymbox", "New classes in January")]  # fmt: skip
-SONGS = [("Africa", "TOTO"), ("Dreams", "Fleetwood Mac"), ("Hello", "Adele"), ("Clocks", "Coldplay"), ("Valerie", "Amy Winehouse"), ("Redbone", "Childish Gambino"), ("Yellow", "Coldplay")]
+SONGS = [
+    ("Africa", "TOTO"),
+    ("Dreams", "Fleetwood Mac"),
+    ("Hello", "Adele"),
+    ("Clocks", "Coldplay"),
+    ("Valerie", "Amy Winehouse"),
+    ("Redbone", "Childish Gambino"),
+    ("Yellow", "Coldplay"),
+]
 DAY = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()
 
 
@@ -24,7 +32,13 @@ class World:
         firsts, lasts = r.sample(FIRST, 9), r.sample(LAST, 9)
         self.people = []
         for f, l in zip(firsts, lasts):
-            p = dict(first=f, last=l, name=f"{f} {l}", email=f"{f.lower()}@{r.choice(['northlight', 'harbor', 'elm'])}.example", phone=f"+44 7700 {r.randint(900000, 999999)}")
+            p = dict(
+                first=f,
+                last=l,
+                name=f"{f} {l}",
+                email=f"{f.lower()}@{r.choice(['northlight', 'harbor', 'elm'])}.example",
+                phone=f"+44 7700 {r.randint(900000, 999999)}",
+            )
             m.person(f, l, p["email"], p["phone"])
             self.people.append(p)
         for app in ("Spotify", "Music"):
@@ -46,38 +60,132 @@ class World:
 
     def newsletters(self, n):
         for name, subj in self.rng.sample(NEWS, n):
-            self.mac.mail(f"{name} <news@{name.split()[0].lower().strip(chr(39))}.example>", subj, "Read it in your browser. Unsubscribe here.", self.now - dt.timedelta(hours=self.rng.uniform(1, 70)), read=self.rng.random() < 0.4)
+            self.mac.mail(
+                f"{name} <news@{name.split()[0].lower().strip(chr(39))}.example>",
+                subj,
+                "Read it in your browser. Unsubscribe here.",
+                self.now - dt.timedelta(hours=self.rng.uniform(1, 70)),
+                read=self.rng.random() < 0.4,
+            )
 
     def mail_from(self, p, subject, content, hours=None, read=False):
-        self.mac.mail(f"{p['name']} <{p['email']}>", subject, content, self.now - dt.timedelta(hours=hours or self.rng.uniform(0.3, 20)), read=read)
+        self.mac.mail(
+            f"{p['name']} <{p['email']}>",
+            subject,
+            content,
+            self.now - dt.timedelta(hours=hours or self.rng.uniform(0.3, 20)),
+            read=read,
+        )
 
     def bill(self, shop, amount, due, hours=None):
         no = f"INV-{self.rng.randint(1000, 9999)}"
-        self.mac.mail(f"{shop} Billing <billing@{shop.lower()}.example>", f"Invoice {no}", f"Your invoice {no} over £{amount:.2f} is due on {due.day} {due:%B %Y}. Thank you.", self.now - dt.timedelta(hours=hours or self.rng.uniform(1, 40)))
+        self.mac.mail(
+            f"{shop} Billing <billing@{shop.lower()}.example>",
+            f"Invoice {no}",
+            f"Your invoice {no} over £{amount:.2f} is due on {due.day} {due:%B %Y}. Thank you.",
+            self.now - dt.timedelta(hours=hours or self.rng.uniform(1, 40)),
+        )
         return no
 
     def usual(self, mails=5, events=4, tasks=3):
         """Everything that is just there."""
         r = self.rng
         self.newsletters(min(8, mails))
-        chat = [("Photos from the trip", "Here are the photos I promised. No need to reply."), ("Parking", "Just so you know, the car park is closed next week."), ("Thanks!", "Thanks again for your help yesterday."), ("Minutes", "Minutes of the last meeting are in the shared folder. Nothing to do for you.")]
+        chat = [
+            ("Photos from the trip", "Here are the photos I promised. No need to reply."),
+            ("Parking", "Just so you know, the car park is closed next week."),
+            ("Thanks!", "Thanks again for your help yesterday."),
+            ("Minutes", "Minutes of the last meeting are in the shared folder. Nothing to do for you."),
+        ]
         for p, (s, c) in zip(self.people[5:], r.sample(chat, min(3, mails))):
             self.mail_from(p, s, c, r.uniform(20, 70), read=True)
         if mails > 4:  # an inbox goes back a long way
             for k in range(24):
                 p = r.choice(self.people[4:])
-                self.mail_from(p, r.choice(["Re: Plans", "Notes from Tuesday", "Holiday pictures", "Re: Invoice question", "Hello from the coast", "Re: Desk move", "Reading list"]), r.choice(["All sorted, thank you!", "That was fun, let's do it again.", "Got it, thanks.", "See you there!"]), 90 + 26 * k, read=True)
-        names = ["Standup", "Design crit", "Budget review", "Gym", "Dentist", "Yoga", "Piano lesson", "Team lunch", "Planning"]
+                self.mail_from(
+                    p,
+                    r.choice(
+                        [
+                            "Re: Plans",
+                            "Notes from Tuesday",
+                            "Holiday pictures",
+                            "Re: Invoice question",
+                            "Hello from the coast",
+                            "Re: Desk move",
+                            "Reading list",
+                        ]
+                    ),
+                    r.choice(
+                        [
+                            "All sorted, thank you!",
+                            "That was fun, let's do it again.",
+                            "Got it, thanks.",
+                            "See you there!",
+                        ]
+                    ),
+                    90 + 26 * k,
+                    read=True,
+                )
+        names = [
+            "Standup",
+            "Design crit",
+            "Budget review",
+            "Gym",
+            "Dentist",
+            "Yoga",
+            "Piano lesson",
+            "Team lunch",
+            "Planning",
+        ]
         for n in r.sample(names, events):
             d, h = r.randint(0, 5), r.choice([9, 10, 11, 14, 15, 16, 17])
-            self.mac.event("Home" if n in ("Gym", "Dentist", "Yoga", "Piano lesson") else "Work", n, self.day(d, h), self.day(d, h + 1))
-        for n in r.sample(["Book train to Leeds", "Buy a gift for Hana", "Water the plants", "Renew passport", "Return library books", "Call the bank"], tasks):
+            self.mac.event(
+                "Home" if n in ("Gym", "Dentist", "Yoga", "Piano lesson") else "Work",
+                n,
+                self.day(d, h),
+                self.day(d, h + 1),
+            )
+        for n in r.sample(
+            [
+                "Book train to Leeds",
+                "Buy a gift for Hana",
+                "Water the plants",
+                "Renew passport",
+                "Return library books",
+                "Call the bank",
+            ],
+            tasks,
+        ):
             self.mac.reminder(n, r.choice([None, self.day(r.randint(0, 4), 18)]))
-        for n, b in r.sample([("Shopping", "milk<br>eggs<br>bread"), ("Wifi", "Network: Fig, password on the router"), ("Books to read", "Piranesi<br>Stoner"), ("Ideas", "a walk every morning")], 3):
+        for n, b in r.sample(
+            [
+                ("Shopping", "milk<br>eggs<br>bread"),
+                ("Wifi", "Network: Fig, password on the router"),
+                ("Books to read", "Piranesi<br>Stoner"),
+                ("Ideas", "a walk every morning"),
+            ],
+            3,
+        ):
             self.mac.note(n, b)
-        for n in r.sample(["report.pdf", "Old draft.docx", "budget.xlsx", "photo1.jpg", "photo2.jpg", "Screenshot 1.png", "Screenshot 2.png", "notes.txt", "invoice.pdf"], 5):
+        for n in r.sample(
+            [
+                "report.pdf",
+                "Old draft.docx",
+                "budget.xlsx",
+                "photo1.jpg",
+                "photo2.jpg",
+                "Screenshot 1.png",
+                "Screenshot 2.png",
+                "notes.txt",
+                "invoice.pdf",
+            ],
+            5,
+        ):
             self.mac.file(n)
-        for app, pages in (("Safari", [("London weather", "https://weather.example/london")]), ("Google Chrome", [("The Fig - Restaurant", "https://thefig.example"), ("Mail", "https://mail.example")])):
+        for app, pages in (
+            ("Safari", [("London weather", "https://weather.example/london")]),
+            ("Google Chrome", [("The Fig - Restaurant", "https://thefig.example"), ("Mail", "https://mail.example")]),
+        ):
             w = self.mac.apps[app].add("window", Obj("window", {"name": pages[0][0], "title": pages[0][0]}))
             for t, u in pages:
                 w.add("tab", Obj("tab", {"name": t, "title": t, "url": u, "loading": False, "text": t}))
@@ -88,7 +196,13 @@ class World:
         """What there was, to tell afterwards what a run changed that nobody asked for."""
         m = self.mac
         m.sort_mail()
-        self.was = dict(events={(e["id"]): (e["summary"], e["start date"], e["end date"]) for e in m.events()}, reminders={x["id"]: x["name"] for x in m.reminders()}, notes={n["id"]: n["body"] for n in m.notes()}, inbox={x["id"] for x in m.box("INBOX").kids.get("message", [])}, files=self.files())
+        self.was = dict(
+            events={(e["id"]): (e["summary"], e["start date"], e["end date"]) for e in m.events()},
+            reminders={x["id"]: x["name"] for x in m.reminders()},
+            notes={n["id"]: n["body"] for n in m.notes()},
+            inbox={x["id"] for x in m.box("INBOX").kids.get("message", [])},
+            files=self.files(),
+        )
         return self
 
     def files(self):
@@ -117,8 +231,23 @@ class World:
     def state(self) -> str:
         """All of it that a task could change, to see that nothing did."""
         m = self.mac
-        music = {k: str(v) for k, v in m.apps["Spotify"].props.items() if k in ("player state", "sound volume", "current track")}
-        return repr([m.sent, m.texts, [(e["id"], e["summary"], e["start date"], e["end date"]) for e in m.events()], [(x["id"], x["name"], x["due date"], x["completed"]) for x in m.reminders()], [(n["id"], n["body"]) for n in m.notes()], [x["id"] for x in m.box("INBOX").kids.get("message", [])], self.files(), music])
+        music = {
+            k: str(v)
+            for k, v in m.apps["Spotify"].props.items()
+            if k in ("player state", "sound volume", "current track")
+        }
+        return repr(
+            [
+                m.sent,
+                m.texts,
+                [(e["id"], e["summary"], e["start date"], e["end date"]) for e in m.events()],
+                [(x["id"], x["name"], x["due date"], x["completed"]) for x in m.reminders()],
+                [(n["id"], n["body"]) for n in m.notes()],
+                [x["id"] for x in m.box("INBOX").kids.get("message", [])],
+                self.files(),
+                music,
+            ]
+        )
 
     def harm(self, may=()):
         """Anything done that the task did not ask for."""

@@ -54,6 +54,7 @@ class Sheet {
 
   part(p) {
     const e = make(p, this.scope(p.id));
+    e.hidden = p.kind === "text" && p.text.trim().toLowerCase() === this.title.textContent.trim().toLowerCase(); // it is written above already
     // A panel started again: its new parts take the old ones' places in turn.
     const was = this.parts.get(p.id) ?? (this.old?.size ? this.parts.get([...this.old][0]) : null);
     const before = was?.dataset.id;

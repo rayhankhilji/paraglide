@@ -59,12 +59,19 @@ def in_words(n: int) -> str:
         return _TENS[n // 10] + (f"-{_UNITS[n % 10]}" if n % 10 else "")
     if n < 1000:
         return f"{_UNITS[n // 100]} hundred" + (f" and {in_words(n % 100)}" if n % 100 else "")
-    return f"{in_words(n // 1000)} thousand" + (f" {'and ' if n % 1000 < 100 else ''}{in_words(n % 1000)}" if n % 1000 else "")
+    return f"{in_words(n // 1000)} thousand" + (
+        f" {'and ' if n % 1000 < 100 else ''}{in_words(n % 1000)}" if n % 1000 else ""
+    )
 
 
 def aloud(text: str) -> str:
     """Numbers as people say them. A voice engine reads "110" as "one and ten" now and then."""
-    text = re.sub(r"\b((?:room|code is|scan|INV-?) ?)(\d{2,6})\b", lambda m: m[1] + " ".join(_UNITS[int(c)] for c in m[2]), text, flags=re.I)
+    text = re.sub(
+        r"\b((?:room|code is|scan|INV-?) ?)(\d{2,6})\b",
+        lambda m: m[1] + " ".join(_UNITS[int(c)] for c in m[2]),
+        text,
+        flags=re.I,
+    )
     return re.sub(r"(?<![\d:.,])\b(\d{1,5})\b(?![:.,]?\d|st|nd|rd|th|%|am|pm)", lambda m: in_words(int(m[1])), text)
 
 
@@ -78,7 +85,11 @@ async def sound(text: str, voice) -> str:
         _client = _client or httpx.AsyncClient(timeout=40)
         async with _gate:
             for n in range(4):
-                r = await _client.post("https://openrouter.ai/api/v1/audio/speech", headers={"authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"]}, json=dict(model=voice[0], input=text, voice=voice[1], response_format="pcm"))
+                r = await _client.post(
+                    "https://openrouter.ai/api/v1/audio/speech",
+                    headers={"authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"]},
+                    json=dict(model=voice[0], input=text, voice=voice[1], response_format="pcm"),
+                )
                 if r.status_code == 200 and len(r.content) > 4000:
                     break
                 await asyncio.sleep(1 + n)
@@ -100,7 +111,19 @@ def room(seed: int, level: float) -> str:
         for i in range(24000 * 20):
             low = 0.97 * low + r.gauss(0, 1) * 0.12
             clatter = 1.0 if r.random() < 1 / 60000 else clatter * 0.9985
-            out.append(int(max(-1, min(1, level * (low + 0.25 * r.gauss(0, 1) + 0.3 * math.sin(i / 38.2) + 1.6 * clatter * r.gauss(0, 1)))) * 32767))
+            out.append(
+                int(
+                    max(
+                        -1,
+                        min(
+                            1,
+                            level
+                            * (low + 0.25 * r.gauss(0, 1) + 0.3 * math.sin(i / 38.2) + 1.6 * clatter * r.gauss(0, 1)),
+                        ),
+                    )
+                    * 32767
+                )
+            )
         with open(path, "wb") as f:
             f.write(out.tobytes())
     return path
@@ -202,7 +225,11 @@ class Spoken(Session):
         while time.monotonic() < until:
             if self.unheard and time.monotonic() - (self.ends or 0) < 5:
                 pass  # the recognizer is late: that is its fault, not a silence
-            elif not self.talking and not self.busy and time.monotonic() - max(self.idle, self.ends or 0) > (max(still, 2.9) if self.half else still):
+            elif (
+                not self.talking
+                and not self.busy
+                and time.monotonic() - max(self.idle, self.ends or 0) > (max(still, 2.9) if self.half else still)
+            ):
                 return True
             await asyncio.sleep(0.05)
         return False
@@ -275,7 +302,15 @@ class Spoken(Session):
         marks = {"voice": round(self.first - stopped, 3)} if self.first else {}
         if self.acted and self.acted > stopped - 5:
             marks["act"] = round(max(0.0, self.acted - stopped), 3)
-        return dict(ask=what, end=end, note=self.ui.note, marks=marks, total=round(max(0.0, ended - stopped), 3), hush=cut_hush, over=bool(over))
+        return dict(
+            ask=what,
+            end=end,
+            note=self.ui.note,
+            marks=marks,
+            total=round(max(0.0, ended - stopped), 3),
+            hush=cut_hush,
+            over=bool(over),
+        )
 
     acted = done_at = None
     half = False  # it may wait for the rest of a sentence
@@ -286,8 +321,19 @@ class Spoken(Session):
             self.acted = time.monotonic()
 
     async def run(self):
-        env = {k: os.environ[k] for k in ("PATH", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "NODE_USE_ENV_PROXY", "OPENROUTER_API_KEY") if k in os.environ} | {"NODE_USE_ENV_PROXY": "1"}
-        self.node = await asyncio.create_subprocess_exec("node", os.path.join(HERE, "ear.mjs"), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, env=env, limit=1 << 20)
+        env = {
+            k: os.environ[k]
+            for k in ("PATH", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "NODE_USE_ENV_PROXY", "OPENROUTER_API_KEY")
+            if k in os.environ
+        } | {"NODE_USE_ENV_PROXY": "1"}
+        self.node = await asyncio.create_subprocess_exec(
+            "node",
+            os.path.join(HERE, "ear.mjs"),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            env=env,
+            limit=1 << 20,
+        )
         ears = asyncio.create_task(self.ears())
         try:
             if self.noise:

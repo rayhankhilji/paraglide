@@ -41,7 +41,10 @@ class DateReader:
     def __init__(self, today: dt.date, printed: list[str]):
         midnight = dt.datetime.combine(today, dt.time())
         known = [midnight + dt.timedelta(days=d, hours=h, minutes=m) for d, h, m in SAMPLES]
-        pairs = [(d, [int(n) for n in _NUMBER.findall(s)], [w.casefold() for w in _WORD.findall(s)]) for d, s in zip(known, printed)]
+        pairs = [
+            (d, [int(n) for n in _NUMBER.findall(s)], [w.casefold() for w in _WORD.findall(s)])
+            for d, s in zip(known, printed)
+        ]
         self.ok = len(printed) == len(known)
         width = min((len(n) for _, n, _ in pairs), default=0)
 
@@ -69,7 +72,9 @@ class DateReader:
         late = [set(w) for d, _, w in pairs if d.hour >= 12]
         early = set().union(*(set(w) for d, _, w in pairs if d.hour < 12))
         self.pm = (set.intersection(*late) if late else set()) - early
-        found = None not in (self.year, self.minute, self.hour, self.day) and (self.month is not None or len(set(self.months.values())) == 12)
+        found = None not in (self.year, self.minute, self.hour, self.day) and (
+            self.month is not None or len(set(self.months.values())) == 12
+        )
         self.ok = self.ok and found and not (self.half and not self.pm)
 
     def read(self, text: str) -> dt.datetime | None:
@@ -81,6 +86,8 @@ class DateReader:
             hour = n[self.hour]
             if self.half:
                 hour = hour % 12 + (12 if self.pm & set(words) else 0)
-            return dt.datetime(n[self.year] + (2000 if self.short_year else 0), month, n[self.day], hour, n[self.minute])
+            return dt.datetime(
+                n[self.year] + (2000 if self.short_year else 0), month, n[self.day], hour, n[self.minute]
+            )
         except (IndexError, StopIteration, ValueError):
             return None

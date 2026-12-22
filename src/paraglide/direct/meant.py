@@ -50,7 +50,9 @@ REQUEST = re.compile(
 _AWAY = re.compile(r"\b(?:away|off|close|it|that|this)\b", re.I)  # of a panel
 
 
-def question(text: str, before=(), room: str = "", since: float | None = None, order: str = "", shown: str = "") -> list[Message]:
+def question(
+    text: str, before=(), room: str = "", since: float | None = None, order: str = "", shown: str = ""
+) -> list[Message]:
     said = "".join(f"- {q}" + (f" (it answered: {a[:120]})" if a else "") + "\n" for q, a in before)
     ago = f", the last {since:.0f} seconds ago" if since is not None else ""
     return [
@@ -61,7 +63,11 @@ def question(text: str, before=(), room: str = "", since: float | None = None, o
             + (f"What Paraglide sees on this computer: {shown}\n\n" if shown else "")
             + (f"Heard in the room just before, and not answered: {room}\n\n" if room else "")
             + f"The last words: {text}\n\n"
-            + (f"Taken as a request, this is what Paraglide would do now: {order}\nIf that fits the words well and is about something the user really has, it is me: words are often misheard, one or two may be wrong. If it is far-fetched, other.\n\n" if order else "")
+            + (
+                f"Taken as a request, this is what Paraglide would do now: {order}\nIf that fits the words well and is about something the user really has, it is me: words are often misheard, one or two may be wrong. If it is far-fetched, other.\n\n"
+                if order
+                else ""
+            )
             + "me, other or half?",
         ),
     ]
@@ -92,7 +98,9 @@ def settled(quick: list, strong: str | None, doubt: bool) -> str | None:
     return votes[0] if len(set(votes)) == 1 and not doubt else None
 
 
-async def second_look(text: str, provider, order: str, before=(), room: str = "", since: float | None = None, log=None, shown: str = "") -> str:
+async def second_look(
+    text: str, provider, order: str, before=(), room: str = "", since: float | None = None, log=None, shown: str = ""
+) -> str:
     """They would be ignored, but the planner found something to do for these words."""
     to = None
     with suppress(TimeoutError):
@@ -103,11 +111,22 @@ async def second_look(text: str, provider, order: str, before=(), room: str = ""
     return to or OTHER
 
 
-async def meant(text: str, providers, stronger=None, before=(), room: str = "", since: float | None = None, log=None, shown: str = "") -> str:
+async def meant(
+    text: str,
+    providers,
+    stronger=None,
+    before=(),
+    room: str = "",
+    since: float | None = None,
+    log=None,
+    shown: str = "",
+) -> str:
     """Two of the three that say the same decide. When both quick ones would
     ignore what may well be a request, the stronger one has the last word."""
     messages = question(text, before, room, since, shown=shown)
-    doubt = bool(REQUEST.search(text) or room and REQUEST.search(f"{room} {text}") or shown and _AWAY.search(text)) or (since is not None and since < FOLLOWS_S)
+    doubt = bool(REQUEST.search(text) or room and REQUEST.search(f"{room} {text}") or shown and _AWAY.search(text)) or (
+        since is not None and since < FOLLOWS_S
+    )
     quick = [asyncio.create_task(_one(p, messages)) for p in providers[:2]]
     third = None
     began = time.monotonic()
@@ -119,7 +138,11 @@ async def meant(text: str, providers, stronger=None, before=(), room: str = "", 
             if (to := settled(got, last, doubt)) or late:
                 break
             waited = time.monotonic() - began
-            if third is None and stronger is not None and (waited >= SLOW_S or any(t.done() and t.result() != ME for t in quick)):
+            if (
+                third is None
+                and stronger is not None
+                and (waited >= SLOW_S or any(t.done() and t.result() != ME for t in quick))
+            ):
                 third = asyncio.create_task(_one(stronger(), messages))
             running = [t for t in (*quick, third) if t is not None and not t.done()]
             if not running:

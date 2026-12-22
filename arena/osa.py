@@ -31,7 +31,9 @@ _ids = itertools.count(4711)
 class Obj:
     def __init__(self, cls, props=None, kids=None, parent=None, ident=None):
         self.cls, self.props, self.kids, self.parent = cls, dict(props or {}), kids or {}, parent
-        self.props.setdefault("id", ident if ident is not None else next(_ids) if cls == "message" else f"x-{cls}-{next(_ids)}")
+        self.props.setdefault(
+            "id", ident if ident is not None else next(_ids) if cls == "message" else f"x-{cls}-{next(_ids)}"
+        )
         for items in self.kids.values():
             for k in items:
                 k.parent = self
@@ -126,14 +128,30 @@ KIDS = {
     "Numbers": "document,window",
 }
 PLURAL = {"person": "people", "address": "addresses", "mailbox": "mailboxes"}
-RO = {"id", "uid", "date received", "date sent", "sender", "plaintext", "creation date", "modification date", "duration", "mailbox", "unread count", "kind", "size"}
+RO = {
+    "id",
+    "uid",
+    "date received",
+    "date sent",
+    "sender",
+    "plaintext",
+    "creation date",
+    "modification date",
+    "duration",
+    "mailbox",
+    "unread count",
+    "kind",
+    "size",
+}
 RO_BY = {"outgoing message": RO - {"sender"}, "message": RO | {"subject", "content"}, "mailbox": RO - {"mailbox"}}
 CONSTS = "missing value,playing,paused,stopped,yes,no,ask,true,false,off,one,all,iMessage,SMS,RCS,none".split(",")
 UNITS = {"minutes": 60, "hours": 3600, "days": 86400, "weeks": 604800}
 ORD = {w: i for i, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1)}
 MONTHS = "January February March April May June July August September October November December".split()
 DAYS = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()
-_TOK = re.compile(r'\s*(?:"((?:[^"\\]|\\.)*)"|(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*(?:\'s\b)?)|(≤|≥|≠|<=|>=|/=|[{}(),:&=<>+\-*/^¬]))')
+_TOK = re.compile(
+    r'\s*(?:"((?:[^"\\]|\\.)*)"|(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*(?:\'s\b)?)|(≤|≥|≠|<=|>=|/=|[{}(),:&=<>+\-*/^¬]))'
+)
 
 
 def tokens(text):
@@ -142,7 +160,7 @@ def tokens(text):
     while i < len(text):
         m = _TOK.match(text, i)
         if not m:
-            raise Fail(f"syntax error: Expected expression but found unknown token. (-2741) near {text[i:i+12]!r}")
+            raise Fail(f"syntax error: Expected expression but found unknown token. (-2741) near {text[i : i + 12]!r}")
         if m[1] is not None:
             out.append(("str", re.sub(r"\\(.)", lambda k: {"n": "\n", "t": "\t", "r": "\r"}.get(k[1], k[1]), m[1])))
         elif m[2]:
@@ -168,7 +186,22 @@ class Parser:
             self.classes[c] = (c, False)
             self.classes[PLURAL.get(c, c + "s")] = (c, True)
             props |= set(P.get(c, "name,id").split(","))
-        props |= {"class", "time", "day", "month", "year", "weekday", "length", "short date string", "date string", "time string", "properties", "hours", "minutes", "seconds"}
+        props |= {
+            "class",
+            "time",
+            "day",
+            "month",
+            "year",
+            "weekday",
+            "length",
+            "short date string",
+            "date string",
+            "time string",
+            "properties",
+            "hours",
+            "minutes",
+            "seconds",
+        }
         self.props = props
 
     # -- small helpers
@@ -201,7 +234,14 @@ class Parser:
 
     def odd(self, wanted="end of line"):
         kind, v = self.peek()
-        what = {"end": "end of script", "word": "identifier", "str": "“\"”", "num": "number", "sym": f"“{v}”", "poss": "“'s”"}[kind]
+        what = {
+            "end": "end of script",
+            "word": "identifier",
+            "str": '“"”',
+            "num": "number",
+            "sym": f"“{v}”",
+            "poss": "“'s”",
+        }[kind]
         raise Fail(f"syntax error: Expected {wanted} but found {what}. (-2741)")
 
     def longest(self, table):
@@ -223,7 +263,23 @@ class Parser:
         return node
 
     def command(self):
-        for verb in ("next track", "previous track", "back track", "playpause", "pause", "stop", "resume", "fast forward", "rewind", "synchronize", "activate", "launch", "check for new mail", "reload calendars", "empty trash"):
+        for verb in (
+            "next track",
+            "previous track",
+            "back track",
+            "playpause",
+            "pause",
+            "stop",
+            "resume",
+            "fast forward",
+            "rewind",
+            "synchronize",
+            "activate",
+            "launch",
+            "check for new mail",
+            "reload calendars",
+            "empty trash",
+        ):
             if self.words(verb):
                 self.i += len(verb.split())
                 if verb in ("synchronize", "check for new mail") and self.peek()[0] != "end":
@@ -263,7 +319,9 @@ class Parser:
         if self.take("play"):
             if self.peek()[0] == "end":
                 return ("do", "play")
-            self.take("track") if self.peek()[0] == "word" and self.peek(1)[0] == "str" and self.app == "Spotify" else None
+            self.take("track") if self.peek()[0] == "word" and self.peek(1)[
+                0
+            ] == "str" and self.app == "Spotify" else None
             what = self.expr()
             if self.take("in context"):
                 self.expr()
@@ -345,7 +403,17 @@ class Parser:
         a = self.cat()
         while True:
             op = None
-            for s, o in (("=", "="), ("≠", "≠"), ("/=", "≠"), ("<=", "≤"), (">=", "≥"), ("≤", "≤"), ("≥", "≥"), ("<", "<"), (">", ">")):
+            for s, o in (
+                ("=", "="),
+                ("≠", "≠"),
+                ("/=", "≠"),
+                ("<=", "≤"),
+                (">=", "≥"),
+                ("≤", "≤"),
+                ("≥", "≥"),
+                ("<", "<"),
+                (">", ">"),
+            ):
                 if self.sym(s):
                     op = o
                     break
@@ -471,7 +539,15 @@ class Parser:
             self.i += 1
             if w == "front":
                 w = "first"
-            return self.elem_after("all" if w == "every" else "some" if w == "some" else "last" if w in ("last", "back") else ("idx", ("lit", ORD[w])))
+            return self.elem_after(
+                "all"
+                if w == "every"
+                else "some"
+                if w == "some"
+                else "last"
+                if w in ("last", "back")
+                else ("idx", ("lit", ORD[w]))
+            )
         if w == "it" or w == "its":
             self.i += 1
             return ("it",) if w == "it" else self.prim()
@@ -486,7 +562,16 @@ class Parser:
         if w in UNITS and not cls:
             self.i += 1
             return ("lit", UNITS[w])
-        if cls and nc >= np and not (np == nc and not self.classes[cls][1] and self.peek(nc)[0] not in ("str", "num") and not self.words(cls + " id")):
+        if (
+            cls
+            and nc >= np
+            and not (
+                np == nc
+                and not self.classes[cls][1]
+                and self.peek(nc)[0] not in ("str", "num")
+                and not self.words(cls + " id")
+            )
+        ):
             self.i += nc
             name, plural = self.classes[cls]
             if plural:
@@ -554,7 +639,7 @@ def parse_date(text, now):
 
 
 def say_date(d):
-    return f"{DAYS[d.weekday()]}, {d.day} {MONTHS[d.month-1]} {d.year} at {d:%H:%M:%S}"
+    return f"{DAYS[d.weekday()]}, {d.day} {MONTHS[d.month - 1]} {d.year} at {d:%H:%M:%S}"
 
 
 SELS = {"to": "to recipient"}
@@ -573,7 +658,15 @@ class Mac:
         for n in ("INBOX", "Sent Messages", "Drafts", "Trash", "Junk", "Archive"):
             m.add("mailbox", Obj("mailbox", {"name": n}))
         for app in ("Spotify", "Music", "TV"):
-            self.apps[app].props |= {"player state": Const("paused"), "sound volume": 60, "current track": None, "player position": 0.0, "shuffling": False, "repeating": False, "shuffle enabled": False}
+            self.apps[app].props |= {
+                "player state": Const("paused"),
+                "sound volume": 60,
+                "current track": None,
+                "player position": 0.0,
+                "shuffling": False,
+                "repeating": False,
+                "shuffle enabled": False,
+            }
         f = self.apps["Finder"]
         self.home = f.add("folder", Obj("folder", {"name": "me", "kind": "Folder"}))
         self.desktop = self.home.add("folder", Obj("folder", {"name": "Desktop", "kind": "Folder"}))
@@ -581,7 +674,9 @@ class Mac:
             self.home.add("folder", Obj("folder", {"name": n, "kind": "Folder"}))
         m.add("account", Obj("account", {"name": "iCloud"}))
         for kind in ("iMessage", "SMS"):
-            self.apps["Messages"].add("account", Obj("account", {"name": kind, "service type": Const(kind), "enabled": True}))
+            self.apps["Messages"].add(
+                "account", Obj("account", {"name": kind, "service type": Const(kind), "enabled": True})
+            )
         for a in ("Notes",):
             acc = self.apps[a].add("account", Obj("account", {"name": "iCloud"}))
             acc.add("folder", Obj("folder", {"name": "Notes"}))
@@ -591,7 +686,24 @@ class Mac:
         return next(b for b in self.apps["Mail"].kids["mailbox"] if b["name"] == name)
 
     def mail(self, sender, subject, content, at, read=False, flagged=False):
-        self.box("INBOX").add("message", Obj("message", {"sender": sender, "subject": subject, "content": content, "date received": at, "date sent": at, "read status": read, "flagged status": flagged, "was replied to": False, "deleted status": False, "junk mail status": False}))
+        self.box("INBOX").add(
+            "message",
+            Obj(
+                "message",
+                {
+                    "sender": sender,
+                    "subject": subject,
+                    "content": content,
+                    "date received": at,
+                    "date sent": at,
+                    "read status": read,
+                    "flagged status": flagged,
+                    "was replied to": False,
+                    "deleted status": False,
+                    "junk mail status": False,
+                },
+            ),
+        )
 
     def sort_mail(self):
         self.box("INBOX").kids.get("message", []).sort(key=lambda m: m["date received"], reverse=True)
@@ -603,7 +715,20 @@ class Mac:
         return self.apps["Calendar"].add("calendar", Obj("calendar", {"name": name, "writable": True}))
 
     def event(self, cal, summary, start, end, location="", allday=False):
-        return self.calendar(cal).add("event", Obj("event", {"summary": summary, "start date": start, "end date": end, "location": location or MISSING, "allday event": allday, "description": MISSING}))
+        return self.calendar(cal).add(
+            "event",
+            Obj(
+                "event",
+                {
+                    "summary": summary,
+                    "start date": start,
+                    "end date": end,
+                    "location": location or MISSING,
+                    "allday event": allday,
+                    "description": MISSING,
+                },
+            ),
+        )
 
     def events(self):
         return [e for c in self.apps["Calendar"].kids.get("calendar", []) for e in c.kids.get("event", [])]
@@ -615,32 +740,103 @@ class Mac:
         return self.apps["Reminders"].add("list", Obj("list", {"name": name}))
 
     def reminder(self, name, due=None, done=False, lst="Reminders", body=None):
-        return self.rlist(lst).add("reminder", Obj("reminder", {"name": name, "due date": due or MISSING, "completed": done, "body": body or MISSING, "priority": 0, "flagged": False}))
+        return self.rlist(lst).add(
+            "reminder",
+            Obj(
+                "reminder",
+                {
+                    "name": name,
+                    "due date": due or MISSING,
+                    "completed": done,
+                    "body": body or MISSING,
+                    "priority": 0,
+                    "flagged": False,
+                },
+            ),
+        )
 
     def reminders(self):
         return [r for c in self.apps["Reminders"].kids.get("list", []) for r in c.kids.get("reminder", [])]
 
     def note(self, name, body):
-        return self.apps["Notes"].kids["account"][0].kids["folder"][0].add("note", Obj("note", {"name": name, "body": f"<div><b>{name}</b></div><div>{body}</div>", "creation date": self.now, "modification date": self.now}), first=True)
+        return (
+            self.apps["Notes"]
+            .kids["account"][0]
+            .kids["folder"][0]
+            .add(
+                "note",
+                Obj(
+                    "note",
+                    {
+                        "name": name,
+                        "body": f"<div><b>{name}</b></div><div>{body}</div>",
+                        "creation date": self.now,
+                        "modification date": self.now,
+                    },
+                ),
+                first=True,
+            )
+        )
 
     def notes(self):
-        return [n for a in self.apps["Notes"].kids["account"] for f in a.kids.get("folder", []) for n in f.kids.get("note", [])]
+        return [
+            n
+            for a in self.apps["Notes"].kids["account"]
+            for f in a.kids.get("folder", [])
+            for n in f.kids.get("note", [])
+        ]
 
     def person(self, first, last, email=None, phone=None):
-        p = self.apps["Contacts"].add("person", Obj("person", {"name": f"{first} {last}", "first name": first, "last name": last}))
+        p = self.apps["Contacts"].add(
+            "person", Obj("person", {"name": f"{first} {last}", "first name": first, "last name": last})
+        )
         for k, v in (("email", email), ("phone", phone)):
             if v:
                 p.add(k, Obj(k, {"value": v, "label": "home"}))
         b = self.apps["Messages"]
-        b.add("participant", Obj("participant", {"name": f"{first} {last}", "handle": phone or email, "first name": first, "last name": last, "full name": f"{first} {last}"}))
+        b.add(
+            "participant",
+            Obj(
+                "participant",
+                {
+                    "name": f"{first} {last}",
+                    "handle": phone or email,
+                    "first name": first,
+                    "last name": last,
+                    "full name": f"{first} {last}",
+                },
+            ),
+        )
         return p
 
     def file(self, name, where=None, kind="Document"):
         cls = "folder" if kind == "Folder" else "file"
-        return (where or self.desktop).add(cls, Obj(cls, {"name": name, "kind": kind, "creation date": self.now, "modification date": self.now, "size": 1000, "name extension": name.rpartition(".")[2]}))
+        return (where or self.desktop).add(
+            cls,
+            Obj(
+                cls,
+                {
+                    "name": name,
+                    "kind": kind,
+                    "creation date": self.now,
+                    "modification date": self.now,
+                    "size": 1000,
+                    "name extension": name.rpartition(".")[2],
+                },
+            ),
+        )
 
     def song(self, app, title, artist, album=""):
-        return Obj("track", {"name": title, "artist": artist, "album": album or title, "id": f"spotify:track:{abs(hash((title, artist))) % 10**9}", "duration": 215000 if app == "Spotify" else 215.0})
+        return Obj(
+            "track",
+            {
+                "name": title,
+                "artist": artist,
+                "album": album or title,
+                "id": f"spotify:track:{abs(hash((title, artist))) % 10**9}",
+                "duration": 215000 if app == "Spotify" else 215.0,
+            },
+        )
 
     def start(self, app, track, state="playing"):
         self.apps[app].props |= {"current track": track, "player state": Const(state)}
@@ -679,7 +875,20 @@ class Mac:
 
     def do_do(self, verb):
         p = self.app.props
-        if verb in ("activate", "launch", "show", "reveal", "open", "synchronize", "check for new mail", "select", "switch view to", "view calendar", "mark", "reload calendars"):
+        if verb in (
+            "activate",
+            "launch",
+            "show",
+            "reveal",
+            "open",
+            "synchronize",
+            "check for new mail",
+            "select",
+            "switch view to",
+            "view calendar",
+            "mark",
+            "reload calendars",
+        ):
             self.touched.pop()
             return None
         if verb == "quit":
@@ -694,7 +903,11 @@ class Mac:
         elif verb == "playpause":
             p["player state"] = Const("paused" if p["player state"] == "playing" else "playing")
         elif verb in ("next track", "previous track", "back track"):
-            q = p.get("queue") or [self.song(self.name, "Africa", "TOTO"), self.song(self.name, "Dreams", "Fleetwood Mac"), self.song(self.name, "Hello", "Adele")]
+            q = p.get("queue") or [
+                self.song(self.name, "Africa", "TOTO"),
+                self.song(self.name, "Dreams", "Fleetwood Mac"),
+                self.song(self.name, "Hello", "Adele"),
+            ]
             p["queue"] = q
             p["at"] = (p.get("at", -1) + (1 if verb == "next track" else -1)) % len(q)
             self.start(self.name, q[p["at"]])
@@ -754,7 +967,9 @@ class Mac:
             raise self.err(f"Can’t set {name}.", -10006)
         if name.endswith("date") and not isinstance(v, DT) and v != MISSING:
             raise self.err(f"Can’t make {self.show(v)} into type date.", -1700)
-        if name in ("completed", "read status", "flagged status", "allday event", "flagged") and not isinstance(v, bool):
+        if name in ("completed", "read status", "flagged status", "allday event", "flagged") and not isinstance(
+            v, bool
+        ):
             raise self.err(f"Can’t make {self.show(v)} into type boolean.", -1700)
         if name == "player state":
             raise self.err("Can’t set player state.", -10006)
@@ -762,7 +977,9 @@ class Mac:
             v = self.text(v)
         it.props[name] = v
         if it.cls == "note" and name == "body":
-            it.props["name"] = re.split(r"<br|</div>|</h1>|\n", re.sub(r"^(?:<(?!br)[^>]*>)+", "", v))[0].strip() or it["name"]
+            it.props["name"] = (
+                re.split(r"<br|</div>|</h1>|\n", re.sub(r"^(?:<(?!br)[^>]*>)+", "", v))[0].strip() or it["name"]
+            )
 
     def do_make(self, cls, at, props):
         where = self.ev(at, self.app) if at is not None else None
@@ -781,7 +998,14 @@ class Mac:
         for k in p:
             if k not in known:
                 raise self.err(f"Can’t make class {cls} with property {k}.", -10006)
-        p = {k: (self.text(v) if k in ("name", "summary", "subject", "content", "body", "location", "description") and v != MISSING else v) for k, v in p.items()}
+        p = {
+            k: (
+                self.text(v)
+                if k in ("name", "summary", "subject", "content", "body", "location", "description") and v != MISSING
+                else v
+            )
+            for k, v in p.items()
+        }
         for k, v in p.items():
             if k.endswith("date") and k != "birth date" and not isinstance(v, DT) and v != MISSING:
                 raise self.err(f"Can’t make {self.show(v)} into type date.", -1700)
@@ -801,7 +1025,13 @@ class Mac:
             p.setdefault("end date", p["start date"] + dt.timedelta(hours=1))
             if p["end date"] < p["start date"]:
                 raise self.err("The start date must be before the end date.", -10000)
-            return where.add(cls, Obj(cls, {"summary": "New Event", "location": MISSING, "allday event": False, "description": MISSING} | p))
+            return where.add(
+                cls,
+                Obj(
+                    cls,
+                    {"summary": "New Event", "location": MISSING, "allday event": False, "description": MISSING} | p,
+                ),
+            )
         if n == "Calendar" and cls == "calendar":
             return self.app.add(cls, Obj(cls, {"writable": True} | p))
         if n == "Reminders" and cls == "reminder":
@@ -810,16 +1040,31 @@ class Mac:
                 p["due date"] = p["remind me date"]
             if "name" not in p:
                 raise self.err("Can’t make class reminder.", -2710)
-            return lst.add(cls, Obj(cls, {"due date": MISSING, "completed": False, "body": MISSING, "priority": 0, "flagged": False} | p))
+            return lst.add(
+                cls,
+                Obj(
+                    cls, {"due date": MISSING, "completed": False, "body": MISSING, "priority": 0, "flagged": False} | p
+                ),
+            )
         if n == "Reminders" and cls == "list":
             return self.app.add(cls, Obj(cls, p))
         if n == "Notes" and cls == "note":
             body = p.get("body", "")
-            name = p.get("name") or re.sub(r"<[^>]+>", "", re.split(r"<br|</div>|</h1>|\n", body)[0]).strip() or "New Note"
+            name = (
+                p.get("name") or re.sub(r"<[^>]+>", "", re.split(r"<br|</div>|</h1>|\n", body)[0]).strip() or "New Note"
+            )
             if p.get("name"):
                 body = f"<div>{name}</div>" + body
-            f = where if isinstance(where, Obj) and where.cls == "folder" else self.apps["Notes"].kids["account"][0].kids["folder"][0]
-            return f.add(cls, Obj(cls, {"name": name, "body": body, "creation date": self.now, "modification date": self.now}), first=True)
+            f = (
+                where
+                if isinstance(where, Obj) and where.cls == "folder"
+                else self.apps["Notes"].kids["account"][0].kids["folder"][0]
+            )
+            return f.add(
+                cls,
+                Obj(cls, {"name": name, "body": body, "creation date": self.now, "modification date": self.now}),
+                first=True,
+            )
         if n == "Notes" and cls == "folder":
             return self.apps["Notes"].kids["account"][0].add(cls, Obj(cls, p))
         if n == "Finder" and cls in ("folder", "file"):
@@ -827,11 +1072,26 @@ class Mac:
             name = p.get("name", "untitled folder")
             if any(x["name"].lower() == name.lower() for k in ("folder", "file") for x in to.kids.get(k, [])):
                 raise self.err("The operation can’t be completed because there is already an item with that name.", -48)
-            return to.add(cls, Obj(cls, {"name": name, "kind": "Folder" if cls == "folder" else "Document", "creation date": self.now, "modification date": self.now, "size": 0} | p))
+            return to.add(
+                cls,
+                Obj(
+                    cls,
+                    {
+                        "name": name,
+                        "kind": "Folder" if cls == "folder" else "Document",
+                        "creation date": self.now,
+                        "modification date": self.now,
+                        "size": 0,
+                    }
+                    | p,
+                ),
+            )
         if n == "Music" and cls in ("playlist", "user playlist"):
             return self.app.add("playlist", Obj("playlist", p))
         if n == "Contacts" and cls == "person":
-            return self.app.add(cls, Obj(cls, {"name": " ".join(x for x in (p.get("first name"), p.get("last name")) if x)} | p))
+            return self.app.add(
+                cls, Obj(cls, {"name": " ".join(x for x in (p.get("first name"), p.get("last name")) if x)} | p)
+            )
         if n == "Contacts" and cls in ("email", "phone") and isinstance(where, Obj) and where.cls == "person":
             return where.add(cls, Obj(cls, p))
         if n == "TextEdit" and cls == "document":
@@ -857,7 +1117,15 @@ class Mac:
             rec = o.kids.get("to recipient", [])
             if not rec:
                 raise self.err("Message has no recipients.", -10000)
-            self.sent.append({"to": [r["address"] for r in rec], "cc": [r["address"] for r in o.kids.get("cc recipient", [])], "subject": o["subject"], "content": o["content"], "reply_to": o["re"]})
+            self.sent.append(
+                {
+                    "to": [r["address"] for r in rec],
+                    "cc": [r["address"] for r in o.kids.get("cc recipient", [])],
+                    "subject": o["subject"],
+                    "content": o["content"],
+                    "reply_to": o["re"],
+                }
+            )
             if o["re"]:
                 o["re"].props["was replied to"] = True
             o.gone()
@@ -871,13 +1139,32 @@ class Mac:
             if not isinstance(m, Obj) or m.cls != "message":
                 raise self.err("Can’t continue reply.", -1708)
             s = m["subject"]
-            out = self.app.add("outgoing message", Obj("outgoing message", {"subject": s if s.lower().startswith("re:") else "Re: " + s, "content": "", "visible": bool(opts.get("window")), "re": m}), first=True)
-            out.add("to recipient", Obj("to recipient", {"address": re.search(r"<([^>]+)>|$", m["sender"])[1] or m["sender"]}))
+            out = self.app.add(
+                "outgoing message",
+                Obj(
+                    "outgoing message",
+                    {
+                        "subject": s if s.lower().startswith("re:") else "Re: " + s,
+                        "content": "",
+                        "visible": bool(opts.get("window")),
+                        "re": m,
+                    },
+                ),
+                first=True,
+            )
+            out.add(
+                "to recipient",
+                Obj("to recipient", {"address": re.search(r"<([^>]+)>|$", m["sender"])[1] or m["sender"]}),
+            )
         return out
 
     def do_forward(self, what):
         m = self.many(self.ev(what, self.app))[0]
-        return self.app.add("outgoing message", Obj("outgoing message", {"subject": "Fwd: " + m["subject"], "content": m["content"], "visible": False}), first=True)
+        return self.app.add(
+            "outgoing message",
+            Obj("outgoing message", {"subject": "Fwd: " + m["subject"], "content": m["content"], "visible": False}),
+            first=True,
+        )
 
     def do_delete(self, what):
         v = self.ev(what, self.app)
@@ -990,7 +1277,13 @@ class Mac:
 
     def appprop(self, name):
         if self.name == "Mail":
-            boxes = {"inbox": "INBOX", "sent mailbox": "Sent Messages", "drafts mailbox": "Drafts", "trash mailbox": "Trash", "junk mailbox": "Junk"}
+            boxes = {
+                "inbox": "INBOX",
+                "sent mailbox": "Sent Messages",
+                "drafts mailbox": "Drafts",
+                "trash mailbox": "Trash",
+                "junk mailbox": "Junk",
+            }
             if name in boxes:
                 return self.box(boxes[name])
             if name == "unread count":
@@ -1019,8 +1312,18 @@ class Mac:
     def dateprop(self, name, d):
         if name == "time":
             return d.hour * 3600 + d.minute * 60 + d.second
-        got = {"day": d.day, "year": d.year, "month": Const(MONTHS[d.month - 1]), "weekday": Const(DAYS[d.weekday()]), "hours": d.hour, "minutes": d.minute, "seconds": d.second,
-               "short date string": f"{d:%d/%m/%Y}", "date string": say_date(d).split(" at ")[0], "time string": f"{d:%H:%M:%S}"}
+        got = {
+            "day": d.day,
+            "year": d.year,
+            "month": Const(MONTHS[d.month - 1]),
+            "weekday": Const(DAYS[d.weekday()]),
+            "hours": d.hour,
+            "minutes": d.minute,
+            "seconds": d.second,
+            "short date string": f"{d:%d/%m/%Y}",
+            "date string": say_date(d).split(" at ")[0],
+            "time string": f"{d:%H:%M:%S}",
+        }
         if name not in got:
             raise self.err(f"Can’t get {name} of date.", -1728)
         return got[name]
@@ -1047,7 +1350,9 @@ class Mac:
         if o.cls == "window" and cls == "tab":
             return o.kids.get("tab", [])
         if o.cls == "application":
-            deep = {"Reminders": {"reminder"}, "Notes": {"note", "folder"}, "Finder": set(), "Music": {"track"}}.get(self.name, set())
+            deep = {"Reminders": {"reminder"}, "Notes": {"note", "folder"}, "Finder": set(), "Music": {"track"}}.get(
+                self.name, set()
+            )
             if self.name == "Mail" and cls == "message" or self.name == "Calendar" and cls == "event":
                 raise self.err(f"Can’t get every {cls}.", -1728)
             if self.name == "Finder" and cls in ("folder", "file"):
@@ -1067,7 +1372,23 @@ class Mac:
             return [n for f in o.kids.get("folder", []) for n in f.kids.get("note", [])]
         if o.cls == "account" and cls == "mailbox":
             return self.apps["Mail"].kids["mailbox"]
-        if o.cls not in ("application", "folder", "mailbox", "calendar", "list", "account", "person", "playlist", "window", "outgoing message", "message", "chat", "service", "group", "event"):
+        if o.cls not in (
+            "application",
+            "folder",
+            "mailbox",
+            "calendar",
+            "list",
+            "account",
+            "person",
+            "playlist",
+            "window",
+            "outgoing message",
+            "message",
+            "chat",
+            "service",
+            "group",
+            "event",
+        ):
             raise self.err(f"Can’t get every {cls} of {self.show(o)}.", -1728)
         return o.kids.get(cls, [])
 
@@ -1098,9 +1419,20 @@ class Mac:
             hit = [x for x in items if str(x["id"]) == str(a)]
         else:
             same = lambda v: str(v or "").lower() == str(a).lower()  # noqa: E731
-            hit = [x for x in items if isinstance(x, Obj) and (same(x["name"] or x["summary"] or x["subject"]) or x.cls == "participant" and re.sub(r"\s", "", str(x["handle"])) == re.sub(r"\s", "", str(a)))]
+            hit = [
+                x
+                for x in items
+                if isinstance(x, Obj)
+                and (
+                    same(x["name"] or x["summary"] or x["subject"])
+                    or x.cls == "participant"
+                    and re.sub(r"\s", "", str(x["handle"])) == re.sub(r"\s", "", str(a))
+                )
+            ]
             if not hit and cls == "participant" and re.fullmatch(r"\+?[\d\s()-]{6,}|\S+@\S+", str(a)):
-                hit = [Obj("participant", {"name": str(a), "handle": str(a)}, parent=self.app)]  # any number can be written to
+                hit = [
+                    Obj("participant", {"name": str(a), "handle": str(a)}, parent=self.app)
+                ]  # any number can be written to
         if not hit:
             raise self.err(f"Can’t get {what}{'id ' if how == 'id' else ''}{self.show(a)}.", -1728)
         return hit[0]
@@ -1118,7 +1450,13 @@ class Mac:
         if k == "cls":
             return self.prop("address", it) if n[1] == "address" and isinstance(it, (Obj, list)) else Const(n[1])
         if k == "prop":
-            if isinstance(it, Obj) and it.cls != "application" and n[1] not in P.get(it.cls, "name,id").split(",") and n[1] not in ("class", "properties") and n[1] in APP_PROPS[self.name].split(","):
+            if (
+                isinstance(it, Obj)
+                and it.cls != "application"
+                and n[1] not in P.get(it.cls, "name,id").split(",")
+                and n[1] not in ("class", "properties")
+                and n[1] in APP_PROPS[self.name].split(",")
+            ):
                 it = self.app
             return self.prop(n[1], it)
         if k == "list":
@@ -1136,7 +1474,13 @@ class Mac:
         if k == "elem":
             if isinstance(it, list) and n[1] != "item":
                 return self.over(n, it)
-            if isinstance(it, Obj) and it.cls in ("message", "reminder", "event", "note") and self.app is not it and n[1] not in ("to recipient", "attendee", "attachment", "mail attachment", "recipient", "cc recipient"):
+            if (
+                isinstance(it, Obj)
+                and it.cls in ("message", "reminder", "event", "note")
+                and self.app is not it
+                and n[1]
+                not in ("to recipient", "attendee", "attachment", "mail attachment", "recipient", "cc recipient")
+            ):
                 it = self.app
             return self.pick(n[1], n[2], self.pool(n[1], it), it)
         if k == "whose":
@@ -1152,7 +1496,12 @@ class Mac:
         if k == "count":
             v = self.ev(n[1], it)
             if isinstance(v, Obj):
-                kids = v.kids.get({"mailbox": "message", "list": "reminder", "calendar": "event", "playlist": "track"}.get(v.cls, "item"), [])
+                kids = v.kids.get(
+                    {"mailbox": "message", "list": "reminder", "calendar": "event", "playlist": "track"}.get(
+                        v.cls, "item"
+                    ),
+                    [],
+                )
                 return len(kids)
             return [len(x) for x in v] if isinstance(v, list) and v and all(isinstance(x, list) for x in v) else len(v)
         if k == "not":
@@ -1243,10 +1592,20 @@ class Mac:
                     return x + dt.timedelta(seconds=y if op == "+" else -y)
             if isinstance(x, (int, float)) and isinstance(y, (int, float)):
                 try:
-                    return {"+": x + y, "-": x - y, "*": x * y}[op] if op in "+-*" else x / y if op == "/" else int(x // y) if op == "div" else x % y
+                    return (
+                        {"+": x + y, "-": x - y, "*": x * y}[op]
+                        if op in "+-*"
+                        else x / y
+                        if op == "/"
+                        else int(x // y)
+                        if op == "div"
+                        else x % y
+                    )
                 except ZeroDivisionError:
                     raise self.err("Can’t divide by zero.", -2701) from None
-            raise self.err(f"Can’t make {self.show(y if isinstance(x, (int, float, DT)) else x)} into type number.", -1700)
+            raise self.err(
+                f"Can’t make {self.show(y if isinstance(x, (int, float, DT)) else x)} into type number.", -1700
+            )
         fold = lambda v: v.lower() if isinstance(v, str) else v  # noqa: E731
         if isinstance(x, DT) and isinstance(y, str) and y != MISSING:
             raise self.err(f"Can’t make {self.show(y)} into type date.", -1700)
@@ -1257,7 +1616,12 @@ class Mac:
             if x == MISSING or y == MISSING:
                 return False
             try:
-                return {"<": fold(x) < fold(y), ">": fold(x) > fold(y), "≤": fold(x) <= fold(y), "≥": fold(x) >= fold(y)}[op]
+                return {
+                    "<": fold(x) < fold(y),
+                    ">": fold(x) > fold(y),
+                    "≤": fold(x) <= fold(y),
+                    "≥": fold(x) >= fold(y),
+                }[op]
             except TypeError:
                 raise self.err(f"Can’t make {self.show(y)} into the expected type.", -1700) from None
         if op in ("in", "notin"):

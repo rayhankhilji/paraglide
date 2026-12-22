@@ -65,7 +65,10 @@ def picture():
 
 
 PIC = picture()
-ELEMENTS = [dict(n=1, role="AXTextField", title="Address", x=400, y=66, w=300, h=24), dict(n=2, role="AXButton", title="Reload", x=720, y=66, w=24, h=24)]
+ELEMENTS = [
+    dict(n=1, role="AXTextField", title="Address", x=400, y=66, w=300, h=24),
+    dict(n=2, role="AXButton", title="Reload", x=720, y=66, w=24, h=24),
+]
 
 
 class Session:
@@ -97,13 +100,41 @@ class Session:
 
     async def show(self, n, changed):
         await self.ws.send(struct.pack(">BdI", 1, self.now(), n) + PIC)
-        await self.send("media.frame.meta", seq=n, width=W, height=H, display=1, scale=1, changed_rect=[0, 0, W, H] if changed else [], captured=self.now())
-        await self.send("ax.elements", table="t1", frame_seq=n, frame=[W, H], **(dict(elements=ELEMENTS) if changed else dict(unchanged=True)))
+        await self.send(
+            "media.frame.meta",
+            seq=n,
+            width=W,
+            height=H,
+            display=1,
+            scale=1,
+            changed_rect=[0, 0, W, H] if changed else [],
+            captured=self.now(),
+        )
+        await self.send(
+            "ax.elements",
+            table="t1",
+            frame_seq=n,
+            frame=[W, H],
+            **(dict(elements=ELEMENTS) if changed else dict(unchanged=True)),
+        )
 
     async def hello(self):
         nonce = secrets.token_hex(32)
         proof = hmac.new(TOKEN.encode(), ("paraglide owner app\n" + nonce).encode(), hashlib.sha256).hexdigest()
-        await self.send("session.create", client="bench", displays=[dict(id=1, width_pt=W, height_pt=H, scale=1, origin=[0, 0])], modes=["dry-run", "background"], mode="background", input_backend="bench", platform="macos", capture="screen", confirmations=False, capabilities=KEYS, owner_nonce=nonce, owner_proof=proof)
+        await self.send(
+            "session.create",
+            client="bench",
+            displays=[dict(id=1, width_pt=W, height_pt=H, scale=1, origin=[0, 0])],
+            modes=["dry-run", "background"],
+            mode="background",
+            input_backend="bench",
+            platform="macos",
+            capture="screen",
+            confirmations=False,
+            capabilities=KEYS,
+            owner_nonce=nonce,
+            owner_proof=proof,
+        )
 
     def act(self, line):
         """One command line -> (ok, error, observed)."""
@@ -122,7 +153,14 @@ class Session:
             except Exception as e:  # the pretend Mac does not know this one: counted, never hidden
                 self.log.append((self.at(), "ARENA GAP", f"{app}: {m[2][:200]} -> {e!r}"))
                 return False, "script_failed: Can’t get that. (-1728)", {}
-            return True, None, dict(via="script", answer=" ".join(got.strip().replace("\n", "\\n" if '"' in got else " ").split())[:24000])
+            return (
+                True,
+                None,
+                dict(
+                    via="script",
+                    answer=" ".join(got.strip().replace("\n", "\\n" if '"' in got else " ").split())[:24000],
+                ),
+            )
         if verb == "open":
             self.front = json.loads(line[5:]) if '"' in line else line[5:]
             return True, None, dict(via="workspace", open="app")
@@ -130,7 +168,12 @@ class Session:
             self.typed = json.loads(line[line.index('"') :])
         elif verb == "press" and re.search(r"press (shift\+)?return", line) and self.front == "Spotify" and self.typed:
             q = self.typed
-            songs = [("Bohemian Rhapsody", "Queen"), ("Take On Me", "a-ha"), ("Superstition", "Stevie Wonder"), ("Yesterday", "The Beatles")]
+            songs = [
+                ("Bohemian Rhapsody", "Queen"),
+                ("Take On Me", "a-ha"),
+                ("Superstition", "Stevie Wonder"),
+                ("Yesterday", "The Beatles"),
+            ]
             t, a = next(((t, a) for t, a in songs if t.lower() in q.lower()), (q.title(), "Various"))
             self.w.mac.start("Spotify", self.w.mac.song("Spotify", t, a))
         return True, None, dict(via="pid-events")
@@ -159,7 +202,18 @@ class Session:
                         await asyncio.sleep(min(10, int(line.split()[1]) / 1000))
                     ok, err, seen = self.act(line)
                     self.log.append((self.at(), line, err or str(seen.get("answer", ""))[:300]))
-                    await self.send("computer.command.results", results=[dict(cmd_id=c["cmd_id"], ok=ok, at=self.now(), **({"error": err} if err else {}), observed=seen or dict(via="script"))])
+                    await self.send(
+                        "computer.command.results",
+                        results=[
+                            dict(
+                                cmd_id=c["cmd_id"],
+                                ok=ok,
+                                at=self.now(),
+                                **({"error": err} if err else {}),
+                                observed=seen or dict(via="script"),
+                            )
+                        ],
+                    )
             elif k == "sheet.update":
                 self.ui.update(d)
                 if d["op"] == "part":
@@ -167,7 +221,13 @@ class Session:
                 if d["op"] == "pressed":
                     self.pressed = d.get("ok", True)
                     self.ended.set()
-                self.log.append((self.at(), "PANEL " + d["op"], d.get("title") or json.dumps(d.get("part"), ensure_ascii=False)[:500]))
+                self.log.append(
+                    (
+                        self.at(),
+                        "PANEL " + d["op"],
+                        d.get("title") or json.dumps(d.get("part"), ensure_ascii=False)[:500],
+                    )
+                )
             elif k == "say":
                 self.mark("say")
                 self.ui.said.append((self.at(), d["text"]))
@@ -279,8 +339,16 @@ class Session:
 
             fr = asyncio.create_task(frames())
             try:
-                await self.send("memory.set", aloud=True, text="I use Paraglide in the EcoGPT desktop app.")  # as desktop/main/index.js
-                await self.send("client.state", held=[], frontmost_app="Safari", frontmost_bundle="com.apple.Safari", pointer=dict(x=640, y=400))
+                await self.send(
+                    "memory.set", aloud=True, text="I use Paraglide in the EcoGPT desktop app."
+                )  # as desktop/main/index.js
+                await self.send(
+                    "client.state",
+                    held=[],
+                    frontmost_app="Safari",
+                    frontmost_bundle="com.apple.Safari",
+                    pointer=dict(x=640, y=400),
+                )
                 await asyncio.sleep(0.8)
                 todo = list(self.task.steps)
                 while todo and why is None:
@@ -321,15 +389,37 @@ async def brain(args, port, runs):
     env = {k: os.environ[k] for k in keep if k in os.environ}
     env |= dict(HOME=home, PYTHONPATH=args.src, PARAGLIDE_OWNER_TOKEN=TOKEN, PARAGLIDE_CONNECT_EARLY="1", PARAGLIDE_HEAD_START="1", PARAGLIDE_KEEP_CONVERSATION="1", PARAGLIDE_LOG_SESSIONS="1", PARAGLIDE_RUNS_DIR=f"{runs}/logs", PARAGLIDE_MAX_TURNS="80", PARAGLIDE_MAX_SECONDS="1800", PARAGLIDE_RISK_TIMEOUT_S="8", PARAGLIDE_ASK_POINTER="1")  # fmt: skip
     if args.rescue or "haiku" in args.plan:
-        env["PARAGLIDE_RESCUE_PROVIDER"] = args.rescue or "openrouter:anthropic/claude-sonnet-5.6"  # as desktop/main/settings.js
+        env["PARAGLIDE_RESCUE_PROVIDER"] = (
+            args.rescue or "openrouter:anthropic/claude-sonnet-5.6"
+        )  # as desktop/main/settings.js
     if args.direct:
-        env["PARAGLIDE_DIRECT_PROVIDER"] = ",".join(d if ":" in d.split("/")[0] else "openrouter:" + d for d in args.direct.split(","))
+        env["PARAGLIDE_DIRECT_PROVIDER"] = ",".join(
+            d if ":" in d.split("/")[0] else "openrouter:" + d for d in args.direct.split(",")
+        )
     env |= dict(kv.split("=", 1) for kv in args.env)
     spec = args.plan if ":" in args.plan.split("/")[0] else "openrouter:" + args.plan
     with contextlib.suppress(OSError):
         socket.create_connection(("127.0.0.1", port), 0.2).close()
         raise RuntimeError(f"port {port} is taken: the runs would be answered by another brain, maybe of older code")
-    p = subprocess.Popen([sys.executable, "-m", "paraglide.cli", "serve", "--port", str(port), "--only-named-hosted", "--app-provider", spec, "--decider", args.decider], env=env, cwd=home, stdout=open(f"{runs}/brain{port}.log", "w"), stderr=subprocess.STDOUT)
+    p = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "paraglide.cli",
+            "serve",
+            "--port",
+            str(port),
+            "--only-named-hosted",
+            "--app-provider",
+            spec,
+            "--decider",
+            args.decider,
+        ],
+        env=env,
+        cwd=home,
+        stdout=open(f"{runs}/brain{port}.log", "w"),
+        stderr=subprocess.STDOUT,
+    )
     atexit.register(p.kill)
     for _ in range(300):
         try:
@@ -360,7 +450,11 @@ def report(rows, by="group"):
         voice = [s["marks"]["voice"] for s in asks if "voice" in s["marks"]]
         hush = [s["hush"] for s in asks if s.get("hush") is not None]
         total = [s["total"] for s in asks if s["end"] in ("done", "pressed")]
-        print(f"{k:16}{len(v):>6}{100 * sum(r['ok'] for r in v) / len(v):>6.1f}%  {pct(first, 0.5):>10.2f}s{pct(total, 0.5):>9.2f}s{pct(total, 0.9):>7.2f}s" + (f"   voice after they stop p50 {pct(voice, 0.5):.2f}s p90 {pct(voice, 0.9):.2f}s" if voice else "") + (f"   silent {pct(hush, 0.5):.2f}s after being talked over ({len(hush)})" if hush else ""))
+        print(
+            f"{k:16}{len(v):>6}{100 * sum(r['ok'] for r in v) / len(v):>6.1f}%  {pct(first, 0.5):>10.2f}s{pct(total, 0.5):>9.2f}s{pct(total, 0.9):>7.2f}s"
+            + (f"   voice after they stop p50 {pct(voice, 0.5):.2f}s p90 {pct(voice, 0.9):.2f}s" if voice else "")
+            + (f"   silent {pct(hush, 0.5):.2f}s after being talked over ({len(hush)})" if hush else "")
+        )
 
 
 async def main():
@@ -381,7 +475,9 @@ async def main():
     ap.add_argument("--show", action="store_true", help="print the log of every failed run")
     ap.add_argument("--voice", action="store_true", help="spoken requests and answers, in real time (voice.py)")
     ap.add_argument("--noise", type=float, default=0.0, help="how loud the room is, 0 to about 0.1")
-    ap.add_argument("--fresh", action="store_true", help="overheard talk that was never used for tuning (overheard.json)")
+    ap.add_argument(
+        "--fresh", action="store_true", help="overheard talk that was never used for tuning (overheard.json)"
+    )
     ap.add_argument("--asides", type=float, default=0.3, help="how often people talk to each other before a request")
     ap.add_argument("--over", type=float, default=0.3, help="how often the user talks over Paraglide")
     args = ap.parse_args()
@@ -392,7 +488,13 @@ async def main():
         from voice import Spoken
     a, _, b = args.seeds.partition("-")
     want = set(filter(None, args.only.split(",")))
-    jobs = [(f, s, k) for s in range(int(a), int(b or a) + 1) for f, (g, weight, _) in tasks.FAMILIES.items() if not want or f in want or g in want for k in range(weight)]
+    jobs = [
+        (f, s, k)
+        for s in range(int(a), int(b or a) + 1)
+        for f, (g, weight, _) in tasks.FAMILIES.items()
+        if not want or f in want or g in want
+        for k in range(weight)
+    ]
     random.Random(1).shuffle(jobs)
     runs = os.path.join(args.out, args.name)
     shutil.rmtree(runs, ignore_errors=True)
@@ -408,17 +510,35 @@ async def main():
         try:
             t0 = time.monotonic()
             w, t = tasks.make(f, f"{seed}.{k}", args.held)
-            s, p = Spoken(port, w, t, f"{f} {seed}.{k}", args.noise, args.asides, args.over, talk) if args.voice else Session(port, w, t), None
+            s, p = (
+                Spoken(port, w, t, f"{f} {seed}.{k}", args.noise, args.asides, args.over, talk)
+                if args.voice
+                else Session(port, w, t),
+                None,
+            )
             try:
                 p = await brain(args, port, runs)
-                steps, why = await asyncio.wait_for(s.run(), 60 + (30 + t.limit if args.voice else t.limit) * max(1, sum(not callable(x) for x in t.steps)))
+                steps, why = await asyncio.wait_for(
+                    s.run(),
+                    60 + (30 + t.limit if args.voice else t.limit) * max(1, sum(not callable(x) for x in t.steps)),
+                )
             except Exception as e:
                 steps, why = [], f"ARENA {type(e).__name__}: {e}"[:200]
             finally:
                 if p:
                     p.kill()
                     await asyncio.to_thread(p.wait)
-            row = dict(family=f, group=tasks.FAMILIES[f][0], seed=f"{seed}.{k}", held=args.held, ok=why is None, why=why, took=round(time.monotonic() - t0, 1), steps=steps, log=s.log)
+            row = dict(
+                family=f,
+                group=tasks.FAMILIES[f][0],
+                seed=f"{seed}.{k}",
+                held=args.held,
+                ok=why is None,
+                why=why,
+                took=round(time.monotonic() - t0, 1),
+                steps=steps,
+                log=s.log,
+            )
             rows.append(row)
             out.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
             out.flush()
@@ -435,7 +555,9 @@ async def main():
     report(rows, "family")
     print()
     report(rows)
-    print(f"{len(rows)} runs in {time.monotonic() - started:.0f} s, {statistics.mean(r['ok'] for r in rows) * 100:.1f}% right")
+    print(
+        f"{len(rows)} runs in {time.monotonic() - started:.0f} s, {statistics.mean(r['ok'] for r in rows) * 100:.1f}% right"
+    )
 
 
 if __name__ == "__main__":
