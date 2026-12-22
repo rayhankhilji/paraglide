@@ -3,7 +3,7 @@ failures, draw.event feedback and the answer card.
 
 No model calls, no OS input: the server runs on a unix socket (loopback TCP on
 Windows, ws_test_server.py), the planner is the scripted fake provider and the
-test plays a Mac client: only the Mac client draws so far.
+test plays a Mac client, the only client that draws.
 """
 
 import asyncio
@@ -298,7 +298,7 @@ async def client(mode="guide", capabilities=("ax.query", "ax.elements", "draw", 
     hub = Hub(Config(provider="fake", decider="fake", stt="fake:search"))
     with socket_dir() as tmp:
         async with ws_connection(hub.websocket, tmp + "/ws") as ws:
-            # A Mac client: drawing is not in the Windows and Linux clients yet.
+            # A Mac client: the Windows and Linux clients do not draw.
             create = dict(
                 mode=mode,
                 modes=["dry-run", "background", mode],

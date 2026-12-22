@@ -715,14 +715,14 @@ class GeminiLiveProvider:
             await session.connect(timing=self.timing)
 
             # A typed turn carries its images inside the clientContent user
-            # turn. Sent as realtime video they were not used: Google's docs
-            # say realtime input is "optimized for responsiveness at the
-            # expense of deterministic ordering", and on gemini-4-live and
-            # gemini-3.8-live 0 of 4 typed turns pointed at the right control
-            # (also 0 of 4 with the question as realtime text after the
-            # frame); inline, 4 of 4. Same Frame objects the planner sends any
-            # provider, so the same frame hold, masking and Private mode
-            # checks applied. A voice turn keeps realtime video with its audio.
+            # turn, not as realtime video. Google's docs say realtime input is
+            # "optimized for responsiveness at the expense of deterministic
+            # ordering": measured on gemini-4-live and gemini-3.8-live, 0 of 4
+            # typed turns pointed at the right control that way, also with the
+            # question as realtime text after the frame; inline, 4 of 4. These
+            # are the same Frame objects every provider gets, so the same frame
+            # hold, masking and Private mode checks applied. A voice turn sends
+            # realtime video with its audio.
             inline = audio is None and bool(images)
             if inline:
                 if not non_system:

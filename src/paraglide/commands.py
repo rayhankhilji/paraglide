@@ -26,10 +26,11 @@ One command per line; a line is executed as soon as its newline arrives.
 
 Coordinates are screenshot pixels. Element lines are valid only when the
 parser has the element table the model was shown (`elements=`); the id must
-be in it. They carry no coordinates: the client acts on the element itself. The parser is lenient with what models
-actually write: bullets, numbering, backticks, code fences, commas between
-numbers, `click(10, 20)` and smart quotes are accepted. Prose lines that do
-not start with a verb are ignored (kept in `LineParser.prose`).
+be in it. They carry no coordinates: the client acts on the element itself.
+The parser is lenient with what models actually write: bullets, numbering,
+backticks, code fences, commas between numbers, `click(10, 20)` and smart
+quotes are accepted. Prose lines that do not start with a verb are ignored
+(kept in `LineParser.prose`).
 """
 
 from __future__ import annotations

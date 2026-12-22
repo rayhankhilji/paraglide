@@ -1,4 +1,4 @@
-"""Bring the target app back to the front before keyboard input (issue #236).
+"""Bring the target app back to the front before keyboard input.
 
 The CLI posts keys to whichever app has focus. To answer a terminal
 confirmation the user brings the terminal forward (cmd-tab or a click), so
@@ -15,7 +15,7 @@ macOS only. The frontmost app is read from LaunchServices (`lsappinfo`),
 which is always current: NSWorkspace's frontmostApplication is refreshed on
 the main run loop, which the CLI does not run, so it can be stale. Other
 platforms have no reader (`make_front_app` returns None): no target is
-recorded and keyboard lines go to whichever app has focus, as before.
+recorded and keyboard lines go to whichever app has focus.
 """
 
 from __future__ import annotations

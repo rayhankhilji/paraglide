@@ -1,4 +1,4 @@
-"""public #1220: a planner on this computer keeps every job on this computer.
+"""A planner on this computer keeps every job on this computer.
 
 With Ollama (or another loopback server) as the planner, an OpenAI key that
 happens to be in the environment must not send frames to the default OpenAI
@@ -25,7 +25,7 @@ HOSTED_STT = Config().stt
 
 @pytest.fixture
 def env(monkeypatch, tmp_path):
-    """No user config, no PARAGLIDE_/PARAGLIDE_ variables; an OpenAI key set."""
+    """No user config, no PARAGLIDE_ variables; an OpenAI key set."""
     for name in list(os.environ):
         if name.startswith(("PARAGLIDE_", "PARAGLIDE_")):
             monkeypatch.delenv(name)
@@ -36,7 +36,7 @@ def env(monkeypatch, tmp_path):
 
 
 def test_defaults_are_hosted():
-    # The premise: without this fix, both jobs would go to OpenAI.
+    # The premise: by the defaults alone, both jobs would go to OpenAI.
     assert HOSTED_DECIDER.startswith("openai:")
     assert HOSTED_STT.startswith("openai:")
 

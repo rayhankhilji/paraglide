@@ -1,12 +1,9 @@
-"""public #1276: OLLAMA_API_KEY reaches the `ollama` vendor.
+"""OLLAMA_API_KEY reaches the `ollama` vendor.
 
-The OpenAI-compatible provider sends `Authorization: Bearer <key>` when it
-has a key, but `ollama` had no key variable of its own, so an Ollama server
-or gateway that asks for a Bearer key answered 401. OLLAMA_API_KEY is read
-now, and only it: a key meant for another OpenAI-compatible server
-(OPENAI_COMPATIBLE_API_KEY) never goes to Ollama's address. More tests from
-public #1283 and #1285 are in test_providers.py, test_doctor_local_servers.py
-and test_redact.py.
+An Ollama server or gateway can ask for a Bearer key. Only OLLAMA_API_KEY is
+read for it: a key meant for another OpenAI-compatible server
+(OPENAI_COMPATIBLE_API_KEY) never goes to Ollama's address. More tests are in
+test_providers.py, test_doctor_local_servers.py and test_redact.py.
 """
 
 import pytest

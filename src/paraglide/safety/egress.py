@@ -1,4 +1,4 @@
-"""Which providers and deciders a caller may pick (public #957).
+"""Which providers and deciders a caller may pick.
 
 An MCP caller can name a provider or a decider for a task (`paraglide_run_task`),
 and the session client names the Live provider (`live.start`). Both choose
@@ -78,7 +78,7 @@ def stt_is_local(spec: str, cfg: Config) -> bool:
 
 
 def keep_local(cfg: Config) -> list[str]:
-    """A planner on this computer keeps every job on it (public #1220).
+    """A planner on this computer keeps every job on it.
 
     With Ollama, LM Studio, vLLM or another loopback server as the planner,
     the default safety checker (an OpenAI model) and the default speech-to-text

@@ -86,7 +86,7 @@ def _drop_thinking_for_retry(payload: dict, exc: ProviderError) -> bool:
 
 class GeminiProvider:
     supports_images = True
-    supports_audio_in = True  # via inline audio parts; the MVP streams text only
+    supports_audio_in = True  # via inline audio parts; this adapter streams text only
     # Gemini writes points on a 0-1000 grid whatever the prompt asks; the brain
     # converts them to the frame's pixels (commands.grid_to_frame).
     coordinate_space = "norm1000"

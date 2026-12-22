@@ -9,13 +9,13 @@
 #   PARAGLIDE_SIGNING=stable scripts/bundle.sh
 #                                      a stable identity, so macOS keeps the app's
 #                                      privacy permissions across rebuilds (this Mac
-#                                      only). `make app` uses this (public #831).
+#                                      only). `make app` uses this.
 #                                      Which identity: the local one if this Mac
 #                                      already has it (from an earlier build), else
 #                                      your Apple Development identity when there is
 #                                      exactly one, else a self-signed one that
 #                                      local-identity.sh creates in its own keychain.
-#                                      PARAGLIDE_LOCAL_SIGN=1 is the older name.
+#                                      PARAGLIDE_LOCAL_SIGN=1 does the same.
 #   PARAGLIDE_SIGNING=adhoc (the default here, and `make app-adhoc`)
 #                                      ad-hoc signature: every rebuild drops the
 #                                      permissions. The DMG build (scripts/build_dmg.sh)

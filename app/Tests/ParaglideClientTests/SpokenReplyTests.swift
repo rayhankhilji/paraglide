@@ -6,7 +6,7 @@ import Testing
 /// Spoken replies: the on-device voice renders real audio for a `say` line.
 /// Rendered to buffers with AVSpeechSynthesizer.write, never played.
 /// PARAGLIDE_REPLY_WAV=<path> also writes the audio to a WAV there, so a
-/// speech-to-text check can compare it with the reply text (README: Voice that stays on your Mac).
+/// speech-to-text check can compare it with the reply text.
 @Suite struct SpokenReplyTests {
     static let reply = "I typed hello"
 

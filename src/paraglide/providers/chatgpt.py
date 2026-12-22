@@ -19,10 +19,10 @@ What Paraglide does and does not do here:
 - Codex runs locked down: the shell, apps, plugins, browser, computer use,
   image tools, sub-agents and web search are off, every configured MCP server
   is disabled for this process (the list must be read in full, and the running
-  app-server must then report no MCP server on, or the provider stops), the sandbox is read-only, approvals are never
-  granted, threads are ephemeral (not saved) and the working directory is an
-  empty folder. The model gets exactly one tool, `paraglide_commands`, which
-  hands Paraglide command lines back.
+  app-server must then report no MCP server on, or the provider stops), the
+  sandbox is read-only, approvals are never granted, threads are ephemeral (not
+  saved) and the working directory is an empty folder. The model gets exactly
+  one tool, `paraglide_commands`, which hands Paraglide command lines back.
 - Lines from that tool are yielded as plain text, so they go through the same
   LineParser, safety gate and mode (dry-run, background, drive) as every other
   provider. If Codex starts any other tool, the turn is interrupted and the
@@ -691,8 +691,8 @@ async def shared_client(
             raise
         if not client.account:
             # A signed-out app-server is never kept: it read the login once at
-            # start, so after `codex login` the next request must start a new
-            # one to see it (public #1533).
+            # start, so after `codex login` the next request must start a fresh
+            # one to see it.
             await client.close()
             raise ProviderError(f"the Codex CLI is not signed in. {SIGN_IN_HINT}")
         _CLIENTS[key] = client
@@ -788,7 +788,7 @@ class ChatGPTProvider:
     async def warm(self) -> None:
         """Start the shared app-server now (no thread, no turn, nothing sent
         about the screen), so the first request does not wait for it. A
-        failure here changes nothing: the first request reports it as before."""
+        failure here changes nothing: the first request reports it."""
         await self._client()
 
     def _thread_params(self, instructions: str) -> dict:

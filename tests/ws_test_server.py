@@ -1,6 +1,6 @@
 """Cross-platform WebSocket test transport.
 
-POSIX tests use real unix sockets under /tmp (short paths, as before).
+POSIX tests use real unix sockets under /tmp (short paths).
 Windows has no asyncio unix-server support, so there the tests bind an
 ephemeral 127.0.0.1 TCP port instead, keeping the requested ws:// path.
 """
@@ -49,9 +49,9 @@ async def ws_connection(handler, path, uri="ws://localhost/v1/session"):
             yield ws
 
 
-# The owner token the app hands to the brain it starts (public #958): test
-# clients that stand for the app present it, so they may set Drive consent,
-# turn confirmations off and pick the Live provider.
+# The owner token the app hands to the brain it starts: test clients that
+# stand for the app present it, so they may set Drive consent, turn
+# confirmations off and pick the Live provider.
 APP_OWNER_TOKEN = "test-owner-token-" + "0" * 32
 
 

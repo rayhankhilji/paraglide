@@ -1,16 +1,14 @@
-"""MCP task status: how a task ended (public #1164), and task ids that never
-answer for another task (public #1159).
+"""MCP task status: how a task ended, and task ids that never answer for
+another task.
 
-#1164: a run that ends on a question to the user ("asked", #94) leaves the
-task "done", like a finished one, so an MCP client could not tell "Paraglide
-needs your answer" from "Paraglide finished". The MCP read paths now add an
-`outcome`; state, notes and ids are unchanged, and the app's task.updated
-schema stays as it is.
+A run that ends on a question to the user ("asked") leaves the task "done",
+like a finished one. The MCP read paths add an `outcome`, so an MCP client can
+tell "Paraglide needs your answer" from "Paraglide finished". The app's
+task.updated schema has no such field.
 
-#1159 / public #1178 review (Theskr142): TaskStore.add made the active task
-queued before asking for the new id, so an id that failed left it queued in
-an open transaction the next write committed. The id now comes first, and
-both changes go in one transaction.
+TaskStore.add asks for the new id before it queues the active task, and makes
+both changes in one transaction: an id that fails leaves nothing half done for
+the next write to commit.
 
 Offline: a Session with a fake run, no app, model, capture or input.
 """
@@ -64,7 +62,7 @@ def test_the_mcp_status_says_how_a_task_ended(status, summary, outcome, state):
         await finish(session, task, status, summary)
         for got in (await session.call("task_status", id=task.id), (await session.call("tasks"))[0]):
             assert got["outcome"] == outcome and got["state"] == state and got["task_id"] == task.id
-        # The app's task.updated is unchanged: no outcome there.
+        # The app's task.updated has no outcome.
         assert "outcome" not in session.describe(session.tasks.get(task.id))
 
     with_session(body)

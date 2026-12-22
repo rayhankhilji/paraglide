@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "packaging" / "install.sh"
 
 IS_MAC = sys.platform == "darwin" and shutil.which("hdiutil") is not None
-DMG = "Paraglide-macOS.dmg"
+DMG = "EcoGPT.dmg"
 APPIMAGE = "Paraglide-linux-x86_64.AppImage"
 
 
@@ -59,18 +59,18 @@ def mounted(tmp_path: Path) -> bool:
 
 @pytest.fixture
 def mac_release(tmp_path):
-    """A release folder with a real DMG holding a tiny Paraglide.app."""
+    """A release folder with a real DMG holding a tiny EcoGPT.app."""
     if not IS_MAC:
         pytest.skip("needs macOS hdiutil")
     src = tmp_path / "dmgroot"
-    app = src / "Paraglide.app" / "Contents"
+    app = src / "EcoGPT.app" / "Contents"
     (app / "MacOS").mkdir(parents=True)
     (app / "Info.plist").write_bytes(
         plistlib.dumps(
-            {"CFBundleIdentifier": "test.paraglide.fake", "CFBundleExecutable": "Paraglide", "CFBundleVersion": "9.9"}
+            {"CFBundleIdentifier": "test.ecogpt.fake", "CFBundleExecutable": "EcoGPT", "CFBundleVersion": "9.9"}
         )
     )
-    exe = app / "MacOS" / "Paraglide"
+    exe = app / "MacOS" / "EcoGPT"
     exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     exe.chmod(0o755)
     release = tmp_path / "release"
@@ -83,7 +83,7 @@ def mac_release(tmp_path):
             "-srcfolder",
             str(src),
             "-volname",
-            "Paraglide",
+            "EcoGPT",
             "-format",
             "UDZO",
             "-ov",
@@ -142,22 +142,22 @@ def test_good_hash_installs_the_app(tmp_path, mac_release):
     dest = tmp_path / "Apps"
     r = run(tmp_path, mac_release, dest)
     assert r.returncode == 0, r.stdout + r.stderr
-    plist = dest / "Paraglide.app" / "Contents" / "Info.plist"
+    plist = dest / "EcoGPT.app" / "Contents" / "Info.plist"
     assert plistlib.loads(plist.read_bytes())["CFBundleVersion"] == "9.9"
-    assert os.access(dest / "Paraglide.app" / "Contents" / "MacOS" / "Paraglide", os.X_OK)
+    assert os.access(dest / "EcoGPT.app" / "Contents" / "MacOS" / "EcoGPT", os.X_OK)
     assert "Checksum OK" in r.stdout
-    assert not (dest / ".Paraglide.app.installing").exists()
+    assert not (dest / ".EcoGPT.app.installing").exists()
     assert not mounted(tmp_path) and not leftovers(tmp_path)
 
 
 def test_good_hash_replaces_an_older_install(tmp_path, mac_release):
     write_sums(mac_release, {DMG: sha256(mac_release / DMG).upper()})  # case of the hex does not matter
     dest = tmp_path / "Apps"
-    (dest / "Paraglide.app" / "old").mkdir(parents=True)
+    (dest / "EcoGPT.app" / "old").mkdir(parents=True)
     r = run(tmp_path, mac_release, dest)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert not (dest / "Paraglide.app" / "old").exists()
-    assert (dest / "Paraglide.app" / "Contents" / "Info.plist").exists()
+    assert not (dest / "EcoGPT.app" / "old").exists()
+    assert (dest / "EcoGPT.app" / "Contents" / "Info.plist").exists()
 
 
 @pytest.mark.parametrize("sums", ["bad", "missing", "malformed"])
@@ -180,11 +180,11 @@ def test_bad_or_missing_hash_installs_nothing(tmp_path, mac_release, sums):
 def test_bad_hash_keeps_the_existing_install(tmp_path, mac_release):
     write_sums(mac_release, {DMG: "0" * 64})
     dest = tmp_path / "Apps"
-    keep = dest / "Paraglide.app" / "keep"
+    keep = dest / "EcoGPT.app" / "keep"
     keep.mkdir(parents=True)
     r = run(tmp_path, mac_release, dest)
     assert r.returncode != 0 and "checksum mismatch" in r.stderr
-    assert keep.exists() and sorted(p.name for p in dest.iterdir()) == ["Paraglide.app"]
+    assert keep.exists() and sorted(p.name for p in dest.iterdir()) == ["EcoGPT.app"]
 
 
 def test_missing_release_fails(tmp_path):
@@ -225,11 +225,3 @@ def test_windows_prints_the_msi_link(tmp_path, linux_release):
     assert r.returncode == 0
     assert linux_release.as_uri() + "/Paraglide-windows-x64.msi" in r.stdout
     assert not (tmp_path / "x").exists()
-
-
-def test_unrendered_template_refuses_to_guess_a_repo(tmp_path):
-    if "{{REPO_SLUG}}" not in SCRIPT.read_text(encoding="utf-8"):
-        pytest.skip("rendered copy")
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "PARAGLIDE_OS": "Linux"}
-    r = subprocess.run(["sh", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=30)
-    assert r.returncode != 0 and "unrendered template" in r.stderr

@@ -2,8 +2,8 @@
 
 A client's next frame can reach the brain before the acknowledgement of the
 input it shows. That frame differs from the one before, the next one does
-not, and a settle that only counts frames arriving after the acknowledgement
-waited its whole timeout. Frames now say when they were captured (meta
+not, and a settle that only counted frames arriving after the acknowledgement
+would wait its whole timeout. Frames say when they were captured (meta
 `captured`, the client clock, like the ack's `at`): one captured after the
 input counts however early it arrives, one captured before never counts.
 
@@ -98,7 +98,7 @@ def run_click(monkeypatch, before_ack, after_ack, after_done=()):
 def test_heartbeat_before_ack_settles_at_once(monkeypatch):
     # The heartbeat shows the click's result (captured at 1.9, after the input
     # at 1.5) but arrives before the ack; the next frame is identical, so it
-    # is not marked changed. Before the fix _settle waited all of TIMEOUT.
+    # is not marked changed. By arrival time alone _settle waits all of TIMEOUT.
     elapsed = run_click(
         monkeypatch,
         before_ack=[(18, 2.0, "black", 1.9)],
@@ -124,7 +124,7 @@ def test_frame_whose_metadata_lags_its_jpeg_never_settles(monkeypatch):
 
 
 def test_older_client_without_captured_keeps_the_ack_rule(monkeypatch):
-    # No `captured`: only frames arriving after the ack count, as before.
+    # No `captured`: only frames arriving after the ack count.
     early = run_click(monkeypatch, before_ack=[(18, 2.0, "black")], after_ack=[(19, 3.0, "black")])
     assert early >= TIMEOUT
     late = run_click(monkeypatch, before_ack=[], after_ack=[(18, 2.0, "black")])
@@ -181,7 +181,7 @@ def click_then_done_brain(captured):
 
 
 def test_frame_captured_after_the_click_but_before_the_ack_is_a_change_for_done():
-    # #231 refuses a done whose click changed nothing. The frame that shows the
+    # A done whose click changed nothing is refused. The frame that shows the
     # click beat the ack, so it is not after the ack on the session clock; on
     # the client clock (captured 1.6 vs posted 1.5, as _settle judges it) it is.
     result, provider = click_then_done_brain(captured=1.6)
@@ -245,7 +245,7 @@ def test_ring_metadata_without_captured_or_no_metadata_keeps_the_ack_rule():
 
 
 def click_then_failed_type_brain(captured, failed_at):
-    """#263: `click; type; done`, where the click succeeds (posted at 1.5 on
+    """`click; type; done`, where the click succeeds (posted at 1.5 on
     the client clock) and the type is posted and then fails, its ack carrying
     `failed_at` (None: no `at`, as a client error reply has). The click's one
     changed frame, captured at `captured`, reaches the ring while the type is
@@ -276,16 +276,16 @@ def click_then_failed_type_brain(captured, failed_at):
 
 def test_a_later_failed_command_does_not_hide_the_clicks_change():
     # Captured at 1.7: after the click (1.5), before the failed type's post
-    # (2.0). Before #263 the failed type's time replaced the click's, so this
-    # frame did not count and the click was reported as no change.
+    # (2.0). If the failed type's time replaced the click's, this frame would
+    # not count and the click would be reported as no change.
     result, provider = click_then_failed_type_brain(captured=1.7, failed_at=2.0)
     assert result.status == "done" and result.summary == "submitted" and len(provider.calls) == 1
 
 
 def test_a_frame_captured_before_the_click_is_still_no_change_after_a_later_failure():
     # Captured at 1.4, before the click (1.5). The failed type's ack has no
-    # `at`; before #263 that dropped the click's post time, so any counted
-    # change passed, this one included.
+    # `at`; if that dropped the click's post time, any counted change would
+    # pass, this one included.
     result, provider = click_then_failed_type_brain(captured=1.4, failed_at=None)
     assert len(provider.calls) == 2, result
     assert "No visible screen change after click 746 519" in provider.calls[1]["messages"][1].content

@@ -382,7 +382,7 @@ class DeepSeekTranscription:
 
 class SpeechOff(RuntimeError):
     """Push to talk is off: the planner runs on this computer and no speech
-    model was picked for it (public #1220, safety/egress.keep_local)."""
+    model was picked for it (safety/egress.keep_local)."""
 
 
 class OffSTT:

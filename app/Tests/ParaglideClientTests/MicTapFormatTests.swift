@@ -2,10 +2,10 @@ import AVFoundation
 import Testing
 @testable import ParaglideClient
 
-/// Public #1207: a 48 kHz USB mic with a 44.1 kHz output device. The tap was
-/// installed with the node's output format (44.1 kHz), the hardware ran at
-/// 48 kHz, and installTap raised "format mismatch". Synthetic formats only:
-/// no audio device, tap or permission prompt.
+/// A 48 kHz USB mic with a 44.1 kHz output device. A tap installed with the
+/// node's output format (44.1 kHz) while the hardware runs at 48 kHz makes
+/// installTap raise "format mismatch". Synthetic formats only: no audio
+/// device, tap or permission prompt.
 @Suite struct MicTapFormatTests {
     func format(_ rate: Double, _ channels: AVAudioChannelCount) throws -> AVAudioFormat {
         try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels))

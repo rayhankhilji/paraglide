@@ -6,7 +6,7 @@ import Testing
 @testable import ParaglideCore
 
 /// An approved pointer action runs as soon as its target checks out; the
-/// companion flies alongside instead of holding the action until it lands (#70).
+/// companion flies alongside instead of holding the action until it lands.
 /// Offline: dry-run records the click and posts nothing, and the overlay is never shown.
 @Suite(.serialized) struct FlightDispatchTests {
     static let display = DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 1512, heightPt: 982, scale: 1)
@@ -37,7 +37,7 @@ import Testing
         let ready = BuddyModel.now
         s.queue = [WireCommand(cmdID: "c1", line: "click 900 500", frameSeq: 1, mode: "dry-run")]
         s.pump()
-        // With Reduce Motion on, the companion jumps there and a click used to wait 150 ms.
+        // With Reduce Motion on, the companion jumps there; the click must not wait 150 ms for it.
         let lands = overlay.model.flight.map { $0.startTime + $0.duration } ?? ready + 0.15
         // No frame step runs here, so a click held for the landing would never come.
         await waitUntil { !done.isEmpty }

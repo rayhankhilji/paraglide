@@ -1,9 +1,8 @@
 """What Paraglide keeps in its data folder, and whether it can still be used.
 
 `paraglide doctor` prints this: the folder, whether it is private and writable,
-each store with its size, and a line for every store that cannot be read. The
-alternative is what users do today, which is read a path out of an error
-message and guess.
+each store with its size, and a line for every store that cannot be read, so
+nobody has to work the path out of an error message.
 
 Read-only: nothing here creates, repairs or removes a file.
 """

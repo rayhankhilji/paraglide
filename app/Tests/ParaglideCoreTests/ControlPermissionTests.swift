@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import ParaglideCore
 
-/// Public #1508: on macOS 27.3 the Accessibility link opens "System & App
-/// Protection Override", while Paraglide still said Accessibility and gave no
-/// word on limiting it to chosen apps.
+/// On macOS 27.3 the Accessibility link opens "System & App Protection
+/// Override". Paraglide uses that name there, and says it can be limited to
+/// chosen apps.
 @Suite struct ControlPermissionTests {
     func v(_ major: Int, _ minor: Int) -> OperatingSystemVersion {
         OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 0)

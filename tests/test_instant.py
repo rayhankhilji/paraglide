@@ -48,8 +48,8 @@ from ws_test_server import APP_OWNER_TOKEN, owner_fields, socket_dir, ws_connect
         ("zoom in", "press", dict(keys=("cmd", "="))),
         ("zoom out", "press", dict(keys=("cmd", "-"))),
         ("press cmd+t", "press", dict(keys=("cmd", "t"))),
-        # Any whitespace after the verb, not just a literal space (#422):
-        # pasted text with a tab or nonbreaking space is still this command.
+        # Any whitespace after the verb, not just a literal space: pasted text with
+        # a tab or nonbreaking space is still this command.
         ("press\tcmd+t", "press", dict(keys=("cmd", "t"))),
         ("press\u00a0cmd+t", "press", dict(keys=("cmd", "t"))),
         ("press command shift t", "press", dict(keys=("cmd", "shift", "t"))),
@@ -60,8 +60,8 @@ from ws_test_server import APP_OWNER_TOKEN, owner_fields, socket_dir, ws_connect
         ("right-click here", "click", dict(button="right")),
         ("right\u00a0click", "click", dict(button="right")),
         # A run of whitespace between the modifier and "click" is still that
-        # click (#422): pasted text often carries tabs, double spaces or
-        # nonbreaking spaces, and none of them may downgrade the action.
+        # click: pasted text often carries tabs, double spaces or nonbreaking
+        # spaces, and none of them may downgrade the action.
         ("double  click", "click", dict(count=2)),
         ("right  click", "click", dict(button="right")),
         ("double\u00a0\u00a0click", "click", dict(count=2)),
@@ -155,8 +155,8 @@ def test_again_and_a_little_more_only_within_15_s_of_a_scroll():
 
 
 def test_a_page_is_most_of_the_frame_height_and_another_page_repeats_it():
-    """Demo parity: "Scroll down a full page" then "Another page, please" run
-    with no model call, so they fit a 3 to 4 second budget."""
+    """Both "Scroll down a full page" and "Another page, please" run with no
+    model call."""
     page = instant.match("Scroll down a full page")
     assert instant.plan(page, 1280, 800) == ["scroll 640 400 0 680"]  # 85% of 800
     assert instant.plan(instant.match("scroll up 2 pages"), 1280, 800) == ["scroll 640 400 0 -1360"]
@@ -367,7 +367,7 @@ def test_no_network_passes_only_this_process_listeners_and_only_on_windows(monke
             with socket.socket() as inside:
                 inside.connect(own)
         else:
-            blocked.insert(0, own)  # macOS and Linux stay as strict as before
+            blocked.insert(0, own)  # the process itself: only Windows lets it pass
         for address in blocked:
             with socket.socket() as outside, pytest.raises(AssertionError, match="network call"):
                 outside.connect(address)
@@ -375,7 +375,7 @@ def test_no_network_passes_only_this_process_listeners_and_only_on_windows(monke
 
 
 def test_done_check_scroll_down_text_to_posted_event_under_50_ms_no_network(monkeypatch):
-    """Done check: typed "scroll down" -> `computer.commands` posted to the
+    """Typed "scroll down" -> `computer.commands` posted to the
     client and acknowledged, under 50 ms, with zero network calls."""
     for name in ("OPENAI_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.delenv(name, raising=False)
@@ -436,9 +436,8 @@ def test_instant_runs_through_gate_and_mode(monkeypatch):
 
 @pytest.mark.parametrize("mode", ["background", "drive"])
 def test_scroll_down_is_done_only_when_the_screen_moves(monkeypatch, mode):
-    """Public benchmark: "scroll down" was reported done while the page stayed
-    still. The client accepting the scroll is not enough: the next frames must
-    show a change, else the task stops and says nothing moved."""
+    """The client accepting a scroll is not enough to say done: the next frames
+    must show a change, else the task stops and says nothing moved."""
     NoNetwork(monkeypatch)
 
     async def scroll(ws, s, then_frame):
@@ -585,8 +584,8 @@ def test_unmatched_text_still_goes_to_the_model(monkeypatch):
     [
         ("open Nonexistent App", 'open "Nonexistent"', "open_not_found", "no app or folder"),
         ("open example.com", 'open "https://example.com"', "open_not_found", "no app or folder"),
-        # Public #923 with the lead's rule: an app name with a spoken full
-        # stop stays an app, and a host keeps its https link.
+        # An app name with a spoken full stop stays an app, and a host keeps its
+        # https link.
         ("Open Notes.", 'open "Notes"', "open_not_found", "no app or folder"),
         ("Open Amazon.com.", 'open "https://Amazon.com"', "open_not_found", "no app or folder"),
         ("open YouTube", 'open "YouTube"', "off_target_app", "only acts in its target app"),

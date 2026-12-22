@@ -1,12 +1,11 @@
 """A delete shortcut split across hold and press lines must still ask.
 
-Ports public #332 (chenyangsu) as dev's gate takes it. The probes follow
-the categories of Adel Dahani's (Platform) review of #332: reverse order,
-modifier orders and right-hand keys, mixed chords, splits across other
-actions, every sequence again with concurrent assess() and in-order
-finalize() (the way the brain streams lines), Windows and Linux key names,
-and controls. No real model: a fake decider scores every action 0, so only
-the combo rules can make a line ask; nobody confirms, so an ask is a deny.
+Covered: reverse order, modifier orders and right-hand keys, mixed chords,
+splits across other actions, every sequence again with concurrent assess()
+and in-order finalize() (the way the brain streams lines), Windows and Linux
+key names, and controls. No real model: a fake decider scores every action 0,
+so only the combo rules can make a line ask; nobody confirms, so an ask is a
+deny.
 """
 
 import asyncio
@@ -23,7 +22,7 @@ from paraglide.server.dispatch import WireGate
 from paraglide.server.session import Session
 
 MAC_SPLITS = [
-    # public #332's own cases
+    # the modifier is held, then the key
     ["hold cmd", "press delete"],
     ["hold rightcmd", "press delete"],
     ["hold cmd", "hold shift", "press delete"],
@@ -148,7 +147,7 @@ def wire_check(reported, lines, confirmations=True, platform="macos"):
     ],
 )
 def test_a_key_the_client_reports_held_counts_for_the_gate(monkeypatch, platform, reported):
-    # Platform's desync: a reconnect with the modifier still down.
+    # A reconnect with the modifier still down.
     as_brain_host(monkeypatch, platform)
     verdicts, asked = wire_check(reported, ["press delete"], platform=platform)
     assert verdicts[0].action == "deny" and verdicts[0].reason.startswith("deletes:")

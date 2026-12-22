@@ -11,8 +11,8 @@ private final class MemoryDefaults: UserDefaults {
     override func string(forKey key: String) -> String? { values[key] as? String }
 }
 
-/// Regression: `--shot onboarding-try` set the Demo model in the user's own
-/// settings, so the real install kept planning without ever acting.
+/// `--shot onboarding-try` picks the Demo model. Written to the user's own
+/// settings, that would leave the real install planning without ever acting.
 @Test func shotsNeverWriteTheUsersSettings() {
     let before = (AppState.store, HistoryStore.enabled)
     defer { (AppState.store, HistoryStore.enabled) = before }

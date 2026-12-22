@@ -18,7 +18,7 @@ function on(hex) {
 const f = (n) => n.toFixed(1);
 
 /** A line through the points with no corners. */
-export function smoothPath(p) {
+function smoothPath(p) {
   if (p.length < 3) return `M${p.map(({ x, y }) => `${f(x)} ${f(y)}`).join("L")}`;
   let d = `M${f(p[0].x)} ${f(p[0].y)}`;
   for (let i = 0; i < p.length - 1; i++) {

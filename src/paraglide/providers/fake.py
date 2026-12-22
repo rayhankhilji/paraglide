@@ -12,7 +12,7 @@ DEFAULT_SCRIPT = 'open "Safari"\nwait 500\ndone "opened Safari (scripted)"\n'
 
 
 def _demo_script(frame: Frame | None = None) -> str:
-    """Keep the original demo target when it fits, otherwise use the screenshot center."""
+    """The dry-run demo, aimed at (640, 360) when the frame has that point, else at its centre."""
     x, y = 640, 360
     if frame is not None and (x >= frame.width or y >= frame.height):
         x, y = frame.width // 2, frame.height // 2

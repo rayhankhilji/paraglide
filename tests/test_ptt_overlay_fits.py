@@ -1,4 +1,4 @@
-"""#544: every push-to-talk error fits the app's 40-character overlay, whole.
+"""Every push-to-talk error fits the app's 40-character overlay, whole.
 
 The Mac overlay shows an `audio` error's message only when it fits
 (CompanionNotice.limit); a longer one is replaced by "I could not hear that",
@@ -204,4 +204,4 @@ def test_no_speech_empty_busy_and_too_long_fit(monkeypatch):
     assert messages[0] == "No speech heard"
     assert messages[2] == "Over 120 s. Say it in parts."
     assert all(0 < len(m) <= LIMIT for m in messages), messages
-    assert len("Still transcribing, try again") <= LIMIT  # audio_busy (test_issue264_ptt)
+    assert len("Still transcribing, try again") <= LIMIT  # audio_busy (test_ptt_errors)

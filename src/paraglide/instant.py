@@ -22,8 +22,8 @@ A match becomes ordinary command lines. The session runs them through the
 safety gate and its mode (dry-run, background, drive) exactly like lines a
 model wrote. Anything else, including a phrase that only looks like one of
 these ("open the settings and turn on dark mode", "type a reply to Anna"),
-returns None and goes to the model as before. No model, network or key is
-needed for a match.
+returns None and goes to the model. No model, network or key is needed for a
+match.
 """
 
 from __future__ import annotations
@@ -238,7 +238,7 @@ def match(
     low = s.lower()
     # Split the verb on any whitespace run, not just a literal space: pasted
     # or dictated text may carry a tab or nonbreaking space after the verb
-    # ("press\tcmd+t"), which must not send the command to the model (#422).
+    # ("press\tcmd+t"), which must not send the command to the model.
     verb_match = re.match(r"^(\S+)(?:\s+(.*))?$", s, re.S)
     if verb_match is None:
         return None

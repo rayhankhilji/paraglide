@@ -141,15 +141,25 @@ def test_release_fills_the_cask_version_and_sha256():
 
 
 def test_the_real_cask_can_be_filled():
-    cask = ROOT / "packaging" / "homebrew" / "paraglide.rb"
+    cask = ROOT / "packaging" / "homebrew" / "ecogpt.rb"
     if not cask.is_file():
         pytest.skip("no Homebrew cask in this tree")
-    out = load_script("fill_cask").fill(cask.read_text(), "1.2.3", "cd" * 32)
+    fill = load_script("fill_cask").fill
+    out = fill(cask.read_text(), "1.2.3", "cd" * 32)
     assert 'version "1.2.3"' in out and "0" * 64 not in out
+    renamed = fill(cask.read_text(), "1.2.3", "cd" * 32, "someone/new-name")
+    assert 'url "https://github.com/someone/new-name/releases/download/v#{version}/EcoGPT.dmg"' in renamed
+    assert renamed.count("someone/new-name") == renamed.count("github.com/") == 2
+    with pytest.raises(SystemExit):
+        fill(cask.read_text(), "1.2.3", "cd" * 32, "not a repo")
 
 
 def test_docs_check_catches_each_way_docs_rot(gate):
-    good = {"Makefile": "ci: x\nX := 1\n", "AGENTS.md": "run `make ci`, see [a](src/a.py)", "src/a.py": "# AGENTS.md\n"}
+    good = {
+        "Makefile": "ci: x\nX := 1\n",
+        "CONTRIBUTING.md": "run `make ci`, see [a](src/a.py)",
+        "src/a.py": "# CONTRIBUTING.md\n",
+    }
     good |= {name: "" for name in gate.DOCS if name not in good}
     assert gate.docs_problems(good) == []
     for path, text, why in [
@@ -166,6 +176,25 @@ def test_docs_check_catches_each_way_docs_rot(gate):
     ]:
         found = gate.docs_problems(good | {path: text})
         assert len(found) == 1 and why in found[0], (path, found)
+
+
+def test_links_to_the_repos_own_github_pages_are_not_dead(gate):
+    def dead(target):
+        files = {"Makefile": ""} | dict.fromkeys(gate.DOCS, "") | {"README.md": f"[x]({target})"}
+        return gate.docs_problems(files)
+
+    for page in ("releases", "releases/latest", "security/advisories/new"):
+        assert dead(f"../../{page}") == [], page
+    for other in ("../releases/latest", "../../releases/download/v1/x.dmg", "../../issues", "../../security"):
+        assert dead(other) == [f"README.md: dead link: {other}"]
+
+
+def test_images_and_video_under_docs_media_pass(gate):
+    files = (
+        {"Makefile": ""} | dict.fromkeys(gate.DOCS, "") | {"docs/media/launch.mp4": None, "docs/media/demo.gif": None}
+    )
+    files["README.md"] = '<img src="docs/media/demo.gif"> [video](docs/media/launch.mp4)'
+    assert gate.docs_problems(files) == []
 
 
 def test_windows_skip_list_names_only_tests_that_exist():

@@ -16,9 +16,9 @@ final class MemoryDefaults: UserDefaults {
     override func string(forKey key: String) -> String? { values[key] as? String }
 }
 
-/// Regression: on a Mac with several keyboard layouts, macOS switches the
-/// input source on ⌃Space, so holding Paraglide's default talk shortcut changed
-/// the layout instead of talking.
+/// On a Mac with several keyboard layouts, macOS switches the input source on
+/// ⌃Space, so holding Paraglide's default talk shortcut changes the layout
+/// instead of talking.
 @Suite struct SystemShortcutsTests {
     let controlSpace = Shortcut(keyCode: 49, modifiers: [.control])
     let layouts: [[String: Any]] = [

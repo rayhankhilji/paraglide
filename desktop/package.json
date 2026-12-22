@@ -1,7 +1,7 @@
 {
   "name": "ecogpt-desktop",
   "productName": "EcoGPT",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "EcoGPT for the desktop, with Paraglide",
   "author": "EcoGPT",
@@ -22,20 +22,31 @@
   },
   "build": {
     "appId": "com.ecogpt.desktop",
+    "copyright": "Copyright © 2026 EcoGPT",
     "publish": null,
     "directories": { "buildResources": "packaging" },
     "files": ["main", "ui", "packaging/tray*.png", "packaging/icon.png"],
-    "extraResources": [{ "from": "engine", "to": "engine" }],
+    "extraResources": [{ "from": "engine", "to": "engine" }, { "from": "../LICENSE", "to": "LICENSE.txt" }],
     "mac": {
-      "target": "dmg",
-      "entitlements": "packaging/entitlements.mac.plist",
-      "entitlementsInherit": "packaging/entitlements.mac.plist",
+      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "identity": null,
+      "minimumSystemVersion": "14.0",
       "category": "public.app-category.productivity",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Paraglide listens while you talk to it.",
+        "NSCameraUsageDescription": "EcoGPT uses the camera only when you turn it on in a chat.",
+        "NSMicrophoneUsageDescription": "EcoGPT listens while you talk to it, to Paraglide or in a chat.",
         "NSScreenCaptureUsageDescription": "Paraglide looks at your screen while it works on something.",
         "NSSpeechRecognitionUsageDescription": "Paraglide turns what you say into words, on this Mac."
       }
+    },
+    "dmg": {
+      "title": "EcoGPT",
+      "artifactName": "EcoGPT.${ext}",
+      "background": "packaging/background.png",
+      "iconSize": 112,
+      "iconTextSize": 13,
+      "contents": [{ "x": 170, "y": 212, "type": "file" }, { "x": 490, "y": 212, "type": "link", "path": "/Applications" }],
+      "writeUpdateInfo": false
     },
     "win": { "target": "nsis" },
     "linux": { "target": "AppImage", "category": "Utility" }

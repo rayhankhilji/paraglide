@@ -3,11 +3,11 @@
     python3 scripts/ci/check_msi.py tables <Paraglide-x.y.z-x64.msi>
     python3 scripts/ci/check_msi.py imports <paraglide-windows.exe>
 
-The v0.2.0 MSI installed no launcher (no paraglide.cmd, no bin\\paraglide-brain.cmd),
-no Start menu entry, and showed no setup pages: a progress bar that closed
-with no last page, so to a new user the install looked like it had stopped
-(public #1440, #1462). Its client also needed the Visual C++ runtime, which a
-clean Windows does not have.
+An MSI can build without errors and still install no launcher (paraglide.cmd,
+bin\\paraglide-brain.cmd) and no Start menu entry, or show a progress bar that
+closes with no last page, which looks to a new user like the install stopped.
+A client can also need the Visual C++ runtime, which a clean Windows does not
+have.
 
 `tables` reads the MSI's own database, so it sees what the package ships, not
 what the sources say. It fails unless the package has:

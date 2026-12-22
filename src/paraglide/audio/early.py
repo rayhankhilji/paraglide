@@ -2,14 +2,13 @@
 request, before the recording ends.
 
 People stop talking a few hundred milliseconds before they let go of the talk
-keys (push to talk) and the VAD waits `hangover_ms` of silence before it
-closes an utterance (continuous voice). Both waits used to come before any
-transcription started. Here, once the speaker has been quiet for `pause_ms`,
-what was said so far is transcribed at once. When the recording then ends
-with nothing but quiet audio after that point, that transcript is the
-answer, so the release or hangover no longer adds a whole transcription to
-the wait. If the speaker talks again, the early transcript is thrown away and
-the recording is transcribed in full as before.
+keys (push to talk), and the VAD waits `hangover_ms` of silence before it
+closes an utterance (continuous voice). Transcription does not have to wait
+for either: once the speaker has been quiet for `pause_ms`, what was said so
+far is transcribed at once. When the recording then ends with nothing but
+quiet audio after that point, that transcript is the answer, so the release or
+hangover adds no whole transcription to the wait. If the speaker talks again,
+the early transcript is thrown away and the recording is transcribed in full.
 
 Talking again is judged more strictly than speech is found: once the pause
 has started a run, any sound more than `after_margin_db` above the noise
@@ -19,14 +18,14 @@ said lower than the rest, over a fan) is below the voice threshold but is
 still part of the request, so only quiet as low as the room keeps the early
 transcript. The pause itself is timed on that same quiet.
 
-Only the decision of when to start is new: the same STT object transcribes
-the same audio (minus trailing quiet), so the result goes through the same
-cleaning, stop-word and safety handling as any other transcript.
+Only the start time differs: the same STT object transcribes the same audio
+(minus trailing quiet), so the result goes through the same cleaning,
+stop-word and safety handling as any other transcript.
 
 `stt_early` in the config: "auto" (default) only for speech-to-text that
 stays on this computer; "on" for any vendor: 100 to 280 ms sooner per request,
 but a cloud service gets the recording so far at every pause, before the keys
-are released, so Esc no longer keeps it here; "off" never.
+are released, so Esc cannot keep it here; "off" never.
 """
 
 from __future__ import annotations
@@ -147,7 +146,7 @@ class EarlyTranscriber:
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
-            return  # no event loop: the caller transcribes at the end as before
+            return  # no event loop: the caller transcribes at the end
         self._snap_len = len(pcm)
         self._valid = True
         self.stats.started += 1

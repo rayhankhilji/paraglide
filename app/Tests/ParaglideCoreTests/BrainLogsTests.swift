@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import ParaglideCore
 
-/// Each brain start used to replace brain.log, including the automatic
-/// restart after the brain stopped, so the error that stopped it was gone.
+/// A brain start keeps the last brain.log, so the automatic restart after the
+/// brain stopped does not erase the error that stopped it.
 @Suite struct BrainLogsTests {
     func tempLog() -> (URL, () -> Void) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("brainlogs-\(UUID().uuidString)")

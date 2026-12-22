@@ -244,7 +244,7 @@ final class AppState: ObservableObject {
     var brainHealth: (Bool) -> Void = { _ in }
     /// The popover's "Download…" on the update note (set by the app delegate).
     var openUpdate: () -> Void = {}
-    /// "Voice stays on this Mac": speech-to-text on a local Whisper server (README: Voice that stays on your Mac).
+    /// "Voice stays on this Mac": speech-to-text on a local Whisper server.
     @Published var voiceLocal: Bool { didSet { defaults.set(voiceLocal, forKey: "voiceLocal") } }
     /// Spoken language, ISO 639-1 ("" = detect).
     @Published var voiceLanguage: String { didSet { defaults.set(voiceLanguage, forKey: "voiceLanguage") } }
@@ -558,7 +558,7 @@ final class AppState: ObservableObject {
     /// The planner, safety check and speech-to-text the connected brain
     /// reported (`session.created`; speech-to-text only when it leaves the
     /// Mac). A brain the app did not start can use other companies than the
-    /// settings say, so the disclosure names these too (public #1250).
+    /// settings say, so the disclosure names these too.
     @Published var brainReportsSpecs: [String] = []
 
     /// True only when the connected brain reported that the voice stays on

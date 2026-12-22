@@ -144,7 +144,7 @@ def test_a_no_is_followed_by_what_instead(monkeypatch, risky, joins):
             how = {"join": True} if joins else {}
             await send(ws, "input.text.append", text="send the mail", **how)
             await send(ws, "confirm.reply", confirm_id=await confirm(ws), approved=False)
-            if not joins:  # a client that can't answer: it ends, as before
+            if not joins:  # a client that can't answer: the task ends
                 assert (await ended(ws))["state"] == "stopped"
                 return
             assert "instead" in (await until(ws, "say"))["text"]

@@ -15,9 +15,9 @@ from .base import ProviderError, StreamTiming, parse_retry_after
 DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
 # A model server on this computer (Ollama, LM Studio, vLLM...) may need well
 # over a minute before its first token on a modest GPU or the CPU, most of it
-# reading a large screenshot (public #1225). Nothing is billed and nothing
-# leaves the machine, so it gets longer; the task's own time limit
-# (max_seconds) still ends a run that takes too long.
+# reading a large screenshot. Nothing is billed and nothing leaves the
+# machine, so it gets longer; the task's own time limit (max_seconds) still
+# ends a run that takes too long.
 LOCAL_TIMEOUT = httpx.Timeout(connect=10.0, read=300.0, write=30.0, pool=10.0)
 
 
@@ -126,7 +126,7 @@ async def _sse_data(resp: httpx.Response) -> AsyncIterator[str | None]:
 
 def model_not_found_hint(model_spec: str) -> str:
     """After a 404: which model Paraglide asked for, and where that name is
-    set (public #1276: a config model that was not the one used)."""
+    set. The model a config file names may not be the one that was used."""
     vendor = model_spec.partition(":")[0]
     return (
         f' Paraglide asked this server for the model "{model_spec}", from the `provider` setting.'

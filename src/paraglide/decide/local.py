@@ -20,8 +20,8 @@ from .base import Answer, Question
 # (the -s, -ing and noun forms: "deleting", "sending", "payments",
 # "passwords"), spelled out so a longer word that merely starts the same way
 # ("postcard", "payload", "deleterious", "spending") never matches. Past
-# participles stay out: they name folders and states ("Deleted Items",
-# "Paid"), not actions ("sent" and "trash" were already listed).
+# participles stay out, except "sent": they name folders and states
+# ("Deleted Items", "Paid"), not actions.
 RISKY = re.compile(
     r"\b(send(?:s|ing)?|sent|submit(?:s|ting)?|submissions?|repl(?:y|ies|ying)|forward(?:s|ing)?|"
     r"publish(?:es|ing)?|post(?:s|ing)?|tweet(?:s|ing)?|delet(?:e|es|ing|ions?)|remov(?:e|es|ing|al)|"
@@ -200,9 +200,9 @@ def risky(text: str) -> bool:
     stripped from a copy only: the accented words in the lists (eliminación)
     and Devanagari vowel signs need them.
 
-    An underscore is read as a space: it is a word character, so the word
-    boundary never found the word in an accessibility id such as
-    `send_button`, the only name an unlabelled icon button has."""
+    An underscore is read as a space. It is a word character, so without
+    this the word boundary would miss the word in an accessibility id such
+    as `send_button`, the only name an unlabelled icon button has."""
     n = normalize(text).replace("_", " ")
     for t in (n, strip_marks(_MARKED_SAFE.sub(" ", n))):
         if _match(t) or _match(t.translate(_LOOKALIKES)):

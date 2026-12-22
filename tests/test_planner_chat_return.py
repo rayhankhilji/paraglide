@@ -1,16 +1,14 @@
-"""Return in a focused chat box asks on a planner turn (dev #353).
+"""Return in a focused chat box asks on a planner turn.
 
-Once a planner turn clicked a text field, the brain knew the focus, so the
-"focused element is unknown" floor no longer applied, "Message" has no risk
-word, and a decider score under 0.6 let `press return` go out: "click the
-chat box, type, press return" could send a message without asking. Now
-Return (Enter, Cmd+Return, Ctrl+Return) into a focused text input asks
-whatever the score, like unknown focus does, unless the field is a
-single-line search or address field.
+Once a planner turn clicks a text field the brain knows the focus, so the
+"focused element is unknown" floor does not apply, "Message" has no risk word,
+and a decider may score the Return low: "click the chat box, type, press
+return" would send a message without asking. So Return (Enter, Cmd+Return,
+Ctrl+Return) into a focused text input asks whatever the score, like unknown
+focus does, unless the field is a single-line search or address field.
 
 Offline: the fake planner, a fake or the local decider, no API key, no real
-app. Every confirmation is refused, so a line that asks never runs. The
-replays are the reporter's repro (Sachin-dev001), turned around.
+app. Every confirmation is refused, so a line that asks never runs.
 """
 
 import asyncio
@@ -469,8 +467,8 @@ def test_a_line_that_may_bring_another_app_forward_ends_the_exemption(monkeypatc
 @pytest.mark.parametrize(
     "script, before",
     [
-        # Review round 2: a scroll over another app's window (Slack behind
-        # Notes) makes the Mac client's Background keys go there.
+        # A scroll over another app's window (Slack behind Notes) makes the Mac
+        # client's Background keys go there.
         ['click 20 78\nscroll 110 10 0 3\npress return\ndone "x"\n', 2],
         ['click 20 78\nscroll 110 10 0 3\ntype "hi"\npress return\ndone "x"\n', 3],
         ['click 20 78\nmove 110 10\ntype "hi"\npress return\ndone "x"\n', 3],
@@ -489,9 +487,9 @@ TWO_TURNS = ["scroll 110 10 0 3\n", 'press return\ndone "x"\n']
 
 
 def test_a_report_from_before_the_last_command_never_lends_the_exemption(monkeypatch):
-    # Review round 4 (R3-2): turn 1 scrolls over another window, turn 2
-    # presses Return. The only report is from before the scroll: it names
-    # Notes, but keys may go to the window scrolled over. Asks.
+    # Turn 1 scrolls over another window, turn 2 presses Return. The only
+    # report is from before the scroll: it names Notes, but keys may go to the
+    # window scrolled over. Asks.
     ran, asked = run(
         monkeypatch,
         [NOTE],

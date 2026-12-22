@@ -46,7 +46,7 @@ class VoiceEvent:
 
 class TranscriptionFailed(RuntimeError):
     """Speech was heard but could not be transcribed: not the same as silence
-    or speech meant for someone else (public issue #166)."""
+    or speech meant for someone else."""
 
 
 class VoiceDecisionFailed(RuntimeError):

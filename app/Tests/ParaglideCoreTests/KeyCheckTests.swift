@@ -1,6 +1,6 @@
 import Foundation
 
-/// Credentials in a URL, written in pieces so the export leak scan does not read them as an email.
+/// Credentials in a URL, written in pieces so the leak check (scripts/ci/gate.py) does not read them as an email.
 private let at = "@"
 import Testing
 @testable import ParaglideCore

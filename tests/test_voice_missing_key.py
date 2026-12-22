@@ -1,10 +1,10 @@
 """CLI voice never listens in silence.
 
-`run --voice` used to start the microphone with no speech-to-text key: every
-utterance failed, the failure was kept until the input ended, and a live
-microphone never ends, so nothing at all was printed. Now a missing key is
-refused before anything is recorded. (A failed transcription while listening
-is reported by the microphone feedback in test_mic_feedback.py.)
+With no speech-to-text key every utterance of `run --voice` fails, and a
+failure kept until the input ends is never shown, since a live microphone does
+not end. So a missing key is refused before anything is recorded. (A failed
+transcription while listening is reported by the microphone feedback in
+test_mic_feedback.py.)
 """
 
 import asyncio

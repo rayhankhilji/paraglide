@@ -8,7 +8,7 @@
   tasks. The installer shows the license, progress, and a last page that says
   where Paraglide went and how to start it. Apps and features lists it.
 
-  Built on the public msi job, which also installs it, checks the Start menu
+  Built by the msi CI job, which also installs it, checks the Start menu
   entry and the Apps and features entry, and removes it (check-msi.ps1).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"

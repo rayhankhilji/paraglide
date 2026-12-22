@@ -35,7 +35,8 @@ def instant_link(name: str) -> str | None:
 
 
 def link_error(name: str) -> str | None:
-    """Plain app and folder names are resolved by the client as before."""
+    """Why `name` cannot be opened as a link, or None. Plain app and folder
+    names are not links: the client resolves them."""
     name = name.strip()
     if not SCHEME.match(name):
         return None

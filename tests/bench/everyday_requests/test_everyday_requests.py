@@ -39,8 +39,7 @@ RECORDED = {
     "zoom-in": True,
     "type-hello-world": True,
     "open-downloads": True,
-    # Was reported done while the page stayed still (the benchmark's failure);
-    # an instant scroll now waits for the screen and says nothing moved.
+    # An instant scroll waits for the screen and says when nothing moved.
     "scroll-down-still-page": True,
 }
 MEASURED: dict[str, bool] = {}

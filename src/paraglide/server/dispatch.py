@@ -47,9 +47,9 @@ def target(cmd, frame):
 CLIPBOARD_NOTICE = "I copied a picture to your clipboard. It replaced what you had copied before."
 
 # Windows Drive types one character per SendInput call with a 15 ms pause
-# (keys.rs TYPE_GAP_MS, public #939, #1129): 1,000 characters take about 15 s,
-# inside the 30 s the brain waits for a command. A longer line is refused here
-# before it gets a command id, and the model is told to split it.
+# (keys.rs TYPE_GAP_MS): 1,000 characters take about 15 s, inside the 30 s the
+# brain waits for a command. A longer line is refused here before it gets a
+# command id, and the model is told to split it.
 WINDOWS_DRIVE_TYPE_CHARS = 1_000
 
 
@@ -97,12 +97,12 @@ STALE_SHARE = 0.15  # of those pixels: past a caret or the pointer going by
 
 def stale(cmd, frame, latest, now):
     """The place a line acts on has become another picture since the frame it
-    was planned on. An exact comparison refused nearly every click on a live
-    desktop: a caret, the pointer or JPEG noise is not another picture."""
+    was planned on. Not an exact comparison: a caret, the pointer or JPEG
+    noise is not another picture, and a live desktop always has one of them."""
     if cmd.verb in ELEMENT_REF_VERBS:
         return False  # the client re-reads the element itself before acting
     if cmd.verb in READS_ITS_FRAME:
-        return False  # posts no input; its zoom comes from the turn's own frame (public #938)
+        return False  # posts no input; its zoom comes from the turn's own frame
     point = target(cmd, frame)
     if not point or latest is frame or now - frame.t <= 1.5:
         return False
@@ -618,9 +618,9 @@ class SessionBrain(Brain):
         if self.refuses_long_type(cmd, timing, assessment):
             return  # too long for Windows Drive: no command id, the model splits it next turn
         if s.cfg.ask_pointer and s.mode == "background" and drags(cmd):
-            # Apps take a drag from the real pointer only. Sent in the
-            # background it does nothing, again and again (a diagram in
-            # Freeform, 2 minutes): ask for the pointer instead.
+            # Apps take a drag from the real pointer only: sent in the
+            # background it does nothing, however often it is tried. Ask for
+            # the pointer instead.
             self._not_run(cmd)
             if assessment:
                 assessment.cancel()
@@ -665,7 +665,7 @@ class SessionBrain(Brain):
             # A drawing the client could not show (over a password field, too
             # many on screen, drawing paused), or an inspect the client failed:
             # the model gets the feedback line, nothing was acted on, the run
-            # goes on. Interrupting here dropped the turn's `done` (public #938).
+            # goes on. Interrupting here would drop the turn's `done`.
             return
         if error == GAVE_UP:
             self._done_summary = None
@@ -742,7 +742,7 @@ class SessionBrain(Brain):
             # shortcut in Background mode, guide mode, a drawing past its
             # limit): the client never ran it, so there is nothing to time.
             # Outside dry-run such a line still gets an app-response watcher,
-            # and report_updates used to crash the task here (public #1226).
+            # so report_updates can bring it here.
             return
         c = timing.clocks()
         await self.executor.s.emit(
@@ -806,10 +806,10 @@ class SessionBrain(Brain):
                         # The gate names what a pixel click lands on from this
                         # table (`_plan`, then the name and dialog floors). A
                         # direct command has no task words for the offline
-                        # decider to score, so without it a click on Send ran
-                        # as an ordinary click (public #1573). Each line reads
-                        # the table for the newest frame: an earlier line of
-                        # the batch may have opened a dialog.
+                        # decider to score, so without it a click on Send would run
+                        # as an ordinary click. Each line reads the table for the
+                        # newest frame: an earlier line of the batch may have
+                        # opened a dialog.
                         newest = self.ring.newest() or frame
                         self.table = await self.elements.wait_for(newest.seq, frame.width, frame.height)
                     t = self.clock.now()

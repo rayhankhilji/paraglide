@@ -30,7 +30,7 @@ import Testing
         }
         #expect(try meta(1.75)["captured"] as? Double == 1.75)
         #expect(try meta(2.5)["captured"] as? Double == 2.0)  // clamped to ts
-        #expect(try meta(nil)["captured"] == nil)  // older brains see the same meta as before
+        #expect(try meta(nil)["captured"] == nil)  // left out, not null, so an older brain sees nothing new
     }
 
     // MARK: Executor, dry-run
@@ -716,7 +716,7 @@ import Testing
         tap.agentBusy = { true }
         var seen: [InputArbiter.Decision] = []
         tap.onDecision = { d, _ in seen.append(d) }
-        // Karabiner-style sync with nothing held (#371), side and
+        // Karabiner-style sync with nothing held, side and
         // non-coalesced bits set: not a change.
         let noise = flagsEvent(CGEventFlags(rawValue: CGEventFlags.maskNonCoalesced.rawValue | 0x2))
         #expect(UserInputTap.observe(.flagsChanged, noise, time: 1)?.flags == 0)
@@ -1016,7 +1016,7 @@ import Testing
         #expect(code != nil && code! < 128)
     }
 
-    // MARK: Regression tests for axType duplicate insertion
+    // MARK: axType inserts text once
 
     @Test func axTypeWaitsForAsyncChromiumSelectedTextInsteadOfDuplicating() {
         // Electron/Chromium `contenteditable` starts with `"\n"` and applies

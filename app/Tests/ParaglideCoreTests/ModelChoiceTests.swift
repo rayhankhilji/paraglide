@@ -1,8 +1,8 @@
 import Testing
 @testable import ParaglideCore
 
-/// Regression: an install left on the Demo model planned and never acted, with
-/// one small line to say so, while a Codex CLI signed in with ChatGPT sat unused.
+/// The Demo model plans and never acts, so an install must not stay on it
+/// while a Codex CLI signed in with ChatGPT sits unused.
 @Suite struct ModelChoiceTests {
     let noKeys: (String) -> Bool = { _ in false }
 

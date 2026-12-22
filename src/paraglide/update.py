@@ -19,7 +19,7 @@ What makes an update trusted:
    match the manifest before the file is kept.
 4. Every request and every redirect goes over HTTPS to a GitHub host only.
 
-Shared by the Mac app and later the Windows and Linux clients.
+The Mac app runs it (app/Sources/ParaglideCore/UpdateCheck.swift).
 """
 
 from __future__ import annotations
@@ -40,8 +40,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urljoin, urlsplit
 
-# The public repo the releases come from. scripts/export_public.py rewrites
-# it to the repo named by --repo-url.
+# The public repo the releases come from.
 FEED_REPO = "rayhankhilji/gpt-"
 USER_AGENT = "Paraglide-update-check"
 TIMEOUT = 10.0  # seconds per connect and per read

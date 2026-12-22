@@ -1,7 +1,7 @@
 # Windows: LNK1104 on build_script_build-*.exe means a path over 260 characters;
 # set CARGO_TARGET_DIR to a short folder such as C:\ft.
-# Paraglide Windows and Linux clients (Rust). The macOS client is Swift (app/,
-# later clients/macos/). Build and test from the repo root with `make test-clients`.
+# Paraglide Windows and Linux clients (Rust). The macOS client is Swift (app/).
+# Build and test from the repo root with `make test-clients`.
 #
 # Dependencies are pinned exactly here (`=x.y.z`) and every transitive one is
 # fixed with its checksum in Cargo.lock. Build with `--locked`.

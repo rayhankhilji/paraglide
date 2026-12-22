@@ -3,14 +3,13 @@
 // small, and everything goes by voice.
 import { Spring, animator, clamp, swapText } from "./motion.js";
 import { Mic, Speaker, chime } from "./speech.js";
-import { describe, isEcho, isQuiet, order, question, unfinished } from "./words.js";
+import { UNCONFIRMED, describe, isEcho, isQuiet, order, question, unfinished } from "./words.js";
 
 const $ = (id) => document.getElementById(id);
 const glass = $("glass");
 document.body.className = eco.platform;
 const HOME_Y = 124; // where it opens
 const DOCK_Y = 10; // where it works, out of the way
-const HEAD = { ask: 60, run: 46 };
 const GLOBE = { ask: [14, 14, 32], run: [11, 11, 24], listen: [14, 14, 32], confirm: [14, 14, 32] };
 const DOT = 6.5;
 const DONE_STAYS_MS = 1800;
@@ -97,7 +96,7 @@ function shape(next, width) {
   glass.dataset.state = next;
   glass.dataset.live = live;
   glass.style.setProperty("--w", `${width}px`);
-  const head = HEAD[next] ?? document.querySelector(`[data-for=${next}]`).offsetHeight;
+  const head = document.querySelector(`[data-for=${next}]`).offsetHeight;
   $("more").style.top = `${head}px`;
   $("more").classList.toggle("on", Boolean(more));
   size.w.to(width);
@@ -111,9 +110,11 @@ function shape(next, width) {
 
 const reshape = () => shape(state, size.w.target);
 
-/** The small one, with one line of words. `heard`: they are the user's own. */
-function run(kind, text, heard = false) {
+/** The small one, with one line of words. `heard`: they are the user's own.
+ * `short`: it ended before it was done, and gets no tick. */
+function run(kind, text, { heard = false, short = false } = {}) {
   live = kind;
+  glass.classList.toggle("short", short);
   if (more?.kind === "hits") more = null; // what it said stays, under what it does
   docked = true;
   glass.classList.toggle("words", heard);
@@ -123,7 +124,7 @@ function run(kind, text, heard = false) {
     $("status").replaceChildren(Object.assign(document.createElement("span"), { textContent: tail }));
   } else swapText($("status"), text);
   const words = Math.min(420, $("status").lastElementChild.offsetWidth);
-  const buttons = (kind === "done" ? 31 : 0) + (talking ? 42 : 0) + (kind === "busy" || (!talking && kind !== "done") ? 42 : 0);
+  const buttons = (kind !== "done" ? 0 : short ? 8 : 31) + (talking ? 42 : 0) + (kind === "busy" || (!talking && kind !== "done") ? 42 : 0);
   shape("run", Math.max(more ? 460 : 0, 48 + words + 10 + buttons));
 }
 const waiting = () => run("hear", "Listening");
@@ -304,9 +305,9 @@ async function suggest() {
 function reply(text, fix) {
   const box = document.createElement("div");
   box.id = "say";
-  // Of Markdown, only what matters to the eye: headings and bold.
+  // Of Markdown, only what matters to the eye: headings, bullets and bold.
   let i = 0;
-  for (const line of text.split(/(?<=\n)/)) {
+  for (const line of text.replace(/^(\s*)[-*] /gm, "$1• ").split(/(?<=\n)/)) {
     const [, heading, rest] = line.match(/^(#{1,4}\s+)?(.*)$/s);
     for (const [n, part] of rest.split("**").entries()) {
       box.append(...part.replaceAll("`", "").split(/(?<=\s)/).map((word) => {
@@ -317,7 +318,10 @@ function reply(text, fix) {
       }));
     }
   }
+  const below = () => box.classList.toggle("more", box.scrollHeight - box.scrollTop - box.clientHeight > 8);
+  box.addEventListener("scroll", below);
   $("inner").replaceChildren(box);
+  requestAnimationFrame(below);
   if (fix) {
     const b = document.createElement("button");
     b.id = "fix";
@@ -562,6 +566,11 @@ addEventListener("keydown", (e) => {
       hide();
     }
   }
+  // Shift+Enter starts a new line, and an input method's own Enter is not ours.
+  if (e.key === "Enter" && e.target === $("text") && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    submit();
+  }
   if (more?.kind === "hits" && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
     e.preventDefault();
     choose(chosen + (e.key === "ArrowDown" ? 1 : -1));
@@ -591,11 +600,6 @@ $("status").addEventListener("click", () => state === "run" && working && !talki
 eco.on("forget", () => (asked = null));
 eco.on("talk", talk);
 eco.on("leave", () => shown && (talking ? leave() : hide()));
-eco.on("fill", (text) => {
-  open();
-  $("text").value = text;
-  suggest();
-});
 eco.on("setup", (it) => {
   can = it;
   $("mic").hidden = !can.mic;
@@ -620,7 +624,7 @@ eco.on("heard", ({ text, final, whole }) => {
   Object.assign(hearing, { text, whole, said: performance.now(), loud: Math.max(hearing.loud, performance.now() - PAUSE_MS / 2), spoke: true });
   if (!talking) return words(text, false);
   if (order(text) === "stop" && (working || confirm)) return heardAll(); // at once
-  if (!confirm) run("hear", text, true);
+  if (!confirm) run("hear", text, { heard: true });
 });
 eco.on("deaf", ({ problem: why, fix }) => unsaid(why, fix));
 eco.on("voice", (pcm) => {
@@ -703,7 +707,7 @@ eco.on("event", ({ type, data }) => {
   } else if (ended && state === "run") {
     if (data.state !== "done" && why && !talking) reply(why);
     if (!speaking && data.state === "done") chime(true); // whoever handed it over may be looking elsewhere
-    run("done", data.state === "done" ? "Done" : why ? "Not finished" : "Stopped");
+    run("done", data.state === "done" ? "Done" : why === UNCONFIRMED ? "Please check" : why ? "Not finished" : "Stopped", { short: data.state !== "done" });
     finish();
   }
 });
@@ -711,7 +715,7 @@ eco.on("event", ({ type, data }) => {
 /** In a live conversation the line shows the words, whoever says them. */
 function heardLive(type, data) {
   if (type === "live.activity" && (data.interrupted || (data.who === "user" && data.active))) speaker.hush();
-  if (type === "live.transcript" && data.text.trim()) run(data.who === "user" ? "hear" : "say", data.text.trim(), true);
+  if (type === "live.transcript" && data.text.trim()) run(data.who === "user" ? "hear" : "say", data.text.trim(), { heard: true });
   if (type === "say") reply(data.text), run(live, $("status").dataset.text);
   if (type === "computer.commands") {
     const step = data.steps.filter((s) => !isQuiet(s.line)).at(-1);

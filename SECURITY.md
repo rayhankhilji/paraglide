@@ -1,13 +1,15 @@
 # Security
 
-Paraglide sees your screen and, outside dry-run, controls your mouse and keyboard.
+Paraglide, the assistant in the EcoGPT app, sees your screen. Outside dry-run it also controls your mouse and keyboard.
 
-Report vulnerabilities privately through a GitHub security advisory on this repository, not in a public issue.
+## Report a problem
+
+[Report it privately on GitHub](../../security/advisories/new), not in a public issue. Say which version and system you use and how to reproduce it. Leave out API keys and private screenshots.
 
 ## Known limits
 
-- **Password fields.** The Mac app covers the focused password field in every frame and sends no frame when it cannot tell. Other password fields are hidden on a best-effort basis (a scan at most every half second). Chrome and other Chromium browsers are best effort too: that path has not been checked on a real Mac. Fields an app does not report to Accessibility, custom controls, and `paraglide run`'s own capture are not covered.
-- **Your screen goes to the model you pick**, and to the decision model for risk checks. Use a local model if that is not acceptable.
-- **Logs.** `runs/*.jsonl` holds prompts, typed text and model output. Keep it private. The EcoGPT app records the last 20 sessions this way, with the screenshots the model saw, unless Settings > Detailed log is off.
+- **Password fields.** On a Mac, Paraglide covers the focused password field and holds the frame when it cannot tell. Others are found by a scan at most every half second, so one can be missed. Fields an app does not report to Accessibility are not covered. The Windows and Linux clients and `paraglide run` do not cover password fields in screenshots.
+- **Your screen goes to the model you pick**, and to the model that checks risky actions. Pick local models for both to keep it on your computer.
+- **Logs.** With Settings > Detailed log on, EcoGPT keeps the last 20 sessions on your computer, with typed text, model output and the screenshots the model saw. Turning it off deletes them. `paraglide run` writes `runs/*.jsonl`, with the same text and no screenshots. Keep these files private.
 - **Windows.** Esc twice may not reach Paraglide while a window running as administrator has focus.
 - **MCP over HTTP.** Anyone with the bearer token can use the brain and see screen images.

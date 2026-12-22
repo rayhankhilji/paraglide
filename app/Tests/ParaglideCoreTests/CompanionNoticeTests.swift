@@ -65,7 +65,7 @@ import Testing
         #expect(CompanionNotice.reconnected.short == "Back online")
     }
 
-    /// #1237: the label says which setting keeps Live off, whole, for every model.
+    /// The label says which setting keeps Live off, whole, for every model.
     @Test func liveRefusedFitsTheLabelForEveryCause() {
         for model in LocalSpeechModel.all.map(Optional.some) + [nil] {
             for whisperServer in [true, false] {

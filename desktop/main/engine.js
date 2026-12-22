@@ -15,7 +15,7 @@ const ESCAPE_SETTLES_MS = 400;
 const LEAVES_MS = 1500;
 // A task ends when it is done, or goes round in circles: these only catch one
 // that would go on for good.
-// A check of a step gets the time to come back: without it, words like "reply"
+// The last one gives the check of a step time to come back: without it, words like "reply"
 // in the request would have every click asked about.
 const LIMITS = { PARAGLIDE_MAX_TURNS: "80", PARAGLIDE_MAX_SECONDS: "1800", PARAGLIDE_RISK_TIMEOUT_S: "8" };
 

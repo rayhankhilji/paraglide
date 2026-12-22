@@ -34,13 +34,13 @@ export const MODELS = {
 
 /** Everything on the settings page, with what it is until changed. */
 export const CHOICES = {
-  speed: { is: "fast", of: ["fast", "balanced", "smart"] },
+  speed: { is: "balanced", of: ["fast", "balanced", "smart"] },
   ask: { is: "risky", of: ["risky", "never"] }, // never: only before quitting or closing something
   where: { is: "pointer", of: ["pointer", "background"] },
   voice: { is: "", text: 120 }, // a system voice by name, or the best one
   rate: { is: 1.1, from: 0.8, to: 1.6 },
   trail: { is: true, of: [true, false] }, // the breath of wind behind the cursor
-  record: { is: true, of: [true, false] }, // each task with its screenshots, for `make logs`; to be off before others get the app
+  record: { is: false, of: [true, false] }, // each task with its screenshots and typed text, for `make logs`
   about: { is: "", text: 1200 },
 };
 
@@ -70,13 +70,17 @@ export async function usable(m, wanted, key) {
 }
 
 export class Settings {
-  constructor(path) {
+  /** `safe`: where keys are sealed, the system's own store. */
+  constructor(path, safe = safeStorage) {
     this.path = path;
+    this.safe = safe;
     try {
       this.data = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
     } catch {
       this.data = {};
     }
+    // It was on for everyone once: whoever set the app up then keeps it.
+    if (this.data.model && this.data.record === undefined) this.save({ record: true });
   }
   save(change) {
     Object.assign(this.data, change);
@@ -93,7 +97,7 @@ export class Settings {
   }
   #key(model) {
     const sealed = this.data.keys?.[model];
-    return sealed && safeStorage.decryptString(Buffer.from(sealed, "base64"));
+    return sealed && this.safe.decryptString(Buffer.from(sealed, "base64"));
   }
   /** An error to show, or nothing. */
   async setModel(model, key) {
@@ -102,14 +106,15 @@ export class Settings {
     const keys = { ...this.data.keys };
     const typed = key?.trim();
     if (m.env && typed) {
-      if (!safeStorage.isEncryptionAvailable()) return "This computer has no secure place to keep the key.";
+      if (!this.safe.isEncryptionAvailable()) return "This computer has no secure place to keep the key.";
       if (/[^\x21-\x7e]/.test(typed) || (await refused(m, typed))) return `${m.name} didn't accept that key. Copy it again and paste the whole thing.`;
-      keys[model] = safeStorage.encryptString(typed).toString("base64");
+      keys[model] = this.safe.encryptString(typed).toString("base64");
     }
     if (m.env && !keys[model]) return `Paste your ${m.name} key to continue.`;
-    this.save({ model, keys, agreed: m.env ? m.name : null, uses: null });
-    // A speed this key has no model for goes back to the one every key has.
-    if (await this.setSpeed(this.get("speed"))) await this.setSpeed("fast");
+    // `record` is written down too: a missing one means an older install.
+    this.save({ model, keys, agreed: m.env ? m.name : null, uses: null, record: this.get("record") });
+    // A speed this key has no model for steps down to one it has.
+    for (const speed of new Set([this.get("speed"), "balanced", "fast"])) if (!(await this.setSpeed(speed))) return;
   }
   /** An error to show, or nothing. */
   async setSpeed(speed) {
@@ -137,7 +142,7 @@ export class Settings {
   }
   /** What plans now, by its own name. */
   get uses() {
-    return this.data.uses ?? this.model?.models?.fast[0];
+    return this.data.uses ?? this.model?.models?.[this.get("speed")].at(-1);
   }
   /** Throws when the system won't hand the key back. */
   engineOptions() {

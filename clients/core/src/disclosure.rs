@@ -139,8 +139,6 @@ pub fn brain_recipient(brain_url: &str) -> Option<String> {
 /// `PARAGLIDE_<VENDOR>_BASE_URL` from this environment: what a brain
 /// started from the same shell reads first.
 pub fn env_base_url(vendor: &str) -> Option<String> {
-    // Short lines: the public export renames the prefix, and rustfmt must lay
-    // this out the same before and after.
     let upper = vendor.to_ascii_uppercase().replace('-', "_");
     let name = format!("PARAGLIDE_{upper}_BASE_URL");
     std::env::var(name).ok().filter(|v| !v.is_empty())

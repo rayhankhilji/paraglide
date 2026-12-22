@@ -36,7 +36,7 @@ def socket_path(port):
     directory.mkdir(mode=0o700, exist_ok=True)
     info = directory.stat()
     if info.st_uid == os.getuid() and info.st_mode & 0o077 and not info.st_mode & 0o022:
-        # Made earlier under the default umask: others could read it but never
+        # A folder made under the default umask: others could read it but never
         # write to it, so nothing can have been planted and tightening is safe.
         directory.chmod(0o700)
         info = directory.stat()
@@ -45,9 +45,9 @@ def socket_path(port):
     return directory / f"control-{port}.sock"
 
 
-# The app that starts this brain puts a fresh random token here (public
-# #958). Read once and removed from the environment, so programs the brain
-# starts never inherit it; never logged, never written anywhere.
+# The app that starts this brain puts a fresh random token here. Read once
+# and removed from the environment, so programs the brain starts never
+# inherit it; never logged, never written anywhere.
 OWNER_TOKEN_ENV = "PARAGLIDE_OWNER_TOKEN"
 
 # The token itself never crosses the socket. The app sends a fresh nonce and
@@ -74,8 +74,8 @@ def _valid_nonce(nonce) -> bool:
 # Task ids stay numeric and fit a JSON safe integer, but each brain process
 # starts in its own block: a random 35-bit prefix times the block size. A
 # reconnect keeps counting from the same Hub, while an id from before a brain
-# restart never names a newer task (public #1159). Hubs in one process get
-# successive blocks so their ids cannot collide either.
+# restart never names a newer task. Hubs in one process get successive
+# blocks so their ids cannot collide either.
 _TASK_ID_BLOCK = 100_000
 _TASK_ID_PREFIX_BITS = 35  # max id ~3.4e15, below 2**53
 _PROCESS_TASK_BASE = secrets.randbelow(1 << _TASK_ID_PREFIX_BITS) * _TASK_ID_BLOCK
@@ -99,9 +99,9 @@ class Hub:
         self._owner_token = owner_token
         # Task ids for every session of this brain: a reconnect starts a new
         # session but never reuses an id, so an MCP client polling an id from
-        # before it gets "unknown task", not a newer task (public #1039). The
-        # starting block is per process, so a task id from before a brain
-        # restart cannot name a task of the new process either (public #1159).
+        # before it gets "unknown task", not a newer task. The starting block
+        # is per process, so a task id from before a brain restart cannot name
+        # a task of the new process either.
         self.task_ids = functools.partial(next, itertools.count(_task_id_start()))
         self.talk = Conversation()  # the app's, over all its sessions
         self._nonces = set()  # owner nonces already used: a proof is good once
@@ -116,7 +116,7 @@ class Hub:
         Pops the owner fields so nothing after this sees them."""
         nonce = data.pop("owner_nonce", None)
         presented = data.pop("owner_proof", None)
-        data.pop("owner_token", None)  # the old form: the raw token is no longer accepted
+        data.pop("owner_token", None)  # the raw token is never accepted as proof
         token = self._owner_token
         if token is None or not _valid_nonce(nonce) or not isinstance(presented, str) or nonce in self._nonces:
             return None
@@ -220,8 +220,8 @@ class Hub:
         """Brain shutdown: cancel the control requests still running and wait
         for them to end. Without this, closing the control server waits for
         each one (Python 3.12 waits for open connections), so a request that
-        waits on the app (observe before the first frame) held the shutdown
-        for seconds before the app sessions closed (public #974)."""
+        waits on the app (observe before the first frame) would hold the
+        shutdown for seconds before the app sessions close."""
         tasks = [t for t in self._control_tasks if t is not asyncio.current_task() and not t.done()]
         for t in tasks:
             t.cancel()

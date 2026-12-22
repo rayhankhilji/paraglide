@@ -1,8 +1,8 @@
 """A listening address the user typed wrong is reported, not a traceback.
 
-`serve --port -1` and `--port 99999` reached bind() as an OverflowError, and a
-host that cannot be resolved reached it as socket.gaierror: both ended the
-command in a Python stack instead of naming the value that was wrong.
+Unchecked, `serve --port -1` and `--port 99999` reach bind() as an
+OverflowError, and a host that cannot be resolved as socket.gaierror: a Python
+stack instead of the name of the value that is wrong.
 """
 
 import pytest

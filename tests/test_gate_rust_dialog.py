@@ -52,7 +52,7 @@ def test_the_rust_table_carries_the_dialog_text():
 def test_the_floor_fires_for_ok_in_a_rust_client_dialog():
     assert SafetyGate.floor(command("press #2")) == f'target is button "OK" in dialog "{DIALOG}"'
     assert SafetyGate.floor(command("press #3")) == "", "Cancel backs out"
-    # The same OK without the field (the clients before this change): no floor.
+    # The same OK without the field (a client that does not send it): no floor.
     bare = [{k: v for k, v in e.items() if k != "dialog"} for e in elements()]
     assert SafetyGate.floor(command("press #2", table(bare))) == ""
 

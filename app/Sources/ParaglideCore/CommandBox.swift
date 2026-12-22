@@ -44,11 +44,10 @@ public enum CommandBox {
         return nil
     }
 
-    // Placement (public #1007, #854). Every rect is in AppKit screen
-    // coordinates (origin bottom-left of the main display; a display above
-    // it has y above its height). `visibleFrame` is NSScreen.visibleFrame:
-    // the screen without the menu bar (and the notch strip beside it) and
-    // without the Dock.
+    // Placement. Every rect is in AppKit screen coordinates (origin bottom-left
+    // of the main display; a display above it has y above its height).
+    // `visibleFrame` is NSScreen.visibleFrame: the screen without the menu bar
+    // (and the notch strip beside it) and without the Dock.
 
     /// Points kept free of the box in the visible frame's height: the
     /// popover's arrow and border, or the floating window's 12-point gap

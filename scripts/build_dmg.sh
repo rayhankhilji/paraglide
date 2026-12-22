@@ -1,6 +1,8 @@
 #!/bin/sh
-# Build dist/Paraglide.dmg: Paraglide.app with its brain inside, for a Mac with
-# no Command Line Tools, no Python and no clone (macOS 14+, Apple silicon).
+# Build dist/Paraglide.dmg: Paraglide.app, the menu bar app on its own, with its
+# brain inside, for a Mac with no Command Line Tools, no Python and no clone
+# (macOS 14+, Apple silicon). It is not part of a release: the download is
+# EcoGPT.dmg (desktop/packaging/dmg.sh), which has Paraglide in it.
 #
 #   scripts/build_dmg.sh             build, sign, and notarize when credentials are set
 #   scripts/build_dmg.sh --check     then run scripts/check_dmg.sh on the result
@@ -27,7 +29,7 @@ CHECK=0
 for arg in "$@"; do
   case "$arg" in
     --check) CHECK=1 ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "unknown option: $arg (see --help)"; exit 2 ;;
   esac
 done
@@ -84,24 +86,9 @@ step "Signature"
 step "Leak check"
 "$HOST_PY" "$HELPER" leaks --app "$APP"
 
-notarize() (  # file
-  NOTARY_ARGS="$("$HOST_PY" "$HELPER" plan --field notary)"
-  # One argument per line. Treat any wildcard characters in paths literally.
-  IFS='
-'
-  set -f
-  # shellcheck disable=SC2086
-  xcrun notarytool submit "$1" $NOTARY_ARGS --wait --timeout 30m
-)
-
 if [ "$MODE" = notarize ]; then
   step "Notarize and staple the app"
-  ZIP="$WORK/Paraglide-notarize.zip"
-  rm -f "$ZIP"
-  ditto -c -k --keepParent "$APP" "$ZIP"
-  notarize "$ZIP"
-  xcrun stapler staple "$APP"
-  rm -f "$ZIP"
+  "$ROOT/scripts/notarize.sh" "$APP"
 fi
 
 # ---------------------------------------------------------------- dmg
@@ -118,9 +105,7 @@ if [ -n "$IDENTITY" ]; then
 fi
 if [ "$MODE" = notarize ]; then
   step "Notarize and staple the DMG"
-  notarize "$DMG"
-  xcrun stapler staple "$DMG"
-  xcrun stapler validate "$DMG"
+  "$ROOT/scripts/notarize.sh" "$DMG"
   spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 fi
 hdiutil verify -quiet "$DMG"

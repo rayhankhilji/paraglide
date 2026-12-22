@@ -1,7 +1,7 @@
-//! Client <-> brain wire contract, v1, for the Rust
-//! clients. The source of truth is `protocol/paraglide-protocol.v1.json`;
-//! `clients/core/tests/spec.rs` checks this file against it. The payload
-//! types are what the Windows and Linux clients send, a subset of each schema.
+//! Client <-> brain wire contract, v1, for the Rust clients. The source of
+//! truth is `protocol/paraglide-protocol.v1.json`; `clients/core/tests/spec.rs`
+//! checks this file against it. The payload types are what the Windows and
+//! Linux clients send, a subset of each schema.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -26,7 +26,7 @@ pub mod ev {
     pub const LIVE_STOP: &str = "live.stop";
     pub const AX_RESULT: &str = "ax.result";
     pub const AX_ELEMENTS: &str = "ax.elements";
-    /// macOS app companion events; this skeleton does not send them yet.
+    /// macOS app companion events; these clients do not send them.
     pub const MEMORY_SET: &str = "memory.set";
     pub const ROUTINES_SET: &str = "routines.set";
     pub const ANSWER_INSERT: &str = "answer.insert";
@@ -90,7 +90,7 @@ pub const BRAIN_TO_CLIENT: [&str; 15] = [
     ev::AX_QUERY,
 ];
 
-/// Capabilities this skeleton implements. `live` and `voice.out` come later.
+/// Capabilities these clients implement. `live` and `voice.out` are not among them.
 pub const CAPABILITIES: [&str; 2] = ["ax.query", "ax.elements"];
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -427,7 +427,7 @@ pub struct TaskUpdated {
     pub waiting: bool,
 }
 
-/// A decoded brain event. Events this skeleton does not act on stay `Other`.
+/// A decoded brain event. Events these clients do not act on stay `Other`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BrainEvent {
     SessionCreated(SessionCreated),

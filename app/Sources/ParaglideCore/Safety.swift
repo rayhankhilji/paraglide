@@ -86,7 +86,7 @@ public struct ObservedInput: Equatable, Sendable {
 /// - A `flagsChanged` event whose modifier state equals the last known one
 ///   changes nothing and is ignored. Keyboard remappers such as
 ///   Karabiner-Elements post such untagged events when the frontmost app
-///   changes (#371). A real modifier press or release changes the state and
+///   changes. A real modifier press or release changes the state and
 ///   interrupts like any other key.
 /// - Plain mouse motion interrupts only past `moveThreshold` events inside
 ///   `moveWindow` seconds, so a bumped trackpad does not stop a task, and,
@@ -189,8 +189,7 @@ public struct InputArbiter: Sendable {
 /// Gamepad and assistive pointers (head pointers, joysticks, eye trackers)
 /// drift and jitter by themselves, which Standard can read as a takeover.
 ///
-/// - `standard` (default): 3 motion events within 0.25 s, any distance:
-///   exactly the rule before this setting existed.
+/// - `standard` (default): 3 motion events within 0.25 s, any distance.
 /// - `sensitive`: 2 motion events within 0.25 s.
 /// - `assistive`: 3 motion events within 0.5 s that also travel at least
 ///   48 points in a straight line, so drift and jitter in place never stop a
@@ -258,8 +257,8 @@ public struct FrameLook: Equatable, Sendable {
     }
 }
 
-/// Stale-target check: drop a command
-/// whose frame is older than `staleMs` when the screen changed since.
+/// Stale-target check: drop a command whose frame is older than `staleMs` when
+/// the screen changed since.
 public struct FrameHistory: Sendable {
     public struct Entry: Equatable, Sendable {
         public var seq: UInt32

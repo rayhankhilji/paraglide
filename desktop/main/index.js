@@ -7,8 +7,9 @@ import { Engine, STAYS, doctor, locate } from "./engine.js";
 import { CHOICES, MODELS, Settings } from "./settings.js";
 import { HOME, guard } from "./site.js";
 import { switchesInput } from "./keys.js";
-import { order } from "../ui/words.js";
+import { order, trouble as inWords } from "../ui/words.js";
 import { Log } from "./log.js";
+import { Tasks } from "./tasks.js";
 import { Ear, HEARS } from "./voice.js";
 
 const { BrowserWindow, Menu, Tray, WebContentsView, app, globalShortcut, desktopCapturer, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences } = electron;
@@ -27,7 +28,9 @@ const READY_WAIT_MS = 30_000;
 const page = (name) => join(ROOT, "ui", `${name}.html`);
 const local = { preload: join(ROOT, "main/preload.cjs"), contextIsolation: true, sandbox: true };
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// A second copy shows the first one's window. quit() would let it start up
+// first: it would never leave, and would empty the log of the one that runs.
+if (!app.requestSingleInstanceLock()) app.exit();
 // Paraglide answers aloud when it was spoken to, with no click first.
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 
@@ -46,7 +49,7 @@ let inked = 0; // drawings on the screen
 let hits = []; // what the bar offers right now
 let allowed = null; // what macOS lets Paraglide do, once it is everything
 let asked = 0; // goes up with every request and every stop
-let busy = false;
+const tasks = new Tasks();
 let trouble = null; // why the engine last stopped
 let landing = null; // our own click, on its way to something under the bar
 let hand = { x: 0, y: 0, at: 0 }; // where the pointer is, and when the user last moved it there
@@ -243,14 +246,17 @@ const talk = () => summon("talk");
 
 const PROBLEMS = {
   missing: () => "Paraglide's engine isn't part of this build yet. Build it first, then open EcoGPT again.",
-  failed: (why) => `Paraglide stopped. ${why?.replace(/^\[[\d. ]+\] /, "") ?? "Try again."}`.slice(0, 280),
+  failed: inWords.crashed,
 };
 
 function wireEngine() {
   // Points on the desktop, as the cursor's window counts them.
   const here = (at) => ({ x: at.x - sky.getBounds().x, y: at.y - sky.getBounds().y });
   engine.on("state", (state, detail) => {
-    if (state !== "starting") busy = live = false;
+    if (state !== "starting") {
+      live = false;
+      tasks.forget();
+    }
     if (state === "ready") remember();
     if (state === "off") tell(bar, "off");
     trouble = PROBLEMS[state]?.(detail) ?? null;
@@ -259,17 +265,17 @@ function wireEngine() {
   });
   engine.on("message", (type, data) => {
     if (type === "task.updated") {
-      busy = data.state === "active" || data.state === "queued";
-      if (!busy) landing = null;
+      if (!tasks.heard(data)) return;
+      if (!tasks.busy) landing = null;
       waiting = data.waiting === true;
-      if (busy) forPointer = 0;
+      if (tasks.busy) forPointer = 0;
     }
     if (type === "live.state") live = data.on;
     // While a task goes on, its Stop button has to stay.
     if (type === "error") {
-      const text = data.message ?? "That didn't work. Try again.";
+      const text = inWords.failed(data.message);
       if (data.code === "needs_pointer") return (forPointer = Date.now()), tell(bar, "problem", { text, fix: "pointer" });
-      return busy && data.code !== "client" ? tell(bar, "note", text) : tell(bar, "problem", { text });
+      return tasks.busy && data.code !== "client" ? tell(bar, "note", text) : tell(bar, "problem", { text });
     }
     // Before the client has it: the relay passes a message on after this.
     const under = type === "computer.commands" ? data.cmds.flatMap(({ at }) => (at && onGlass(at) ? [at] : [])) : [];
@@ -377,7 +383,7 @@ async function take(text) {
   tell(sky, "wipe");
   // Said to the task that is on, or an answer to it: that is for the model.
   // Else, opening something by name needs no model, no key and no permission.
-  const open = STAYS && (busy || waiting) ? null : wanted(text);
+  const open = STAYS && (tasks.busy || waiting) ? null : wanted(text);
   const target = open && apps.find(open.name);
   if (target) {
     launch(shell, target);
@@ -512,7 +518,7 @@ function wirePages() {
     inked = Number(left) || 0;
     if (!inked && !bar.isVisible()) sky.hide();
   });
-  on("stop", theBar, () => (asked++, (landing = null), engine.halt(), tell(sky, "wipe", true)));
+  on("stop", theBar, () => (asked++, (landing = null), tasks.drop(), engine.halt(), tell(sky, "wipe")));
   on("free", theBar, (yes) => ((handsFree = yes === true), handsFree && letGo(), remember()));
   on("focus", theBar, takeKeys);
   on("back", theBar, letGo);
@@ -529,7 +535,7 @@ function wirePages() {
   answer("listen", theBar, listen);
   on("audio", theBar, (pcm) => (ear ? ear.hear(pcm) : (live || !HEARS) && engine.audio(pcm)));
   // Live answers by itself; what the brain heard comes back as an ordinary task.
-  on("draft", theBar, (text) => busy || engine.draft(String(text).slice(0, 4000)));
+  on("draft", theBar, (text) => tasks.busy || engine.draft(String(text).slice(0, 4000)));
   on("listened", theBar, () => {
     letGo();
     if (!ear) return engine.send("input.audio.end");

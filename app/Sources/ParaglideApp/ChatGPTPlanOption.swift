@@ -146,8 +146,8 @@ extension AppState {
         }
     }
 
-    /// The sign-in worked: select the plan, or restart a brain already on it
-    /// so the Codex app-server it keeps reads the new sign-in (public #1533).
+    /// The sign-in worked: select the plan, or restart a brain already on it so
+    /// the Codex app-server it keeps reads the new sign-in.
     func useNewChatGPTSignIn() {
         if !agentAccounts.isEmpty { agentAccounts[.codex] = .signedIn }  // onboarding's list shows it at once
         if !useChatGPTPlan {

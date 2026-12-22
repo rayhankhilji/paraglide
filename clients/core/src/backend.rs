@@ -17,10 +17,10 @@ pub struct Frame {
 }
 
 pub trait Capture {
-    /// Re-read the display layout before bounds are used for a frame
-    /// (#748). Default: no-op for backends that already read live
-    /// coordinates (X11) or cannot change (portal snapshots). The session
-    /// calls this at the top of every capture cycle.
+    /// Re-read the display layout before bounds are used for a frame.
+    /// Default: no-op for backends that already read live coordinates (X11)
+    /// or cannot change (portal snapshots). The session calls this at the
+    /// top of every capture cycle.
     fn refresh(&mut self) {}
     fn displays(&self) -> Vec<DisplayInfo>;
     /// `[x, y, w, h]` of a display in global points.

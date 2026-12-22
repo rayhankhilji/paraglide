@@ -21,7 +21,7 @@ public struct SessionConfig {
     public var confirmations = true
     /// How long the confirmation pill waits before answering no. The brain's
     /// countdown is a backstop (it keeps the request open longer); Settings
-    /// picks this shorter one. 10 matches the old hard cap.
+    /// picks this shorter one.
     public var confirmCountdown: Double = 10
     public var capture = CaptureOptions()
     /// Private mode with a target app: frames, element tables, AX answers and
@@ -58,7 +58,7 @@ public struct SessionConfig {
     public var speakLive = false
     /// This client streams the microphone (the app). The command-line client
     /// streams none, so its overlay never shows Listening: Live sees the
-    /// screen there but hears nothing (public #1182).
+    /// screen there but hears nothing.
     public var sendsMicrophone = true
     /// Spoken `say` lines (Settings > Voice). nil = silent (paraglide-client default).
     public var speech: SpeechSettings?
@@ -198,7 +198,7 @@ public final class ClientSession {
     var expectedBrainProof: String?
     /// Events, frames, audio and state may go to the brain, and its events
     /// run. With an owner token only once the brain proved it; a brain the
-    /// user chose (no token) as before, though capture still waits for
+    /// user chose (no token) needs no proof, though capture still waits for
     /// session.created.
     var mayTalk: Bool { brainVerified || config.ownerToken == nil }
 
@@ -786,11 +786,10 @@ public final class ClientSession {
                                               truncated: truncated ? true : nil))
     }
 
-    /// The label the overlay shows for the brain's `label`. "Listening" is
-    /// the brain's resting label: it sends it between tasks whether or not
-    /// anything is heard. It shows only while this client's microphone is
-    /// capturing, and as idle otherwise (public #1242). A client that
-    /// streams no microphone never shows it (public #1182).
+    /// The label the overlay shows for the brain's `label`. "Listening" is the
+    /// brain's resting label: it sends it between tasks whether or not anything
+    /// is heard. It shows only while this client's microphone is capturing, and
+    /// as idle otherwise. A client that streams no microphone never shows it.
     static func shownLabel(_ label: String, microphoneOpen: Bool) -> String {
         !microphoneOpen && label == AgentLabel.listening.rawValue ? AgentLabel.idle.rawValue : label
     }
@@ -1349,8 +1348,7 @@ public final class ClientSession {
             return
         }
         // inspect posts no input, and the brain cuts its zoom from the turn's
-        // own frame: a screen that changed since is not a reason to fail it
-        // (public #938).
+        // own frame: a screen that changed since is not a reason to fail it.
         let readsItsFrame: Bool = { if case .inspect = command { return true } else { return false } }()
         if !readsItsFrame, let pt = command.point, history.isStale(seq: cmd.frame_seq, now: clock.now(), point: pt) {
             finish(cmd, ExecOutcome(ok: false, error: "stale_target", via: "none"))

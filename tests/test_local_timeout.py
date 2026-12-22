@@ -1,11 +1,11 @@
-"""public #1225: a model on this computer gets time to read a screenshot, and
-a timeout says what helps.
+"""A model on this computer gets time to read a screenshot, and a timeout
+says what helps.
 
 On a modest GPU a local vision model can need over a minute before its first
-token for a 1920 px screenshot; the provider read timeout was 60 s for every
-server. A loopback server now gets LOCAL_TIMEOUT (the task's own time limit
-still ends a long run), and a timeout with a local model tells a Linux client
-to send smaller screenshots with --max-width.
+token for a 1920 px screenshot, more than the 60 s read timeout of a hosted
+server. A loopback server gets LOCAL_TIMEOUT (the task's own time limit still
+ends a long run), and a timeout with a local model tells a Linux client to
+send smaller screenshots with --max-width.
 
 No network: the HTTP clients are only built, the planner is a fake.
 """

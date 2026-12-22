@@ -8,9 +8,9 @@ pixels. The client re-reads the element before acting and refuses with
 `stale_target` when its role, name or frame changed since the table.
 
 Privacy: a table holds one app's elements: the client's one target app, or on
-a whole-screen session the app in front, which the screenshot shows anyway. Elements whose
-centre is outside the frame are dropped here as well, so nothing the
-screenshot does not show reaches a model through the table.
+a whole-screen session the app in front, which the screenshot shows anyway.
+Elements whose centre is outside the frame are dropped here as well, so nothing
+the screenshot does not show reaches a model through the table.
 """
 
 from __future__ import annotations

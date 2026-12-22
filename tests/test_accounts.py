@@ -78,8 +78,8 @@ def test_a_hanging_cli_times_out_without_holding_up_the_others(home, monkeypatch
     fake(home, "claude", "sleep 30 &\nwait")  # leaves a child holding the pipe
     fake(home, "agy", "exit 0")
     # Each probe has its own timeout. 4 s leaves the fast CLI room to start
-    # on a loaded machine (at 1 s, `exit 0` itself timed out under load),
-    # while the two hanging ones run past it either way.
+    # on a loaded machine (1 s is too short even for `exit 0`), while the two
+    # hanging ones run past it either way.
     timeout = 4
     start = time.monotonic()
     found = detect(home, timeout=timeout)

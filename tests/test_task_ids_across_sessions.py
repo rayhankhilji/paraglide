@@ -1,20 +1,17 @@
-"""MCP status polling across an app reconnect (public #1039) and a brain
-process restart (public #1159).
+"""MCP status polling across an app reconnect and a brain process restart.
 
 `paraglide_run_task` returns a task id and the caller polls
-`paraglide_task_status` with it. Task ids used to start again at 1 in every app
-session, so after the app reconnected, an old id could answer for a newer task
-of the new session, even one with the same title. Ids are now unique for the
-life of the brain (one counter in the Hub shared by every session), and an id
-from an earlier session is an unknown task, never another one.
+`paraglide_task_status` with it. If ids started again at 1 in every app
+session, an old id could answer for a newer task of the new session, even one
+with the same title. So ids are unique for the life of the brain (one counter
+in the Hub shared by every session), and an id from an earlier session is an
+unknown task, never another one.
 
-Across a brain process restart the counter also used to start at 1 again, so
-an MCP client that stayed alive while the brain restarted could get a newer
-task for an old id. Each brain process now starts its ids in its own numeric
-block, so an old id is still unknown after the restart.
+An MCP client can also outlive the brain. Each brain process starts its ids in
+its own numeric block, so an old id is still unknown after a restart.
 
-Offline, after the reporter's check: one Hub, real WebSocket sessions one
-after the other, the MCP control path (Hub.control, what the MCP bridge
+Offline: one Hub, real WebSocket sessions one after the other,
+the MCP control path (Hub.control, what the MCP bridge
 calls), tasks seeded directly. No capture, input or model.
 """
 
@@ -93,7 +90,7 @@ def test_an_id_from_before_a_reconnect_never_answers_for_a_newer_task():
                 assert second.id != first.id
                 b.tasks.done(second.id)
                 assert await control(h, op="task_status", id=first.id) == gone, "never the newer task"
-                # Polling the new task in its own session works as before.
+                # Polling the new task in its own session works.
                 mine = await control(h, op="task_status", id=second.id)
                 assert mine["value"]["state"] == "done" and mine["value"]["task_id"] == second.id
                 listed = await control(h, op="tasks")
@@ -166,7 +163,7 @@ def test_hubs_get_numeric_json_safe_ids_from_separate_ranges():
 
 
 def test_a_store_without_the_brain_counter_still_counts_from_one(tmp_path):
-    # The CLI's own task file and the MCP bridge's local session: unchanged.
+    # The CLI's own task file and the MCP bridge's local session.
     store = TaskStore()
     assert [store.add(t).id for t in ("a", "b")] == [1, 2]
     disk = TaskStore(tmp_path / "tasks.sqlite")

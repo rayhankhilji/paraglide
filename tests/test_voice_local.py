@@ -502,7 +502,7 @@ def test_offline_decider_hears_requests_and_risk_in_other_languages():
         assert risk_level(text) == 4.0, text
 
 
-# ------------------------------------------------- the done checks, offline
+# ------------------------------------------------- whole requests, offline
 def _fake_capture(monkeypatch):
     from PIL import Image
 
@@ -521,7 +521,7 @@ def _fake_capture(monkeypatch):
 
 
 def test_voice_file_with_whisper_local_runs_offline(offline, whisper, tmp_path, monkeypatch, capsys):
-    """Done check 1: networking to anything but loopback blocked, `paraglide run
+    """With networking to anything but loopback blocked, `paraglide run
     --voice-file` with the local speech-to-text spec transcribes a `say` WAV."""
     wav = say_wav("Open a new tab", tmp_path / "request.wav")
     whisper.text = "Open a new tab."
@@ -558,7 +558,7 @@ def test_voice_file_with_whisper_local_runs_offline(offline, whisper, tmp_path, 
 
 
 def test_spanish_request_drives_a_dry_run_session_through_the_scripted_model(offline, whisper, tmp_path, monkeypatch):
-    """Done check 2 (offline half): a Spanish `say` WAV goes through the
+    """A Spanish `say` WAV goes through the
     app's audio path into a dry-run session; the language reaches the
     transcription request and the planner prompt, and the scripted model's
     command comes back as a planned (not posted) command."""
@@ -647,7 +647,7 @@ def test_live_mode_is_refused_while_voice_stays_on_the_mac():
 
 
 def test_live_refusal_names_the_speech_model_in_use():
-    """#1237: with a speech model on this Mac the "Voice stays on this Mac"
+    """With a speech model on this Mac the "Voice stays on this Mac"
     switch can be off, so the refusal names the model instead."""
     from paraglide.server.session import Session
 
@@ -724,7 +724,7 @@ def test_session_created_reports_whether_voice_stays_local():
         )
         return next(e for e in ws.sent if e["type"] == "session.created")
 
-    # A speech model the brain runs itself (public #115) keeps the voice here too.
+    # A speech model the brain runs itself keeps the voice here too.
     cases = (
         ("whisper-local", True),
         ("parakeet:v3", True),

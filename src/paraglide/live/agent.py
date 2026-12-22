@@ -283,7 +283,7 @@ class LiveAgent:
         self.idle_gap_s = idle_gap_s
         self.busy_hold_s = busy_hold_s
         # For `burst_s` after an act line ran, changed frames go out at the
-        # backend's `burst_fps` (public #71): the next step usually depends
+        # backend's `burst_fps`: the next step usually depends
         # on what the action just changed on screen.
         self.burst_s = burst_s
         # Spoken replies are opt-in: the model's voice goes to the client only

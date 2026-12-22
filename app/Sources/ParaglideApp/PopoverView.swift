@@ -16,7 +16,7 @@ struct PopoverView: View {
     /// The controller for the popover or the floating window. AppKit places
     /// the popover from the view's size when the controller is attached, so
     /// the measured size is set first: a size that changed after placing
-    /// pushed the box past the screen edge or under the menu bar (#854, #1007).
+    /// pushed the box past the screen edge or under the menu bar.
     func makeController() -> NSHostingController<PopoverView> {
         let host = NSHostingController(rootView: self)
         host.sizingOptions = [.preferredContentSize]
@@ -189,8 +189,8 @@ struct PopoverView: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.field).stroke(askFocused ? P.canopy.opacity(0.6) : P.hairline, lineWidth: askFocused ? 1.5 : 0.5))
     }
 
-    /// The talk shortcut, in words, right under the field (users asked for a
-    /// shortcut that already existed), plus the instant commands.
+    /// The talk shortcut, in words, right under the field where it is easy
+    /// to find, plus the instant commands.
     var talkHint: some View {
         HStack(spacing: 6) {
             Text("Hold").font(T.caption).foregroundStyle(P.ink2)
@@ -231,7 +231,7 @@ struct PopoverView: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// Live: always-on voice + screen session (README: Live mode).
+    /// Live: always-on voice + screen session.
     var liveToggle: some View {
         HStack(spacing: 8) {
             Circle().fill(state.live ? P.canopy : P.ink3).frame(width: 6, height: 6)

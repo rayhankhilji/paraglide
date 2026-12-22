@@ -14,8 +14,8 @@ import hashlib
 import sys
 from pathlib import Path
 
-INSTALLERS = ("Paraglide-macOS.dmg", "Paraglide-linux-x86_64.AppImage", "Paraglide-windows-x64.msi")
-ALLOWED = frozenset(INSTALLERS + ("paraglide.rb", "paraglide-sbom.spdx.json", "SHA256SUMS"))
+INSTALLERS = ("EcoGPT.dmg", "Paraglide-linux-x86_64.AppImage", "Paraglide-windows-x64.msi")
+ALLOWED = frozenset(INSTALLERS + ("ecogpt.rb", "ecogpt-sbom.spdx.json", "SHA256SUMS"))
 
 
 def sha256(path: Path) -> str:

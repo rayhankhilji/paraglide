@@ -3,9 +3,9 @@ import Testing
 @testable import ParaglideClient
 @testable import ParaglideCore
 
-/// Public #1182: the command-line client starts Live but never opens the
-/// microphone, yet its overlay showed Listening. Offline: brain events are
-/// handed to the session directly, no socket, no microphone.
+/// The command-line client starts Live but never opens the microphone, so its
+/// overlay must not show Listening. Offline: brain events are handed to the
+/// session directly, no socket, no microphone.
 @MainActor @Suite struct HeadlessLiveTests {
     func session(sendsMicrophone: Bool) -> ClientSession {
         var cfg = SessionConfig()
@@ -28,7 +28,7 @@ import Testing
         #expect(s.overlay?.model.state == .idle)
         label(s, "Listening")
         #expect(s.overlay?.model.state == .idle)
-        label(s, "Working")  // every other label is shown as before
+        label(s, "Working")  // every other label is shown as it is
         #expect(s.overlay?.model.state == .working)
     }
 

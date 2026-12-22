@@ -1,14 +1,6 @@
 // Springs and timing shared by the bar, the cursor and the welcome film.
 export const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
-export const mix = (a, b, k) => a + (b - a) * k;
-/** 0 before `from`, 1 after `to`, easing at both ends. */
-export const smooth = (from, to, t) => {
-  const k = clamp((t - from) / (to - from));
-  return k * k * (3 - 2 * k);
-};
-/** Fast start, long settle. */
-export const settle = (from, to, t) => 1 - (1 - clamp((t - from) / (to - from))) ** 4;
 
 const STEP = 1 / 240;
 

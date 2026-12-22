@@ -42,7 +42,7 @@ def test_an_unknown_layer_never_reaches_the_prompt():
 
 
 def test_duplicate_labels_resolve_to_the_open_popover():
-    # The window's Archive is higher on screen, which used to win the tie.
+    # The window's Archive is higher on screen, which alone would win the tie.
     found = match_ax("archive", [dict(e) for e in POPOVER])
     assert found is not None and found[0]["id"] == "popover-archive"
 

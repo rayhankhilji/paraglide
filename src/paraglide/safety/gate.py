@@ -5,8 +5,8 @@ Order of checks:
    a typed Paraglide agent with its checks off). Typing a Paraglide command
    that starts an agent asks.
 2. Always-confirm rules (key combos that delete files, quit an app or close
-   a window or tab, send shortcuts, typed text with a line break: it presses Return mid-text, which can send
-   a message).
+   a window or tab, send shortcuts, typed text with a line break: it presses
+   Return mid-text, which can send a message).
 3. Decider `risk` score for mutating commands, with a timeout; the offline
    heuristic answers if the decider is slow or fails. The question asks only
    about irreversible, high-risk actions: sending a message or email,
@@ -23,8 +23,8 @@ Order of checks:
    score and the client-reported focus apply.
 A low risk score never overrides rules 1-2 or the floor.
 
-Fast path (`fast_path=True`, the default): a first tier that answers in
-only for what cannot send, delete, pay or sign in. It applies after rules 1-2
+Fast path (`fast_path=True`, the default): a first tier that answers only
+for what cannot send, delete, pay or sign in. It applies after rules 1-2
 and only to element commands on an ordinary named text field (text field or
 search field) of the accessibility table:
 - `press #N` on it, which only moves focus;
@@ -98,8 +98,8 @@ from .terminal import ask_line
 # whole $(...) groups, so text is not rescanned from many starts. The
 # whitespace after the pipe is possessive (`\s*+`, Python 3.11+): the target
 # never starts with whitespace, so giving some back cannot help, and without
-# it `curl x | ` plus 1,991 spaces tried every split between this `\s*` and
-# the target's own, about 0.7 s (now under 1 ms). The slowest input found
+# it `curl x | ` plus 1,991 spaces tries every split between this `\s*` and
+# the target's own, about 0.7 s instead of under 1 ms. The slowest input found
 # (`sh$(` repeated, every group left open) takes about 10-12 ms at the
 # 2,000-character `type` cap (Apple M-series, Python 3.11 and 3.13).
 _SHELL = r"(?:(?:ba|z|da|k|a|c|tc|mk|ya)?sh|fish)\b"
@@ -174,8 +174,8 @@ _STARTER = rf"(?:\b{_SHELL}|\beval\b|\bsource\b|(?:^|(?<=[\s;&|(]))\.(?=\s))"
 # Blanks or a redirection come before the substitution, so the closing `
 # of inline code (`python3` and curl) opens nothing.
 # Not right after "-": an option token (`-python3`) is never a start, so
-# one start's options never run over the next (`python3 -` repeated grew
-# with the square of the length).
+# one start's options never run over the next (`python3 -` repeated would
+# grow with the square of the length).
 _INTERP_RUNS = rf"(?<!-)\b(?:{_INTERP}|{_PS})(?:\s++-[\w-]++)*+(?:\s++-(?=\s))?(?:\s*+(?:<<<|<)\s*+|\s++)[\"']?{_OPEN}[^)`]*?{_FETCH}"
 # Between the shell word and the substitution: no ; & | or line break outside
 # a $(...) group, and no second shell word (its own match starts there).
@@ -207,8 +207,7 @@ DENY_TEXT = re.compile(
 # del`). A switch is never one of the command words, so `cmd /c /del x`
 # reads /del as a path to del. The switches and the whitespace after them
 # are possessive: what follows never starts with whitespace, so `cmd` plus
-# 1,996 spaces, or `cmd/c` repeated, cannot try every split (they once took
-# about 0.5 s).
+# 1,996 spaces, or `cmd/c` repeated, cannot try every split (about 0.5 s).
 # Invoke-Expression may take its argument in parentheses (`iex(iwr x)`,
 # `IEX(New-Object Net.WebClient).DownloadString(x)`) or follow an assignment
 # (`$x = iex (irm x)`), and a script block made from text runs it
@@ -310,9 +309,9 @@ WINDOWS_DENY_TEXT = re.compile(
       | =\s*+(?:invoke-expression|iex)(?=[\s(])""",
     re.I | re.X,
 )
-# main's WINDOWS_DENY_TEXT before the round-two Windows changes, kept as it
-# was: tests check that the gate never denies less than it except where a
-# Defender change asks or start sits inside a sentence.
+# A plainer reading of the Windows deny rules, kept as a floor for
+# WINDOWS_DENY_TEXT: tests check that the gate never denies less than it
+# except where a Defender change asks or start sits inside a sentence.
 WINDOWS_DENY_TEXT_V1 = re.compile(
     r"""(?:^|[;&|({'\r\n"]|(?:(?:\b(?:cmd|powershell|pwsh)(?:\.exe)?|%comspec%|\$env:comspec\b|\$\{env:c"""
     r"""omspec\})\"?(?:(?:[\s'",@(]*+(?:-(?:ep|ex\w*+|w\w*+|v\w*+|o\w*+|if|inp\w*+|psc\w*+|config\w*+|cu"""
@@ -394,11 +393,10 @@ def _windows_search(rx: re.Pattern, text: str) -> bool:
     return False
 
 
-# main's pattern without its Defender arm (WINDOWS_DENY_TEXT now has the
-# Defender rules): Start-Process, saps and start anywhere, as main read
-# them. windows_deny denies on it unless prose_start(text), so the gate is
-# laxer than main only on start inside a sentence and on Defender changes
-# that ask.
+# WINDOWS_DENY_TEXT_V1 without its Defender arm (WINDOWS_DENY_TEXT has the
+# Defender rules): it reads Start-Process, saps and start anywhere.
+# windows_deny denies on it unless prose_start(text), so the gate is laxer
+# than V1 only on start inside a sentence and on Defender changes that ask.
 _DEFENDER_ARM_V1 = "\n          | (?:set|add)-mppreference\\b[^;&|\\r\\n]*?\\s[-–—―](?:d\\w*+|exclusion\\w*+)"
 if WINDOWS_DENY_TEXT_V1.pattern.count(_DEFENDER_ARM_V1) != 1:
     raise RuntimeError("WINDOWS_DENY_TEXT_V1 lost its Defender arm")
@@ -443,7 +441,7 @@ def _prose_word_before_start(word: str) -> bool:
 
 def prose_start(text: str) -> bool:
     """start inside a sentence ("Please start rm work on the branch"), where
-    main's start-anywhere rule denied: only letters and digits (any script),
+    WINDOWS_DENY_TEXT_ANYWHERE alone would deny: only letters and digits (any script),
     whitespace and . , ! ? ' - : \\ / once invisible marks are dropped and
     the long s and Kelvin sign read as s and k, no word `if`, and every start
     word on its own: after whitespace (not glued to a , ; = or other mark, as
@@ -501,7 +499,7 @@ _WIN_COMMAND = r"""
 # a switch that is itself a shell word (/cmd, -pwsh): that word starts its own
 # match with the same switches, so nothing is lost, and each switch is read
 # once instead of once per earlier shell word. Without both, "/cmd " repeated
-# to the type cap took about 60 ms.
+# to the type cap takes about 60 ms.
 # cmd also splits words at , ; and =, and reads a switch right after its
 # name (`cmd/c del x`, `cmd,/c del x`).
 # Besides those, a command position is the value of `set NAME=`: cmd runs it
@@ -511,7 +509,7 @@ _WIN_COMMAND = r"""
 # once. What follows (a switch, the command, or more whitespace that \s*+
 # reads anyway) never starts with one of those characters, so giving one
 # back never finds a match, and backtracking through a long run of U+2028
-# after `powershell` took 44 ms at the type cap.
+# after `powershell` would take 44 ms at the type cap.
 _WIN_GAP = r"""(?:[\s,;=]++|(?=/\w+\s))"""
 WINDOWS_DENY_COMMAND = re.compile(
     r"""(?:^|[;&|({'\r\n"]|\b(?:cmd|powershell|pwsh)(?:\.exe)?"""
@@ -563,9 +561,9 @@ def _win_last(shell: str) -> str:
 
 def _win_valued(value: str, shell: str) -> str:
     r"""A value-taking switch and its value. Spaces and colons separate them,
-    and the separator is read once, possessively: `pwsh -w` and 2,000 colons
-    took about 70 ms when [\s:]+ and the value both matched a colon. The
-    three readings a backtracking separator allowed are spelled out:
+    and the separator is read once, possessively: were [\s:]+ and the value
+    both to match a colon, `pwsh -w` and 2,000 colons would take about 70 ms.
+    The three readings a backtracking separator would allow are spelled out:
     - the value after the separator (`-w hidden`, `-w:hidden`, `-w : hidden`);
     - a separator ending in a colon gives it to a value run (`-w ::x`);
     - a colon that ends the separator's last colon run is the value, and
@@ -651,8 +649,9 @@ def normalize_windows_for_deny(text: str, expand: bool = False) -> str:
     splitting for the Windows deny check only; backslashes stay, as they are
     path separators. The gate checks the raw text too, so this only adds denies.
     With expand, also read a command name built from strings and run with
-    & or . (`& ('Remove'+'-Item')`) and drop cmd variables inside a word: windows_deny_texts checks that as a third text,
-    as it can also remove what made a deny (a %COMSPEC% touching a word)."""
+    & or . (`& ('Remove'+'-Item')`) and drop cmd variables inside a word.
+    windows_deny_texts checks that as a third text, as it can also remove what
+    made a deny (a %COMSPEC% touching a word)."""
     # cmd joins the next line on after a caret at the end of a line (d^ then
     # el on the next line runs del); a PowerShell backtick there continues
     # the command like a space.
@@ -695,7 +694,7 @@ _CMD_QUOTE_CARET = re.compile(r"(/[cCkK]\s*+\")\^")
 
 
 def _windows_caret_reading(text: str) -> str:
-    """Public #607's reading: caret and backtick line ends become a space,
+    """A blunter reading: caret and backtick line ends become a space,
     quotes around a bare word go, every cmd ^ goes (as _CARET drops it) and
     a PowerShell backtick before a letter goes. It drops a ^ that
     normalize_windows_for_deny keeps (`rd^ x`, ^`del), so WINDOWS_DENY_TEXT
@@ -709,7 +708,7 @@ def _windows_caret_reading(text: str) -> str:
 def windows_deny(text: str) -> bool:
     """WINDOWS_DENY_TEXT on the raw text, and again without cmd.exe's ^
     escapes, as the Unix check drops a backslash before a letter, and the
-    same without invisible marks (_windows_search); or main's start-anywhere
+    same without invisible marks (_windows_search); or the start-anywhere
     reading (WINDOWS_DENY_TEXT_ANYWHERE) unless start sits in prose. Then
     WINDOWS_DENY_TEXT on _windows_caret_reading, and WINDOWS_DENY_COMMAND and
     WINDOWS_DENY_LAUNCH on windows_deny_texts: these only add denies."""
@@ -739,14 +738,15 @@ LINE_BREAKS = frozenset("\n\r\x03\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
 # The same set inside a regex character class.
 _BREAKS = "".join(re.escape(ch) for ch in sorted(LINE_BREAKS))
 
-# Typing a command that starts another Paraglide agent (public #63: under
-# --live the model retyped a `paraglide run --live --yes-live ...` it saw on
-# screen into a terminal and pressed Return, at risk 0). Such a command asks;
-# one that also turns the new agent's checks off is refused. Versions before
-# the CLI took whole flag names only read `--yes` as --yes-live and `--no-c`
-# as --no-confirm, so prefixes still count. A command typed in pieces is
-# checked again on Return (typed_line); history recall and aliases are not
-# seen here, and the acting lock (safety/acting.py) stops a second live run.
+# Typing a command that starts another Paraglide agent. A model under --live
+# can retype a `paraglide run --live --yes-live ...` it sees on screen into a
+# terminal and press Return, which a decider may score at risk 0. Such a
+# command asks; one that also turns the new agent's checks off is refused.
+# An installed CLI may read `--yes` as --yes-live and `--no-c` as
+# --no-confirm (this one takes whole flag names only), so prefixes count. A
+# command typed in pieces is checked again on Return (typed_line); history
+# recall and aliases are not seen here, and the acting lock
+# (safety/acting.py) stops a second live run.
 _PARAGLIDE_AGENT = re.compile(
     rf"""(?:\A|(?<=[\s;&|(`'"{_BREAKS}]))
         (?:
@@ -947,7 +947,7 @@ def _heredoc_word(text: str, i: int, limit: int) -> tuple[str, bool, bool, int]:
 def _line_index(text: str) -> tuple[dict[str, list[tuple[int, int]]], dict[str, list[tuple[int, int]]]]:
     """Every line's (start, end) by its text, and by its text without
     leading tabs (for `<<-`): one pass, so finding a delimiter line is a
-    lookup, not a scan (nested here-documents were quadratic)."""
+    lookup, not a scan (which nested here-documents would make quadratic)."""
     exact: dict[str, list[tuple[int, int]]] = {}
     tabs: dict[str, list[tuple[int, int]]] = {}
     i, n = 0, len(text)
@@ -1064,8 +1064,8 @@ def _bash_reading(text: str, cut: bool, legacy: bool = False) -> str:
     here-document. '...' and a quoted here-document are read as written.
 
     With legacy, case and esac count wherever a word starts and $(( and ((
-    are always arithmetic, as #340 read them; normalize_for_deny checks both
-    readings, so the newer one can only add denies."""
+    are always arithmetic. That reading is simpler and less exact;
+    normalize_for_deny checks both, so either one can only add denies."""
     out: list[str] = []
     n = len(text)
     # [kind, closer, depth, limit, after, cases, cmd_pos]: kind "cmd"
@@ -1276,7 +1276,7 @@ def ansi_c_strings(text: str, quotes: bool = True, cut: bool = True, legacy: boo
     inside $(...), `...` and ${...} wherever they stand (grep 'a$' f \0;
     sudo ls runs sudo ls, echo "$($'\x72'm -rf /)" runs rm). Without quotes,
     every $' starts one. With cut, a NUL drops the rest of its string.
-    With legacy, case, esac and $(( are read as #340 read them
+    With legacy, case, esac and $(( are read the simpler way
     (_bash_reading). Linear: every character is read once."""
     if quotes:
         return _bash_reading(text, cut, legacy)
@@ -1303,10 +1303,9 @@ def ansi_c_strings(text: str, quotes: bool = True, cut: bool = True, legacy: boo
     return "".join(out)
 
 
-# main's reading of $'...' before #340 (#321), kept as it was: \xHH and
-# octal escapes in a body of word characters, ".", "/" and "-", cut at a
-# NUL. normalize_for_deny checks it with the others, so the gate is never
-# laxer than that reading.
+# The simplest reading of $'...': \xHH and octal escapes in a body of word
+# characters, ".", "/" and "-", cut at a NUL. normalize_for_deny checks it
+# with the others, so the gate is never laxer than this one.
 _ANSI_C_V1 = re.compile(r"\$'((?:[\w./-]|\\x[0-9a-fA-F]{1,2}+|\\[0-7]{1,3}+)*+)'")
 _ANSI_C_V1_ESCAPE = re.compile(r"\\x([0-9a-fA-F]{1,2})|\\([0-7]{1,3})")
 
@@ -1317,7 +1316,7 @@ def _ansi_c_v1_char(m: re.Match) -> str:
 
 
 def ansi_c_strings_v1(text: str) -> str:
-    """main's $'...' reading before #340 (see _ANSI_C_V1)."""
+    """The simplest $'...' reading (see _ANSI_C_V1)."""
     return _ANSI_C_V1.sub(lambda m: _ANSI_C_V1_ESCAPE.sub(_ansi_c_v1_char, m.group(1)).split("\0", 1)[0], text)
 
 
@@ -1379,8 +1378,8 @@ def normalize_for_deny(text: str) -> str:
     # it (following bash's quoting or not, with the NUL cut or not) is
     # checked: the result joins the distinct readings (READINGS_SEP), so
     # reading it another way can only add a deny.
-    # main's reading before #340 (ansi_c_strings_v1) comes first and as it
-    # was, so this is never laxer than main.
+    # The simplest reading (ansi_c_strings_v1) comes first, so the gate is
+    # never laxer than it.
     readings = dict.fromkeys(
         [ansi_c_strings_v1(out)]
         + [
@@ -1427,7 +1426,7 @@ SAFE_KEYS = {"up", "down", "left", "right", "tab", "escape", "pageup", "pagedown
 # Text inputs as the clients report them (macOS AX roles; "field", "combobox"
 # and "document" from Windows UIA and Linux AT-SPI). Return in one can send a
 # message, submit a form or post: a chat composer is a text area like any
-# other (dev #353).
+# other.
 TEXT_INPUT_ROLES = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "field", "combobox", "document"}
 # Single-line inputs, where a search or address field's Return only searches
 # or opens the address. A text area or document is never one of these.
@@ -1609,8 +1608,7 @@ def _tab_then_press(text: str) -> bool:
 # cannot see what a click did to it); any Return ends it, also one in another
 # field. A lone Delete drops its last character. Not seen: other erase and
 # reorder keys, shell continuation lines, history recall, pasted text.
-# A line longer than the cap keeps its tail and its Return
-# asks.
+# A line longer than the cap keeps its tail and its Return asks.
 TYPED_LINE_CAP = 4000
 TYPED_LINE_NOTE = " (the whole typed line)"
 # Control+M is a carriage return and Control+J a line feed in a terminal: both
@@ -1971,8 +1969,7 @@ class SafetyGate:
             return Verdict("confirm", "starts another Paraglide agent")
         # A $'...' anywhere whose escape spells a letter or digit, as in
         # $'\x73'udo, asks, whatever the quoting around it. It catches what
-        # the readings above may miss when escape codes spell the command;
-        # see #358 and #378 for what it does not.
+        # the readings above may miss when escape codes spell the command.
         if ansi_c_spells_command(text):
             return Verdict("confirm", ESCAPED_REASON)
         return None
@@ -2012,8 +2009,8 @@ class SafetyGate:
         if self.mode != "off" and is_focus_key(cmd):
             return True  # `hold return` presses the focused button like `press return`
         if self.mode != "off" and cmd.verb == "hold" and cmd.args.get("key") != "mouse":
-            # A held key goes down like a press (public #332); a modifier or a
-            # navigation key alone does nothing.
+            # A held key goes down like a press; a modifier or a navigation
+            # key alone does nothing.
             return not cmd.args.get("modifier") and cmd.args.get("key") not in SAFE_KEYS
         if self.mode == "off" or cmd.verb not in CHECK_VERBS:
             return False
@@ -2133,7 +2130,7 @@ class SafetyGate:
         # so a click that may hit Send or Pay in a send/pay task asks.
         # Space and Return keep the task too even with a known focus:
         # Return in a compose box sends ("send Bob the report").
-        # A text-only decider cannot see a pixel target either (it scored
+        # A text-only decider cannot see a pixel target either (it can score
         # `click 812 640` in "reply to Bob" 0.03), so it never scores below this.
         decided = score if answers is not None else None
         answers = await self.fallback.decide([question], text=text if not what or is_focus_key(cmd) else action)
@@ -2190,11 +2187,11 @@ class SafetyGate:
                 floor = "the focused element is unknown"
             if not floor and presses_return(cmd):
                 # A known text field with focus is no reason to trust the
-                # score: Return in a chat composer sends, and a low score let
-                # it run (dev #353). It asks like unknown focus does, unless
-                # the field is a single-line search or address field, or a
-                # plain Return (Shift at most) in a document or text area of
-                # an editor app the client named.
+                # score: Return in a chat composer sends, and a low score would
+                # let it run. It asks like unknown focus does, unless the field
+                # is a single-line search or address field, or a plain Return
+                # (Shift at most) in a document or text area of an editor app
+                # the client named.
                 plain = self.keys_down(cmd, held) <= {"return", "shift"}
                 editor = app if plain and self.platform == "macos" else None
                 field = next((el for el in self._elements(cmd, targets) if return_may_send(el, editor)), None)
@@ -2212,9 +2209,9 @@ class SafetyGate:
             elif score >= self.threshold:
                 v = Verdict("confirm", f"risk {score:.2f} >= {self.threshold}", score, ms, backend)
             elif floor:
-                # Floor: the decider's score varies from call to call. Live, the
-                # same press on button "Delete selected" scored 0.93, 0.70 and
-                # 0.36, and at 0.36 a report was deleted without asking. A
+                # Floor: the decider's score varies from call to call. One and
+                # the same press on button "Delete selected" has scored 0.93,
+                # 0.70 and 0.36, and 0.36 alone would delete without asking. A
                 # target whose own name says send, submit, delete, pay or
                 # credentials always asks, whatever the score.
                 v = Verdict("confirm", floor, score, ms, backend)
@@ -2229,9 +2226,9 @@ class SafetyGate:
         # Assessments run concurrently; this runs in command order. A line
         # assessed before earlier holds ran is checked again against the keys
         # held now, so `hold cmd` then `press delete` asks like `press
-        # cmd+delete` even when both were assessed at once (public #332).
-        # Holding a key does not ask by itself. With confirmations off,
-        # only quit and close shortcuts ask; deny rules still hold.
+        # cmd+delete` even when both were assessed at once. Holding a key does
+        # not ask by itself. With confirmations off, only quit and close
+        # shortcuts ask; deny rules still hold.
         if v.action == "allow":
             again = self.rule_check(cmd)
             if again is not None and again.action != "allow":

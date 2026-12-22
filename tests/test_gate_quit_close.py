@@ -1,7 +1,6 @@
 """Quitting an app and closing a window or tab always ask, even at risk 0,
 like deleting: cmd+q and cmd+w on macOS; alt+f4, ctrl+f4, ctrl+w and ctrl+q
-on Windows and Linux. Before, the gate allowed them in every acting mode
-whenever the decider scored them low."""
+on Windows and Linux."""
 
 import asyncio
 
@@ -91,8 +90,8 @@ def test_a_model_line_that_quits_asks_and_a_no_posts_nothing(monkeypatch, platfo
 
 
 # The Windows and Linux clients report held keys as ctrl, alt and win (they
-# only lowercase), while the gate's rules say control, option and cmd. Before,
-# a reported ["alt"] then `press f4` ran without asking.
+# only lowercase), while the gate's rules say control, option and cmd. Read as
+# sent, a reported ["alt"] then `press f4` would run without asking.
 REPORTED_NAMES = [
     (platform, reported, line, reason)
     for platform in ("windows", "linux")

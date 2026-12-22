@@ -1,9 +1,9 @@
-"""Qwen3.5 and Holo3.1 point on a 0-1000 grid, not in pixels (public #1509).
+"""Qwen3.5 and Holo3.1 point on a 0-1000 grid, not in pixels.
 
-Served through Ollama, LM Studio, vLLM or any OpenAI-compatible server, these
-models used to fall to the pixel default, so `click 500 500` on a 1920x1080
-frame landed at (500, 500) instead of the frame's centre. Each case goes from
-the model id to the pixels the client receives.
+They are served through Ollama, LM Studio, vLLM or any OpenAI-compatible
+server. Read as pixels, `click 500 500` on a 1920x1080 frame would land at
+(500, 500) instead of the frame's centre. Each case goes from the model id to
+the pixels the client receives.
 """
 
 import pytest

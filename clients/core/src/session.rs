@@ -295,8 +295,8 @@ impl<T: Transport> Client<T> {
         if self.stopped || self.guard.tripped().is_some() {
             return Ok(false);
         }
-        // Live layout first (#748): bounds, windows and input must agree
-        // with the OS right now, not with startup coordinates.
+        // Live layout first: bounds, windows and input must agree with the OS
+        // right now, not with startup coordinates.
         self.b.capture.refresh();
         let display = self.cfg.scope.display();
         let bounds = self.b.capture.display_bounds(display).ok_or("unknown display")?;
@@ -398,7 +398,7 @@ impl<T: Transport> Client<T> {
         let text = match self.t.recv(timeout)? {
             // Only when nothing has arrived: a stop already sent comes first.
             None => return self.run_queue().map(|_| None),
-            Some(Incoming::Binary(_)) => return Ok(None), // agent voice: not in this skeleton
+            Some(Incoming::Binary(_)) => return Ok(None), // agent voice: this client does not play it
             Some(Incoming::Closed) => return Err(closed(self.t.close_reason())),
             Some(Incoming::Text(t)) => t,
         };
@@ -689,10 +689,10 @@ impl<T: Transport> Client<T> {
         if current.enabled == Some(false) && action != AxAction::Focus {
             return Err("element_disabled".into());
         }
-        // Background mode must not steal foreground focus (#747): a Focus
-        // action (or Press on a text field, which focuses) is refused
-        // recoverably so the planner can use coordinates or ask for Drive.
-        // Dry-run above already planned it without posting anything.
+        // Background mode must not steal foreground focus: a Focus action (or
+        // Press on a text field, which focuses) is refused recoverably so the
+        // planner can use coordinates or ask for Drive. Dry-run above already
+        // planned it without posting anything.
         if self.cfg.mode == Mode::Background
             && (matches!(action, AxAction::Focus)
                 || (matches!(action, AxAction::Press)

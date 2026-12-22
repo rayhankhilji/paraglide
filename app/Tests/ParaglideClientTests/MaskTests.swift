@@ -115,7 +115,7 @@ import Testing
     /// window pixels where the guard does not expect them. A window 4 pt to
     /// the right of where the guard measured it puts an 8 px strip of window
     /// into the border, 4 px past the guard's slack; for a light window that
-    /// is about 6% of the border, the size of the block seen live.
+    /// is about 6% of the border, the size of the block on a real Mac.
     @Test func aWindowFourPointsOffTheGuardsGeometryLightsAStrip() {
         let guardBox = (16, 16, 856, 560)
         let moved = (x: 1056.0, y: 670.0, w: 420.0, h: 272.0)

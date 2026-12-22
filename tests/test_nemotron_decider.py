@@ -1,12 +1,11 @@
-"""Nemotron 3.5 Decision (`--decider nemotron`), ported from public #583.
+"""Nemotron 3.5 Decision (`--decider nemotron`).
 
-The Paraglide lead's conditions for the port:
-- it answers in the same shape as the other deciders (Answer rows, and the
-  gate's Verdict);
-- bad, malformed or empty output fails closed: the gate asks, the speech
-  check skips the utterance;
-- no real provider call in tests (every request goes to a MockTransport);
-- no key is sent, and no key, URL or reply body reaches a message or log.
+- It answers in the same shape as the other deciders (Answer rows, and the
+  gate's Verdict).
+- Bad, malformed or empty output fails closed: the gate asks, the speech
+  check skips the utterance.
+- No real provider call in tests (every request goes to a MockTransport).
+- No key is sent, and no key, URL or reply body reaches a message or log.
 """
 
 from __future__ import annotations
@@ -161,7 +160,7 @@ def test_speech_check_skips_the_utterance_on_bad_output(reply):
 
 
 def test_an_unreachable_server_is_a_failed_decider_like_any_other():
-    # Unchanged rule: a decider that fails or times out gets the offline
+    # As for every decider: one that fails or times out gets the offline
     # check (which asks for risky lines); only a reply it sent fails closed.
     def refuse(request):
         raise httpx.ConnectError("connection refused", request=request)

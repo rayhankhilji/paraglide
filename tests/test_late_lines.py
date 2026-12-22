@@ -283,7 +283,7 @@ def test_text_that_shows_is_sent(monkeypatch):
 def test_a_name_that_never_came_is_not_waited_for_that_long_again(monkeypatch):
     monkeypatch.setattr("paraglide.brain.loop.REACTS_WITHIN_S", 9)
     monkeypatch.setattr("paraglide.brain.loop.APPEARS_WITHIN_S", 0.8)
-    monkeypatch.setattr("paraglide.brain.loop.SHOWS_WITHIN_S", 0.1)
+    monkeypatch.setattr("paraglide.brain.loop.AGAIN_WITHIN_S", 0.1)
 
     async def run():
         async with session(monkeypatch, lambda t: ['done "x"'] if "Turn 3" in t else ['press "Rename"'], CAPS) as (
@@ -328,7 +328,7 @@ def test_the_same_message_is_not_sent_twice_by_mistake(monkeypatch):
     """The planner took the page after Send for the inbox and answered again."""
 
     def replies(text):
-        return ['done "sent"'] if "already pressed" in text else ['type #1 "Friday it is"', "press #2"]
+        return ['done "sent"'] if "already sent" in text else ['type #1 "Friday it is"', "press #2"]
 
     async def run():
         async with session(monkeypatch, replies, CAPS) as (ws, s, asked):

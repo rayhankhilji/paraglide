@@ -1,12 +1,12 @@
-//! The bundled brain (public #1213).
+//! The bundled brain.
 //!
 //! The MSI puts the client in `bin\` (on PATH) and the brain's Python one
-//! folder up, in `brain\python\`. A client started by hand connected to a
-//! brain nobody had started and stopped at "connection refused". Now, when
-//! nothing listens at `--brain` and the bundled brain is there, the client
-//! starts it, waits until it listens, and stops it when the run ends, as the
-//! Linux AppImage's AppRun does. If the brain exits first, or never listens,
-//! the error carries the brain's own output.
+//! folder up, in `brain\python\`. So that a client started by hand does not
+//! stop at "connection refused" for a brain nobody started: when nothing
+//! listens at `--brain` and the bundled brain is there, the client starts
+//! it, waits until it listens, and stops it when the run ends, as the Linux
+//! AppImage's AppRun does. If the brain exits first, or never listens, the
+//! error carries the brain's own output.
 //!
 //! OS-neutral: the tests stand a shell script in for the brain's Python.
 
@@ -206,11 +206,11 @@ const PROBE_WAIT: Duration = Duration::from_secs(1);
 
 /// Before a run. A launcher (the Start menu entry) that started a brain for
 /// `url` gave its token in the environment: while something listens there,
-/// that brain must prove it. Otherwise,
-/// in an install, start the bundled brain with a fresh owner token when
-/// nothing listens at `url`, or on the next free port when another program
-/// (not a Paraglide brain) holds it. A Paraglide brain someone else runs is
-/// used as it is, unverified. Outside an install nothing is started.
+/// that brain must prove it. Otherwise, in an install, start the bundled
+/// brain with a fresh owner token when nothing listens at `url`, or on the
+/// next free port when another program (not a Paraglide brain) holds it. A
+/// Paraglide brain someone else runs is used as it is, unverified. Outside
+/// an install nothing is started.
 pub fn ensure(url: &str, exe: &Path, wait: Duration) -> Result<Ensured, String> {
     ensure_with(url, exe, wait, owner::from_env(url))
 }

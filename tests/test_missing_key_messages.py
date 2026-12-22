@@ -1,4 +1,4 @@
-"""#544: a model with no key fails every request. The app and doctor must say so plainly.
+"""A model with no key fails every request. The app and doctor must say so plainly.
 
 Typed and spoken requests get error `missing_key` with "No key for <provider>." in the
 first 40 characters the Mac overlay shows; doctor reports it as FAIL and as a fix, for
@@ -115,7 +115,7 @@ def test_doctor_marks_the_selected_model_without_key_as_fail(monkeypatch):
 
 
 def test_doctor_says_the_terminal_fix_does_not_apply_to_the_app(monkeypatch):
-    """The reporter's case: the terminal default is OpenRouter, the app uses Local."""
+    """The terminal's default is OpenRouter, the app uses Local."""
     _clear_keys(monkeypatch)
     cfg = Config(provider="openrouter:google/gemini-3.1-flash-lite", decider="local")
     fixes = doctor_fixes(ALL_OK, set(), {"ollama"}, cfg, app=("Local", None))
@@ -163,7 +163,7 @@ def test_every_no_key_message_starts_the_same_way(monkeypatch):
 
 
 def test_run_voice_with_a_local_whisper_server_is_not_refused(monkeypatch):
-    """whisper-local takes no key: the #571 preflight must not stop it (one check with transcribe())."""
+    """whisper-local takes no key: the key check must not stop it (the same check transcribe() makes)."""
     _clear_keys(monkeypatch)
     assert not missing_key(make_stt("whisper-local", Config()))
     assert missing_key(make_stt("openai:gpt-4o-mini-transcribe", Config()))

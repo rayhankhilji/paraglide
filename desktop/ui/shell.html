@@ -18,25 +18,25 @@
 </header>
 <main id="offline" hidden>
   <img src="assets/ecogpt-wordmark.svg" alt="eco" width="132">
-  <h1>You're offline</h1>
-  <p>EcoGPT will be right here when you're back.</p>
+  <h1 id="offline-title"></h1>
+  <p id="offline-note"></p>
   <button class="button main" id="retry">Try again</button>
 </main>
 <main id="settings" hidden>
   <div id="column">
     <h1>Paraglide</h1>
     <section>
-      <div class="row"><div><b>Speed</b><small id="speed-note"></small></div><div class="pick" data-set="speed" role="radiogroup" aria-label="Speed"><button data-is="fast">Instant</button><button data-is="balanced">Balanced</button><button data-is="smart">Thorough</button></div></div>
+      <div class="row"><div><b>Speed</b><small id="speed-note"></small></div><div class="pick" data-set="speed" role="radiogroup" aria-label="Speed"><button data-is="fast">Fast</button><button data-is="balanced">Balanced</button><button data-is="smart">Thorough</button></div></div>
       <div class="row"><div><b>Before it acts</b><small id="ask-note"></small></div><div class="pick" data-set="ask" role="radiogroup" aria-label="Before it acts"><button data-is="risky">Ask first</button><button data-is="never">Always allow</button></div></div>
       <div class="row"><div><b>Where it works</b><small id="where-note"></small></div><div class="pick" data-set="where" role="radiogroup" aria-label="Where it works"><button data-is="pointer">With my pointer</button><button data-is="background">In the background</button></div></div>
-      <div class="row"><div><b>Detailed log</b><small>Keeps your last tasks with screenshots and what was typed, on this computer only. Off deletes them.</small></div><button class="switch" data-switch="record" role="switch" aria-label="Detailed log"></button></div>
+      <div class="row"><div><b>Detailed log</b><small>When on, keeps each task with its screenshots and what was typed, on this computer only. Turning it off deletes them.</small></div><button class="switch" data-switch="record" role="switch" aria-label="Detailed log"></button></div>
       <div class="row"><div><b>Cursor trail</b><small>A short streak behind Paraglide's cursor.</small></div><button class="switch" data-switch="trail" role="switch" aria-label="Cursor trail"></button></div>
     </section>
 
     <h2>Hands-free</h2>
     <section>
-      <div class="row"><div><b>Talk, and it does the rest</b><small>It listens until you say "goodbye". Say "stop" to interrupt.</small></div><button class="button main" id="talk-now">Start</button></div>
-      <div class="row" id="voice-row"><div><b>Voice</b><small>What it answers with. Your Mac has more under Accessibility, Spoken Content.</small></div><span class="field"><select id="voice" aria-label="Voice"></select><button class="button quiet" id="hear">Listen</button></span></div>
+      <div class="row"><div><b>Talk, and it does the rest</b><small id="talk-note"></small></div><button class="button main" id="talk-now">Start</button></div>
+      <div class="row" id="voice-row"><div><b>Voice</b><small id="voice-note"></small></div><span class="field"><select id="voice" aria-label="Voice"></select><button class="button quiet" id="hear">Listen</button></span></div>
       <div class="row"><div><b>How fast it talks</b></div><input id="rate" type="range" min="0.8" max="1.6" step="0.1" aria-label="How fast it talks"></div>
     </section>
 

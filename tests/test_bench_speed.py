@@ -1,5 +1,5 @@
 """scripts/bench_speed.py (make bench-speed): the end-of-speech timing trace
-runs offline and reports what it measured. Exported with the public tree."""
+runs offline and reports what it measured."""
 
 from __future__ import annotations
 
@@ -125,12 +125,12 @@ def test_trace_runs_offline_through_the_real_wire(bench, tmp_path, monkeypatch, 
     """One run per scenario, fast stand-in latencies: every clock is measured
     from the end of speech and in order; the instant scroll needs no planner.
     "In order" allows equal readings: the first feedback can come within the
-    same millisecond, or the same 15.6 ms Windows clock tick, as the endpoint
-    (the Windows runner read endpoint 548 ms and feedback 548 ms)."""
+    same millisecond, or the same 15.6 ms Windows clock tick, as the
+    endpoint."""
     if clock == "windows":
         as_windows_clock(monkeypatch)
     # The bench drops API keys and sets the fake provider's timings for its
-    # process: give it a copy so the rest of the suite sees the old values.
+    # process: give it a copy so the rest of the suite keeps its own.
     monkeypatch.setattr(os, "environ", os.environ.copy())
     from paraglide.server import dispatch, session
 

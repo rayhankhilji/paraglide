@@ -203,8 +203,8 @@ fn private_background_session_types_and_presses_through_ui_automation() {
     };
     assert_eq!(target.pid, fx.pid);
 
-    // A Background session: focus-stealing UIA actions are refused (#747);
-    // typing (SetValue) and pressing (Invoke) still run.
+    // A Background session: focus-stealing UIA actions are refused; typing
+    // (SetValue) and pressing (Invoke) still run.
     let mut b = win::backends(Some(target), true).unwrap();
     let trees = Rc::new(RefCell::new(Vec::new()));
     let reads = Rc::new(RefCell::new(Vec::new()));

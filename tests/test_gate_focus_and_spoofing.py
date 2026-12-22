@@ -1,18 +1,18 @@
-"""Third review of the safety gate (on #73 at 360b03ab), F1 to
-F9, each reproduced with the fake planner and a fake decider scoring every
-action low. No real model is called.
+"""Focus reports, typed text and spoofed names in the safety gate, each case
+replayed with the fake planner and a fake decider scoring every action low. No
+real model is called.
 
-F1 `release all` let go of a held mouse button with no gate.
-F2 the brain's planned focus outlived its turn and beat a newer client report.
-F3 arrow keys, Escape and app shortcuts did not count as moving focus.
-F4 the unknown-focus floor covered Space and Return keys but not typed text.
-F5 only \\n and \\r counted as Return in typed text.
-F6 typing under held Cmd and Shift skipped the shortcut rules.
-F7 a slow focus read could look fresh.
-F8 web dialogs (role="dialog") were not dialogs (Swift: ElementContextTests).
+F1 `release all` lets go of a held mouse button, so it is gated.
+F2 a newer client report beats the brain's planned focus from an earlier turn.
+F3 arrow keys, Escape and app shortcuts count as moving focus.
+F4 the unknown-focus floor covers typed text as well as Space and Return keys.
+F5 every line break counts as Return in typed text, not only \\n and \\r.
+F6 typing under held Cmd and Shift goes through the shortcut rules.
+F7 a slow focus read never looks fresh.
+F8 web dialogs (role="dialog") are dialogs (Swift: ElementContextTests).
 F9 lookalike letters, fullwidth and math letters, decomposed accents, ß and
-   zero-width characters dodged the risk words.
-Plus the words from Platform's #211.
+   zero-width characters do not hide a risk word.
+Plus more forms of the risk words.
 """
 
 import asyncio
@@ -284,11 +284,11 @@ def test_zero_width_characters_are_dropped_not_spaced_in_tables():
     assert t.get(7)["title"] == "Delete"
 
 
-# ------------------------------------------------ words from Platform's #211
+# ------------------------------------------------ more risk words
 @pytest.mark.parametrize(
     "text", ["Resend code", "resending", "Passphrase", "API key", "Secret key", "Private keys", "Place the orders"]
 )
-def test_platform_211_words(text):
+def test_more_risk_words_ask(text):
     assert risky(text), text
 
 

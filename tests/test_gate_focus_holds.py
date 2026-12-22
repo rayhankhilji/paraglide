@@ -1,13 +1,13 @@
-"""Second review of the name floor (on #73 at 21d6dbe), each
-replayed with the fake planner and, where it matters, a decider that fails
-so the offline check answers. No real model is called.
+"""The name floor with keyboard focus and held keys, each case replayed with the
+fake planner and, where it matters, a decider that fails so the offline check
+answers. No real model is called.
 
-N1. Return with a known focus dropped the task text from the offline check:
-    "send Bob the report in Slack", type into the compose box, Return ran.
-N2. `hold KEY` was not gated: `hold return` on a focused Send button, and
-    `hold cmd`, `press return`, `release cmd` skipped the Cmd+Return rule.
+N1. Return with a known focus keeps the task text for the offline check:
+    "send Bob the report in Slack", type into the compose box, Return.
+N2. `hold KEY` is gated: `hold return` on a focused Send button, and
+    `hold cmd`, `press return`, `release cmd` against the Cmd+Return rule.
 N3. When the focused element cannot be named (no report, or a report older
-    than the last line that moved focus), Space and Return ran. They ask now.
+    than the last line that moved focus), Space and Return ask.
 Plus: `hold mouse` with no known point is refused; a refused release lets go
 only after the move back ran; dialog back-out words in every language and
 with a curly apostrophe; CJK and Arabic words that only look risky; typing a

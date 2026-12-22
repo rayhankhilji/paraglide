@@ -196,7 +196,7 @@ def test_a_spoken_noise_tag_from_the_app_starts_nothing():
 
 def test_typed_text_is_unchanged_by_the_spoken_path():
     started, stopped, _, pointer = _receive({"text": "stop"}, pointer_before=(1, 2))
-    assert started == [("stop", True)] and not stopped  # typed "stop" is a request, as before
+    assert started == [("stop", True)] and not stopped  # typed "stop" is a request
     assert pointer is None
 
 

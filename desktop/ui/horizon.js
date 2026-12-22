@@ -5,7 +5,7 @@ precision highp float;
 uniform vec2 res; uniform float t;
 out vec4 o;
 const vec3 BLUE=vec3(.118,.533,.992), GREEN=vec3(.306,.8,.329), SUN=vec3(1.,.682,.098);
-float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 `;
 
@@ -63,7 +63,7 @@ void main(){
   float zoom=1.12-rise*.05+warp*.06;
   vec2 p=(uv-.5)/zoom; p.x*=a/(16./9.); if(a>16./9.){p.y*=(16./9.)/a; p.x/=a/(16./9.);}
   p+=vec2(mx*.006,my*.004)+.5;
-  float drift=t*.0011;
+  float drift=.003*sin(t*.2); // never past the edge of the picture
   float limb=.535-pow(uv.x-.5,2.)*.42-rise*.03+my*.004;
   float h=uv.y-limb;
   // Clouds turn slowly under us; the edge of the world stays still.

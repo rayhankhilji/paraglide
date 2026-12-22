@@ -2,7 +2,7 @@
 only when a known browser is the app input goes to: the target app, else the
 app the client reports in front. Elsewhere the same keys do something else
 (cmd+r is Run in Xcode and Reply in Mail, cmd+[ outdents in code editors), so
-the phrase goes to the model as before. Undo stays global. No TCP, model or
+the phrase goes to the model. Undo is global. No TCP, model or
 real input."""
 
 import asyncio

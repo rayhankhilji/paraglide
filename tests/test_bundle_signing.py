@@ -1,4 +1,4 @@
-"""Source builds keep macOS permissions across rebuilds (public #831).
+"""Source builds keep macOS permissions across rebuilds.
 
 `make app` signs with a stable identity: the local one when this Mac already
 has it, else the only Apple Development identity, else a new self-signed one
@@ -97,7 +97,7 @@ def make_dry(target: str) -> str:
 def test_make_app_is_stable_and_make_app_adhoc_undoes_it():
     assert "PARAGLIDE_SIGNING=stable scripts/install.sh" in make_dry("app")
     assert "PARAGLIDE_SIGNING=stable scripts/install.sh --debug" in make_dry("app-debug")
-    assert "PARAGLIDE_SIGNING=stable scripts/install.sh" in make_dry("app-stable")  # the old name still works
+    assert "PARAGLIDE_SIGNING=stable scripts/install.sh" in make_dry("app-stable")  # the same target, spelled out
     assert "PARAGLIDE_SIGNING=adhoc scripts/install.sh" in make_dry("app-adhoc")
     forget = make_dry("forget-signing")
     assert "security delete-keychain" in forget and "paraglide-signing.keychain-db" in forget

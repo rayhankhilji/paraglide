@@ -316,8 +316,8 @@ def test_launch_argv_turns_off_tools_and_mcp_servers(codex):
 
 
 def test_plugin_servers_seen_without_the_disable_flags_would_break_the_launch(codex):
-    """The real bug this guards: listing MCP servers without --disable plugins
-    names plugin servers the app-server never loads; Codex then refuses to start."""
+    """Listing MCP servers without --disable plugins names plugin servers the
+    app-server never loads; Codex then refuses to start."""
     full = chatgpt.mcp_server_names(codex.exe)
     assert "plugin-server" in full
     argv = chatgpt.launch_argv(codex.exe)
@@ -566,10 +566,10 @@ def test_a_cancelled_request_is_cancelled_at_every_loop_step():
 
 def test_a_cancel_that_lands_as_a_message_arrives_still_cancels_the_turn():
     """The brain cancels a speculative planner turn when step_done says the
-    task is done. On Python 3.11, asyncio.wait_for dropped that cancel when
-    Codex's next message (here turn/completed) arrived in the same loop step:
-    the stream then ended normally and the brain waited forever for a turn
-    it had cancelled. The cancel must win."""
+    task is done. On Python 3.11, asyncio.wait_for drops that cancel when
+    Codex's next message (here turn/completed) arrives in the same loop step:
+    the stream would end normally and the brain would wait forever for a turn
+    it cancelled. The cancel must win."""
     got: list[str] = []
     outcome: dict = {}
 
@@ -643,7 +643,7 @@ def test_approval_requests_are_cancelled():
     assert {"id": 9, "result": {"decision": "cancel"}} in t.sent
 
 
-# What Codex sent in public issue #1492: the API's JSON body as its message.
+# What Codex sends when the plan lacks a model: the API's JSON body as its message.
 PLAN_MODEL_ERROR = json.dumps(
     {
         "type": "error",
@@ -780,8 +780,8 @@ def test_a_hung_turn_times_out_and_is_interrupted(codex, monkeypatch):
 
 
 def test_codex_login_works_without_restarting_the_brain(codex):
-    """Public #1533: a brain started while Codex was signed out kept that
-    app-server, so `codex login` was ignored until Paraglide restarted."""
+    """An app-server started while Codex was signed out is not kept: it would
+    ignore `codex login` until Paraglide restarts."""
     codex.mode("signed-out")
     p = provider_for(codex)
 
@@ -826,7 +826,7 @@ async def send(ws, kind, **data):
 
 
 def test_open_a_new_safari_tab_reaches_a_dry_run_action_on_fixture_app(codex):
-    """The done check: speech-free text task -> Paraglide brain -> chatgpt: provider ->
+    """A text task, with no speech -> Paraglide brain -> chatgpt: provider ->
     stub Codex app-server -> paraglide_commands tool -> safety gate -> dry-run
     command for the FixtureApp client, acknowledged, task done."""
     cfg = Config(provider="chatgpt:", decider="local", codex_bin=codex.exe, data_dir=str(codex.home / "data"))

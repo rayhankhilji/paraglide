@@ -66,7 +66,7 @@ def test_anthropic_stream(mock, monkeypatch):
     assert seen[0].headers["x-api-key"] == "k"
     assert body["system"] == [{"type": "text", "text": "sys", "cache_control": {"type": "ephemeral"}}]
     assert body["stream"] is True
-    # Haiku 5.5 thinks by default, inside max_tokens: a short turn came back empty.
+    # Haiku 5.5 thinks by default, inside max_tokens: a short turn can come back empty.
     assert body["thinking"] == {"type": "disabled"} and "output_config" not in body
     assert body["messages"][0]["content"][0]["type"] == "image"
     assert p.timing.input_tokens == 12 and p.timing.first_token_at is not None
@@ -136,7 +136,7 @@ def test_openrouter_and_compatible(mock, monkeypatch):
 
 
 def test_ollama_uses_ollama_api_key_when_set(mock, monkeypatch):
-    # public #1276, #1283.
+    # Ollama reads its own key variable.
     seen = mock(lambda r: sse([{"choices": [{"delta": {"content": "wait 1\n"}}]}]))
     # Unrelated OPENAI_COMPATIBLE_API_KEY does not leak to ollama; keyless local Ollama stays keyless.
     cfg = cfg_with(monkeypatch, OLLAMA_API_KEY="", OPENAI_COMPATIBLE_API_KEY="other-gateway")
@@ -224,8 +224,8 @@ def test_registry_and_config(monkeypatch, tmp_path):
 
 
 def test_ollama_gateway_uses_a_separate_key_env(mock, monkeypatch, tmp_path):
-    # public #1276, #1285: an Ollama gateway and an OpenAI-compatible server
-    # each get their own key, at their own address.
+    # An Ollama gateway and an OpenAI-compatible server each get their own
+    # key, at their own address.
     seen = mock(lambda _: sse([{"choices": [{"delta": {"content": "ok"}}]}]))
     monkeypatch.setenv("OLLAMA_API_KEY", "fixture-ollama")
     monkeypatch.setenv("OPENAI_COMPATIBLE_API_KEY", "fixture-compatible")

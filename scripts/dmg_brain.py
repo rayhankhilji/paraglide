@@ -133,7 +133,7 @@ def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-# Extras the DMG brain ships with. local-stt: on-device speech (public #115);
+# Extras the DMG brain ships with. local-stt: on-device speech;
 # shipped here, hashed in the lock, so nothing installs packages at runtime.
 BRAIN_EXTRAS = ("local-stt",)
 # What each shipped extra must import in the staged brain (smoke): a broken

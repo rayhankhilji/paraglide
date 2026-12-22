@@ -97,7 +97,7 @@ def test_serve_falls_back_to_local_decider(monkeypatch):
     cfg = Config(provider="fake:demo", decider="openai:gpt-6-luna")
     notes = serve_notes(cfg)
     assert cfg.decider == "local" and "offline" in notes[0]
-    # public #1250: the speech-to-text without its key is off too, said once.
+    # The speech-to-text without its key is off too, said once.
     assert cfg.stt == "off" and len(notes) == 2 and "push to talk is off" in notes[1]
     cfg = Config(provider="openrouter:google/gemini-3.1-flash-lite", decider="local")
     assert any("OPENROUTER_API_KEY" in n for n in serve_notes(cfg))
@@ -131,7 +131,7 @@ def test_serve_dictates_with_deepseek_only_when_it_is_the_planner(monkeypatch):
     assert any("deepseek:asr" in n for n in serve_notes(cfg)) and cfg.stt == "deepseek:asr"
     other = Config(provider="fake:demo", decider="local")  # voice never goes to a vendor the app did not name
     serve_notes(other)
-    assert other.stt == "off"  # no OpenAI key: off, not DeepSeek (public #1250)
+    assert other.stt == "off"  # no OpenAI key: off, not DeepSeek
     monkeypatch.setenv("OPENAI_API_KEY", "x")
     cfg = Config(provider="deepseek:deepseek-flash", decider="local")
     serve_notes(cfg)
@@ -144,7 +144,7 @@ def test_serve_says_where_the_key_came_from(monkeypatch):
     monkeypatch.setenv("PARAGLIDE_APP_KEYS", "OPENROUTER_API_KEY")
     notes = serve_notes(Config(provider="openrouter:x/y", decider="local"))
     assert notes[-1] == "model openrouter:x/y uses OPENROUTER_API_KEY, from Paraglide.app (Keychain)"
-    assert len(notes) == 2 and "push to talk is off" in notes[0]  # no OpenAI key for speech (public #1250)
+    assert len(notes) == 2 and "push to talk is off" in notes[0]  # no OpenAI key for speech
     assert not any("sk-or" in n for n in notes)
     monkeypatch.delenv("PARAGLIDE_APP_KEYS")
     assert serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1].endswith("from this environment")
@@ -407,4 +407,4 @@ def test_voice_that_stays_on_this_mac_is_never_moved_to_deepseek(monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY")
     cfg = Config(provider="deepseek:deepseek-flash", decider="local")
     serve_notes(cfg)
-    assert cfg.stt == "off"  # nor OpenAI without its key (public #1250)
+    assert cfg.stt == "off"  # nor OpenAI without its key

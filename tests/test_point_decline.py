@@ -1,9 +1,9 @@
 """A line inside a `point` instruction that the user declines, or that
 fails, stops the CLI run: the lines after the point never run.
 
-Reported by Adel Dahani (Platform); the first test is their repro. point is
-not a MUTATING verb, so nothing stopped the run when its own lines did not
-run. The server already stops on each line (SessionBrain._dispatch).
+point is not a MUTATING verb, so the point itself does not stop the run when
+its own lines do not run. The server stops on each line
+(SessionBrain._dispatch).
 """
 
 import asyncio
@@ -52,7 +52,7 @@ def test_declined_point_line_then_return():
     result = asyncio.run(brain.run("clear it"))
     assert asked == ['type "delete all my files"'], asked
     assert backend.posted == [], "Return was posted after the user declined the point line"
-    # The declined `type` stops the run itself (public #296) before the point does.
+    # The declined `type` stops the run itself before the point does.
     assert result.status == "stopped" and "denied" in result.summary
 
 
@@ -98,7 +98,7 @@ class SwallowingPointer(ScriptedPointer):
 
 
 def test_a_point_line_that_raises_stops_the_run():
-    # The exception used to skip the stop, and the next line ran.
+    # The exception must not skip the stop: the next line would run.
     brain, backend, asked = _brain('point "the search field"\nclick 640 400\ndone "x"\n', ["click 100 100"])
     brain.pointer = SwallowingPointer(["click 100 100"])
     run = brain.executor.execute

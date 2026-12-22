@@ -1,4 +1,4 @@
-"""Repeat detection also applies to failed completion checks and app sessions (#95)."""
+"""Repeat detection also applies to failed completion checks and app sessions."""
 
 import asyncio
 
@@ -19,7 +19,7 @@ def test_a_failed_done_check_does_not_reset_repeated_clicks(limit):
     assert _clicks(backend) == 2 and len(provider.calls) == 3
     assert "click 746 519" in result.error
     feedback = provider.calls[2]["messages"][1].content
-    # The click changed nothing, so done was refused before the verifier (public #624).
+    # The click changed nothing, so done was refused before the verifier.
     assert "changed nothing on screen" in feedback and "exactly the same actions" in feedback
 
 
@@ -61,7 +61,7 @@ def test_a_failed_done_check_does_not_settle_twice():
 
 @pytest.mark.parametrize("verb", ["type", "write"])
 def test_stuck_error_omits_typed_text(verb):
-    # Regression suggested by @5aranx in #274. Keep comparison on the original lines.
+    # The comparison is on the original lines.
     brain, _, _, _ = _live(f'click 1 1\n{verb} "sample message"\n')
     result = asyncio.run(brain.run("fill the box"))
     assert result.status == "stuck" and "click 1 1" in result.error

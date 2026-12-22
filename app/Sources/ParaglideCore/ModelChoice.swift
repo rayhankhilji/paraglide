@@ -53,9 +53,6 @@ public enum ModelChoice {
                      note: why + (p.scripted ? "" : " Paste it in Settings > Models, or pick another model."))
     }
 
-    /// Saving a key while the Demo model is selected selects that key's
-    /// provider: Demo never silently stays on after the user set up a real
-    /// model. Any other selection is the user's own choice and is kept.
     // MARK: - The benchmark's best for the first provider that works
 
     /// The one default: the OpenRouter provider on its benchmark best overall

@@ -3,7 +3,7 @@
   Paraglide
 </h1>
 
-Say what you want done and Paraglide does it on your screen. It works with any model, runs on macOS 14+ (Apple silicon), and has Windows and Linux previews (their drive modes and the Wayland portals have only been tested with fakes). A fork of [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), MIT.
+Say what you want done and Paraglide does it on your screen. It works with any model, runs on macOS 14+ (Apple silicon), and has Windows and Linux previews (their drive modes and the Wayland portals have only been tested with fakes).
 
 ## EcoGPT for the desktop
 
@@ -110,4 +110,4 @@ Over HTTP: set `PARAGLIDE_MCP_TOKEN` to a random secret, run `paraglide mcp --ht
 
 ## Contributing
 
-[AGENTS.md](AGENTS.md), for people and agents. `make test-clients` tests the Windows and Linux clients on any OS. [MIT](LICENSE).
+[CONTRIBUTING.md](CONTRIBUTING.md). `make test-clients` tests the Windows and Linux clients on any OS. [MIT](LICENSE).

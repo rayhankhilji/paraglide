@@ -3,8 +3,8 @@ import Foundation
 import Testing
 @testable import ParaglideCore
 
-/// Draw lines, their limits and the overlay geometry: the
-/// mirror of tests/test_draw.py's grammar tests, plus the client's own maths.
+/// Draw lines, their limits and the overlay geometry: the mirror of
+/// tests/test_draw.py's grammar tests, plus the client's own maths.
 @Suite struct DrawParserTests {
     func spec(_ s: String, w: Int? = 128, h: Int? = 96) -> DrawSpec? {
         if case .draw(let d)? = CommandParser.parse(s, width: w, height: h)?.command { return d }

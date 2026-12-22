@@ -2,8 +2,8 @@
 see requires-python) wait_for drops a cancel that lands in the same loop step
 as the awaited result. A planner turn the brain cancelled (an early done) then
 carries on, and the brain waits forever for it. Code uses asyncio.timeout
-around the await instead. CI runs a newer Python, where wait_for no longer
-drops it, so this check stands in for a 3.11 run."""
+around the await instead. CI runs a newer Python, where wait_for does not
+drop it, so this check stands in for a 3.11 run."""
 
 from __future__ import annotations
 

@@ -48,8 +48,8 @@ def test_a_bad_call_is_a_tool_error_with_a_sentence(name, args):
 
 
 def test_point_says_the_instruction_is_missing():
-    """`point ""` used to reach the command parser and come back as
-    "invalid command batch", which names neither the tool nor the argument."""
+    """`point ""` must not reach the command parser, whose "invalid command
+    batch" names neither the tool nor the argument."""
 
     async def run():
         async with client() as (ws, s), create_connected_server_and_client_session(build(s)) as c:

@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- The picture behind the icons in EcoGPT.dmg. After a change, from desktop/packaging:
+       for s in 1 2; do
+         chrome --headless --hide-scrollbars --allow-file-access-from-files --window-size=660,440 \
+           --force-device-scale-factor=$s --screenshot=background-$s.png background.html
+       done
+       mv background-1.png background.png; mv background-2.png background@2x.png
+     The icons sit at 170,212 and 490,212 (build.dmg.contents in package.json) and are 112 points wide.
+     Finder's title bar covers the last 28 points. -->
+<meta charset="utf-8">
+<link rel="stylesheet" href="../ui/base.css">
+<style>
+  :root { color-scheme: light; }
+  body { width: 660px; height: 440px; position: relative; background: #fff; }
+  #earth { position: absolute; left: -40px; right: -40px; top: 56px; bottom: -40px; background: url(../ui/assets/earth-day.webp) 50% 0 / 100% auto no-repeat; mask-image: linear-gradient(transparent 60px, #000 170px); }
+  h1 { position: absolute; top: 44px; left: 0; right: 0; text-align: center; font-size: 26px; font-weight: 500; letter-spacing: -.022em; line-height: 1.2; }
+  svg { position: absolute; inset: 0; }
+</style>
+<div id="earth"></div>
+<h1>Drag EcoGPT into Applications</h1>
+<svg width="660" height="440" fill="none">
+  <path d="M252 222C280 236 316 226 350 199" stroke="#1e88fd" stroke-width="3" stroke-linecap="round" stroke-dasharray=".1 9.4"/>
+  <g transform="translate(387 170) rotate(97) scale(1.12)">
+    <path fill="#1E88FD" stroke="#1E88FD" stroke-width="3" stroke-linejoin="round" d="M4 4L31.9 15.0L18.1 18.1L15.0 31.9Z"/>
+    <path fill="#1266D6" stroke="#1266D6" stroke-width="3" stroke-linejoin="round" d="M4 4L31.9 15.0L18.1 18.1Z"/>
+  </g>
+</svg>

@@ -34,20 +34,19 @@ def test_invalid_config_after_utf8_bom_is_rejected(tmp_path, body):
 
 
 def test_quoted_number_is_rejected_at_load_time(tmp_path):
-    # Before: cfg.max_turns == "6" and the brain dies in range(max_turns + 1)
-    # with 'can only concatenate str (not "int") to str'.
+    # Unchecked, cfg.max_turns == "6" and the brain dies in range(max_turns + 1)
     with pytest.raises(ValueError, match="max_turns"):
         load_config(write(tmp_path, 'max_turns = "6"\n'))
 
 
 def test_string_for_a_list_field_is_rejected(tmp_path):
-    # Before: the string is iterated character by character as bundle ids.
+    # Unchecked, the string is iterated character by character as bundle ids.
     with pytest.raises(ValueError, match="exclude_bundle_ids"):
         load_config(write(tmp_path, 'exclude_bundle_ids = "com.apple.Safari"\n'))
 
 
 def test_string_for_a_boolean_field_is_rejected(tmp_path):
-    # Before: "false" is a truthy string, so the setting silently did nothing.
+    # "false" is a truthy string: unchecked, the setting silently does nothing.
     with pytest.raises(ValueError, match="dry_run"):
         load_config(write(tmp_path, 'dry_run = "false"\n'))
 
@@ -59,15 +58,15 @@ def test_boolean_for_an_integer_field_is_rejected(tmp_path):
 
 
 def test_integer_is_accepted_for_a_float_field(tmp_path):
-    # TOML users write fps = 4, not 4.0; keep that working, as a float.
+    # TOML users write fps = 4, not 4.0: accepted, as a float.
     cfg = load_config(write(tmp_path, "fps = 4\n"))
     assert cfg.fps == 4.0 and isinstance(cfg.fps, float)
 
 
 def test_env_list_ignores_spaces_around_commas(tmp_path, monkeypatch):
-    """A space after a comma is how people write lists. The second id was
-    stored as " com.two", which never matches the real bundle id, so that
-    app stayed in the screenshot."""
+    """A space after a comma is how people write lists. Stored as " com.two",
+    the second id would never match the real bundle id, and that app would
+    stay in the screenshot."""
     monkeypatch.setenv("PARAGLIDE_EXCLUDE_BUNDLE_IDS", "com.one, com.two, , com.three")
     monkeypatch.setenv("PARAGLIDE_ALLOWED_PROVIDERS", "openai, anthropic")
     cfg = load_config(write(tmp_path, ""))

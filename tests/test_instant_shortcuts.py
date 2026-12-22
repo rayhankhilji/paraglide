@@ -100,7 +100,7 @@ def test_ambiguous_quoted_or_longer_requests_go_to_the_model(text):
 @pytest.mark.parametrize("platform", ["macos", "windows"])
 def test_every_shortcut_line_gets_the_gate_verdict_a_model_line_gets(monkeypatch, platform):
     """One `press` line each, decided by the same gate as the same line from
-    a model (the gate's own key policy, unchanged here), never denied."""
+    a model, never denied."""
     as_brain_host(monkeypatch, platform)
     gate = SafetyGate(platform=platform)
     for text in ("find", "go back", "go forward", "reload", "new tab", "undo"):
@@ -111,7 +111,7 @@ def test_every_shortcut_line_gets_the_gate_verdict_a_model_line_gets(monkeypatch
 
 
 def test_spoken_find_runs_with_no_model_and_through_the_gate(monkeypatch):
-    """The done check: "Open the find bar" posts `press cmd+f` after the
+    """For "Open the find bar" the brain posts `press cmd+f` after the
     gate's decision, with no model built and no network."""
     as_brain_host(monkeypatch, "macos")
     net = NoNetwork(monkeypatch)
@@ -165,7 +165,7 @@ def test_a_denied_shortcut_posts_nothing(monkeypatch):
 )
 def test_decomposed_accent_forms_match_too(text, name):
     """Dictation and some keyboards emit NFD (a + combining accent); the
-    NFC-only phrase regexes must still match it (public #1170, Jackzigen)."""
+    NFC-only phrase regexes must still match it."""
     import unicodedata
 
     decomposed = unicodedata.normalize("NFD", text)

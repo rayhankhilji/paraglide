@@ -159,7 +159,7 @@ async def show(ws, table, seq, *elements):
 
 
 def test_a_table_that_renumbers_never_moves_the_press():
-    """The number is read from the table the press is sent on (it once pressed Archive for "click Reply")."""
+    """The number is read from the table the press is sent on: an older one can press Archive for "click Reply"."""
 
     async def run():
         async with client(**APP) as (ws, _):

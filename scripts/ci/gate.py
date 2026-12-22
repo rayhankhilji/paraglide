@@ -56,7 +56,7 @@ def pins(out: Path | None) -> list[str]:
 
 # ---------------------------------------------------------------- leaks
 # A home folder of a real machine, and an email that is not a placeholder or
-# a GitHub noreply address. The same rules the public tree is exported under.
+# a GitHub noreply address.
 MACHINE_PATH = re.compile(
     r"/Users/(?!Shared\b)[A-Za-z0-9._-]+|/home/[a-z][a-z0-9._-]+|[A-Z]:\\{1,2}Users\\{1,2}(?!runneradmin\b)\w+"
 )
@@ -186,18 +186,19 @@ def workflows() -> list[str]:
 
 
 # ---------------------------------------------------------------- docs
-# Every tracked Markdown file and the most bytes it may hold. In a blinded test
-# (3 doc sets, 3 runs each) agents did as well with AGENTS.md alone as with
-# 100 KB of docs, so a rule goes into a type, a lint or a test first, how
-# a feature works is the code's to say, and plans live in the issue tracker.
+# Every tracked Markdown file and the most bytes it may hold. A rule goes into
+# a type, a lint or a test first, how a feature works is the code's to say, and
+# plans live in the issue tracker.
 DOCS = {
-    "AGENTS.md": 1_300,
+    "CONTRIBUTING.md": 1_300,
     "README.md": 6_000,
     "SECURITY.md": 1_600,
 }
 PROSE = (".md", ".mdc", ".mdx", ".rst")
 PLAN_PATH = re.compile(r"(^|/)(plans?|archives?|rfcs?|worklogs?)/|(^|/)[^/]*\b(plan|todo|worklog|handoff)\.\w+$", re.I)
 LINK = re.compile(r"""\]\(([^)\s]+)\)|\b(?:src|href|srcset)="([^"]+)\"""")
+# Pages of the repo on GitHub, written relative so they survive a rename.
+GITHUB_PAGE = re.compile(r"\.\./\.\./(releases(/latest)?|security/advisories/new)")
 MAKE = re.compile(r"\bmake ([a-z][\w-]*)")
 CODE = re.compile(r"```.*?```|`[^`\n]+`", re.S)
 DOC_NAME = re.compile(r"(?<![\w/.-])((?:[\w-]+/)*[A-Z][A-Z_]+\.md|docs/[\w/-]+\.\w+)\b")
@@ -220,7 +221,7 @@ def docs_problems(files: dict[str, str | None]) -> list[str]:
                 problems.append(f"{rel}: {size} bytes, at most {DOCS[rel]}")
             for m in LINK.finditer(CODE.sub("", text)):
                 target = (m.group(1) or m.group(2)).split("#")[0]
-                if not target or re.match(r"[a-z]+:", target):
+                if not target or re.match(r"[a-z]+:", target) or GITHUB_PAGE.fullmatch(target):
                     continue
                 parts: list[str] = []
                 for part in (Path(rel).parent / target).parts:

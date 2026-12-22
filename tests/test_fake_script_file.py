@@ -1,8 +1,8 @@
 """`fake` replays a script from PARAGLIDE_FAKE_SCRIPT_FILE for offline benches.
 
-A wrong path or a non-UTF-8 file used to escape as a raw OSError /
-UnicodeDecodeError traceback from inside provider construction; the variable
-is what the operator sets, so the error must name it.
+A wrong path or a non-UTF-8 file must not escape as a raw OSError or
+UnicodeDecodeError traceback from inside provider construction: the operator
+sets the variable, so the error names it.
 """
 
 import pytest

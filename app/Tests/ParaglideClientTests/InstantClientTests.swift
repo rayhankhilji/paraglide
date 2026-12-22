@@ -80,9 +80,9 @@ import Testing
         #expect(opens.calls.isEmpty)
     }
 
-    /// Release-lead check (#134): only http, https and mailto reach the
-    /// workspace. Anything that names another handler, a file or a script is
-    /// refused here too, whatever the brain sent, in every acting mode.
+    /// Only http, https and mailto reach the workspace. Anything that names
+    /// another handler, a file or a script is refused here too, whatever the
+    /// brain sent, in every acting mode.
     @Test func mustDenySchemesNeverReachTheWorkspace() {
         let opens = Opens()
         let refused = [
@@ -128,9 +128,9 @@ import Testing
         #expect(opens.calls.count == 2)
     }
 
-    /// Background mode stopped on step 1 with `no_target_app`: `open "Safari"`
-    /// opened it without bringing it forward, and the next key had nowhere to
-    /// go. The app just opened now receives keys and typing.
+    /// In Background, `open "Safari"` does not bring it forward, so nothing
+    /// else says where the next key goes. The app just opened receives keys and
+    /// typing.
     @Test func afterABackgroundOpenKeysGoToThatApp() {
         let opens = Opens()
         let e = executor(.background, opens: opens)
@@ -155,12 +155,12 @@ import Testing
         }
     }
 
-    /// Public benchmark: "open calculator and add 2 and 2" typed into Finder.
-    /// In Background, `open` launched Calculator without bringing it forward,
-    /// and NSWorkspace's running list (updated on the main run loop) did not
-    /// show it yet when the open returned, so the `type` that followed went to
-    /// the app in front. Now the keys wait for the launched app; if it never
-    /// shows up, they are refused, never sent to another app.
+    /// In Background, `open` launches an app without bringing it forward, and
+    /// NSWorkspace's running list (updated on the main run loop) may not show
+    /// it yet when the open returns. A `type` that follows would go to the app
+    /// in front ("open calculator and add 2 and 2" typed into Finder). The keys
+    /// wait for the launched app; if it never shows up, they are refused, never
+    /// sent to another app.
     @Test func keysAfterABackgroundLaunchWaitForThatApp() {
         let opens = Opens()
         let poster = RecordingPoster()
@@ -193,9 +193,9 @@ import Testing
         #expect(!refused.ok && refused.error == "no_target_app" && never.postedCount == 0)
     }
 
-    /// Demo parity: "take a screenshot of just the board, now paste that under
-    /// the poem". `copy X Y W H` puts the picture the brain cut from the frame
-    /// on the clipboard; nothing else is posted.
+    /// "Take a screenshot of just the board, now paste that under the poem".
+    /// `copy X Y W H` puts the picture the brain cut from the frame on the
+    /// clipboard; nothing else is posted.
     @Test func copyPutsThePictureOnTheClipboardOnlyWhenActing() {
         let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3])
         #expect(CommandParser.parse("copy 10 20 300 200", width: 1280, height: 800)?.command == .copyRegion(x: 10, y: 20, w: 300, h: 200))

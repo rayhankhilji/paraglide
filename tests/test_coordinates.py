@@ -1,7 +1,7 @@
 """Per-provider coordinate conventions: Gemini points on a 0-1000 grid.
 
-The numbers below are the lines Gemini 3.1 Flash Lite actually wrote in the
-live FixtureApp benchmark, for the search field (center 361 220 in the
+The numbers below are lines Gemini 3.1 Flash Lite wrote in the live
+FixtureApp benchmark, for the search field (center 361 220 in the
 872x576 app crop, 1036 653 in the 1280x831 full-display frame) and the
 Search button (749 220 in the crop).
 """

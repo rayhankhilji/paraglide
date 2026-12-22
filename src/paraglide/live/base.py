@@ -13,7 +13,7 @@ from typing import Any, AsyncIterator, Protocol, Sequence
 
 from ..types import Frame, ToolSpec
 
-# $ per 1M tokens, from research/08-pricing.md (paid tier, 2026-12-14).
+# $ per 1M tokens, from the vendors' price lists (paid tier, 2026-12-14).
 # Keys: in_text, in_audio, in_image, out_text, out_audio.
 PRICES: dict[str, dict[str, float]] = {
     "gemini-live-1": dict(in_text=0.75, in_audio=3.00, in_image=1.00, out_text=4.50, out_audio=12.00),

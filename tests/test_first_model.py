@@ -129,7 +129,7 @@ def no_keys(monkeypatch):
 
 def test_a_brain_started_without_a_provider_never_picks_a_company(no_keys, empty_config, monkeypatch, capsys):
     """The Windows client starts `serve` with no --provider and has no consent
-    step yet: an OpenAI key, a ChatGPT sign-in or a pulled Ollama model must
+    step: an OpenAI key, a ChatGPT sign-in or a pulled Ollama model must
     not move the brain to that company. It stays on the default and says the
     default's key is missing."""
     from paraglide import accounts, server

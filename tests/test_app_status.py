@@ -1,9 +1,8 @@
 """`paraglide doctor` reports Paraglide.app's own permissions, not only the terminal's.
 
-X, 16 Dec: an AI agent installed Paraglide and then it "does not take input".
-The agent ran `paraglide doctor` in its terminal, which checked the terminal's
-permissions and said to turn on the terminal. Paraglide.app had none. The app
-now records its own grants (readiness.json) and doctor words the fixes for it.
+An agent that installs Paraglide runs `paraglide doctor` in its own terminal,
+whose permissions say nothing about Paraglide.app's. The app records its own
+grants (readiness.json) and doctor words the fixes for the app.
 """
 
 import json
@@ -154,7 +153,7 @@ def test_doctor_prints_the_app_section_and_demotes_terminal_rows(monkeypatch, ca
     out = run_doctor(
         monkeypatch, capsys, tmp_path, status(accessibility=False), [("Screen Recording", "MISSING", "capture")]
     )
-    # Doctor wraps to the terminal width, and the public CLI name is longer.
+    # Doctor wraps to the terminal width.
     flat = " ".join(out.split())
     assert "Permissions of Ghostty, the app that runs this terminal (only for paraglide run here):" in flat
     assert "Paraglide.app's own permissions (recorded by the app" in flat
@@ -166,8 +165,8 @@ def test_doctor_prints_the_app_section_and_demotes_terminal_rows(monkeypatch, ca
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Paraglide.app is macOS only")
 def test_app_ready_but_terminal_not_points_to_the_app_not_the_cli_run(monkeypatch, capsys, tmp_path):
-    """Review of 971b8853: with the app ready and the terminal lacking grants, doctor said
-    "All good. Try ... paraglide run", which fails in that terminal and sends people back to granting it."""
+    """With the app ready and the terminal lacking grants, "All good. Try ... paraglide run" would
+    fail in that terminal and send people back to granting it."""
     out = run_doctor(monkeypatch, capsys, tmp_path, status(), [("Screen Recording", "MISSING", "capture")])
     assert "To fix (" not in out
     assert "All good. Try a request in Paraglide.app" in out

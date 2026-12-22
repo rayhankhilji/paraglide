@@ -1,12 +1,10 @@
-"""Brain shutdown never waits for a control request in flight (public #974,
-from the intent of public PR #1006).
+"""Brain shutdown never waits for a control request in flight.
 
-An MCP control request that waits on the app (an `observe` before the first
-frame) kept running when the brain was cancelled: closing the control server
-waits for open connections on Python 3.12, so the shutdown stalled for
-seconds before the app sessions closed. On 3.11 the request was left running
-on its own. serve() now cancels control requests before the control server
-closes.
+An MCP control request can wait on the app (an `observe` before the first
+frame). On Python 3.12 closing the control server waits for open connections,
+which would stall the shutdown for seconds before the app sessions close; on
+3.11 the request would be left running on its own. So serve() cancels control
+requests before the control server closes.
 
 Offline: the real serve() on a temporary control path and a WebSocket port
 on loopback, with a stand-in session whose call never returns. No app,

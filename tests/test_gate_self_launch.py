@@ -1,12 +1,11 @@
 """The agent must not start a second Paraglide agent by typing its CLI into a
-terminal (public #63). On a real Windows run under `--live`, `open` failed and
-the model typed the `paraglide run --live --yes-live ...` command it saw on
-screen into a terminal, then pressed Return, at risk 0.
+terminal: after a failed `open`, a model can type the `paraglide run --live
+--yes-live ...` command it sees on screen into a terminal, then press Return.
 
 A typed Paraglide command that can act (run, serve, connect, mcp) asks. One
 that also turns the new agent's checks off (--yes-live, --no-confirm, any
 prefix the CLI accepts, or `connect --confirmations off`) is refused. The
-fake decider scores every action 0 (as in the report), so no model is called.
+fake decider scores every action 0, so only these rules can stop a line.
 """
 
 import asyncio
@@ -43,7 +42,7 @@ DENY = [
     # An interpreter by path, and the -m form with .cli the app itself uses.
     ".venv/bin/python -m paraglide run --live --yes-live",
     "/usr/bin/python3 -I -B -m paraglide.cli run --live --no-confirm",
-    "echo hi\nparaglide run --live --yes-live --text hi",  # not paraglide: the export renames \bosk\b only
+    "echo hi\nparaglide run --live --yes-live --text hi",  # the command on a line of its own
     "`paraglide run --live --yes-live --text hi`",  # raw Markdown pasted into a shell substitutes it
     "cd x; (paraglide run --live --yes-live --text hi)",
     # A line that starts with the command is refused, even in a Markdown code block.
@@ -85,8 +84,8 @@ ALLOW = [
 
 
 def verdict(monkeypatch, line: str, platform: str = "macos", **kw) -> str:
-    # As in the report: the client reports focus in a terminal, and the
-    # decider scores the typing 0.
+    # The client reports focus in a terminal, and the decider scores the
+    # typing 0.
     as_brain_host(monkeypatch, platform)
     gate = SafetyGate(FakeDecider({"risk": 0}), platform=platform, **kw)
     cmd = parse_line(line)
@@ -132,7 +131,7 @@ def test_the_windows_path_form_is_refused_on_a_windows_client(monkeypatch, text)
 
 
 def test_dangerous_shell_text_still_wins(monkeypatch):
-    # The new rule sits after the deny rules: a confirm never downgrades a deny.
+    # This rule sits after the deny rules: a confirm never downgrades a deny.
     assert verdict(monkeypatch, typed("paraglide run --live --text hi; rm -rf ~")) == "deny"
 
 
@@ -144,8 +143,8 @@ def test_confirmations_off_still_refuses_but_lets_a_plain_run_through(monkeypatc
 
 @pytest.mark.parametrize("brk", sorted(LINE_BREAKS), ids=lambda ch: f"U+{ord(ch):04X}")
 def test_every_line_break_starts_a_command(monkeypatch, brk):
-    # Each of these types as Return, so the text after it is a new command:
-    # "cd ~<U+2028>paraglide run --live --yes-live" once only asked, and ran
+    # Each of these types as Return, so the text after it is a new command. If
+    # "cd ~<U+2028>paraglide run --live --yes-live" only asked, it would run
     # with confirmations off.
     text = "cd ~" + brk + "paraglide run --live --yes-live --text hi"
     assert starts_paraglide_agent(text) == "deny"
@@ -164,7 +163,7 @@ def test_a_backslash_continuation_across_any_line_break_is_one_command(monkeypat
 @pytest.mark.parametrize(
     "unit",
     [
-        "'a/paraglide' run ",  # after 1,333 x U+2028: 2.4 s when the command start was a regex search
+        "'a/paraglide' run ",  # 1,333 x U+2028: 2.4 s if a regex searched for the command start
         "paraglide run ",
         "'paraglide' run ",
         "\u2028osk run x ",

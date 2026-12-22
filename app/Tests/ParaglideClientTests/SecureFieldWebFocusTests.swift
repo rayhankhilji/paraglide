@@ -6,7 +6,7 @@ import Testing
 @testable import ParaglideClient
 import ParaglideCore
 
-/// F11 and F12 with stubbed Accessibility: whole-screen focus is asked of the
+/// Password focus with stubbed Accessibility: whole-screen focus is asked of the
 /// focused application (with the short timeout set first), and a web page's
 /// focus is found through the page's own focus or its caret. Web pages fail
 /// closed: an empty page, a failed read, or a page no complete scan walked
@@ -64,7 +64,7 @@ import ParaglideCore
 
     static let box = CGRect(x: 5, y: 6, width: 70, height: 20)
 
-    // MARK: F11
+    // MARK: Whole-screen focus
 
     @Test func wholeScreenAsksTheFocusedAppWithTheTimeoutSetFirst() {
         let t = Tree()
@@ -96,9 +96,9 @@ import ParaglideCore
         }
     }
 
-    // MARK: public #1217: the system-wide read fails, the front app answers
+    // MARK: The system-wide read fails, the front app answers
 
-    /// The reported Mac: the system-wide focused-application read fails with
+    /// Seen on some Macs: the system-wide focused-application read fails with
     /// kAXErrorCannotComplete, the frontmost app (42) owns the top window.
     func cannotComplete(top: pid_t? = 42) -> Tree {
         let t = Tree()
@@ -210,8 +210,8 @@ import ParaglideCore
         32: "/System/Library/CoreServices/SystemUIServer.app/Contents/MacOS/SystemUIServer",
         33: "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock",
         40: "/Applications/Dock.app/Contents/MacOS/Dock",
-        // The writable data volume. Split so the public export does not read
-        // it as a machine path and drop this file (#393).
+        // The writable data volume. Split so the leak check in
+        // scripts/ci/gate.py does not read it as a machine path.
         43: "/System/Volumes/Data/Users/" + "x/Dock",
         44: "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock2",
         45: "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
@@ -294,7 +294,7 @@ import ParaglideCore
         page.role[2] = .value("AXWebArea")
         #expect(SecureFieldMask.focusedField(.screen(front: 42), page.ops) == .unknown)
 
-        // The password field itself: masked as before.
+        // The password field itself: masked.
         let secure = cannotComplete()
         secure.secureInput = true
         secure.focused[42] = .value(10)
@@ -318,7 +318,7 @@ import ParaglideCore
         #expect(!t.log.contains("secureInput") && !t.log.contains("frontOnTop"))
     }
 
-    // MARK: F12
+    // MARK: Focus inside a web page
 
     func page() -> Tree {
         let t = Tree()
@@ -389,7 +389,7 @@ import ParaglideCore
         #expect(SecureFieldMask.focusedField(.app(42), t.ops) == .webArea(page: 3))
     }
 
-    /// N2: any read on the web path that fails (not merely absent) cannot
+    /// Any read on the web path that fails (not merely absent) cannot
     /// tell, so the frame is held.
     @Test func anyFailedReadOnTheWebPathIsUnknown() {
         let failures: [(String, (Tree) -> Void)] = [
@@ -421,7 +421,7 @@ import ParaglideCore
             t.children[2] = empty
             #expect(SecureFieldMask.focusedField(.app(42), t.ops) == .hiddenPage)
             #expect(!t.log.contains("focused 2"))  // nothing more is asked of it
-            #expect(t.log.contains("emptyPage 42"))  // S3: its app is asked for its tree
+            #expect(t.log.contains("emptyPage 42"))  // its app is asked for its tree
         }
         // The same inside a frame.
         let t = page()
@@ -455,7 +455,7 @@ import ParaglideCore
         #expect(!t.log.contains { $0.hasPrefix("caret") })
     }
 
-    // MARK: Verdicts for a page that would not say where its focus is (S1)
+    // MARK: Verdicts for a page that would not say where its focus is
 
     final class Clock: @unchecked Sendable {
         var t = 0.0
@@ -539,7 +539,7 @@ import ParaglideCore
         }
     }
 
-    /// N3 and S1: another page has its own check; a page found clean says
+    /// Another page has its own check; a page found clean says
     /// nothing about the next one.
     @Test func eachPageIsCheckedOnItsOwn() {
         var page = 2
@@ -561,7 +561,7 @@ import ParaglideCore
         }
     }
 
-    // MARK: Checking one page (S1)
+    // MARK: Checking one page
 
     @Test func theSearchFindsAPasswordFieldOrACleanPage() {
         let t = page()
@@ -617,7 +617,7 @@ import ParaglideCore
         #expect(SecureFieldMask.checkPage(2, t.ops) == .clean)
     }
 
-    // MARK: AXManualAccessibility for Chromium browsers (b)
+    // MARK: AXManualAccessibility for Chromium browsers
 
     @Test(arguments: ["com.google.Chrome", "com.google.Chrome.canary", "com.microsoft.edgemac", "com.brave.Browser",
                       "company.thebrowser.Browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera",
@@ -666,7 +666,7 @@ import ParaglideCore
         #expect(l.due(ProcessIdentity(pid: 600, startSec: 9, startUsec: 0), now: 100))
     }
 
-    // MARK: Overlay text (S2)
+    // MARK: Overlay text
 
     @Test func eachHoldSaysWhyAndOnlyAFocusedPasswordFieldIsNamedAsOne() {
         let all: [SecureFieldMask.Hold] = [.focusedUnknown, .noBounds, .noAccess, .webFieldUnknown, .webPageTooLarge,
@@ -678,7 +678,7 @@ import ParaglideCore
         #expect(SecureFieldMask.Hold.webFieldUnknown.overlayText.contains("Click into the page"))
     }
 
-    // MARK: The flipped list survives a crash (S5)
+    // MARK: The flipped list survives a crash
 
     @Test func theFlippedListIsSetBackAtTheNextLaunch() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ff-manual-\(UUID().uuidString)")

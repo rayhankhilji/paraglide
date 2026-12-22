@@ -2,7 +2,7 @@
 
 Spec `vercel:<provider/model>`, e.g. `vercel:google/gemini-3.1-flash-lite`.
 The gateway speaks OpenAI Chat Completions at https://ai-gateway.vercel.sh/v1,
-so frames travel as `image_url` parts. There is no default model yet: the
+so frames travel as `image_url` parts. There is no default model: the
 spec must name one (`paraglide models --provider vercel --vision --tools` lists the
 models that take images and call tools).
 

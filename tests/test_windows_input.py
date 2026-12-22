@@ -50,8 +50,8 @@ def test_key_map_covers_shared_key_names():
     assert W.VK_NAMES["escape"] == 0x1B and W.VK_NAMES["return"] == 0x0D
 
 
-# public #290 (Theskr142), #1260: on Windows the CLI showed Quartz codes
-# (`cmd=0x37`, `return=0x24`) for keys the backend sends as 0x5B and 0x0D.
+# The CLI on Windows shows the codes the backend sends (0x5B, 0x0D), not the
+# Quartz ones (`cmd=0x37`, `return=0x24`).
 @pytest.mark.parametrize(
     "key, label",
     [
@@ -184,9 +184,9 @@ def test_unicode_types_utf16_code_units_without_layout(backend):
 
 
 def test_typing_sends_one_character_per_call_with_the_measured_pause(monkeypatch):
-    # public #1260: one burst of KEYEVENTF_UNICODE records came out as "hello "
-    # then "l" x13 in Windows 11 Notepad; the Windows client types one
-    # character per SendInput call, 15 ms apart (public #939).
+    # Windows 11 Notepad garbles one burst of KEYEVENTF_UNICODE records ("hello "
+    # then "l" x13), so the client types one character per SendInput call, 15 ms
+    # apart.
     from paraglide.act import windows as W
     from paraglide.act.events import OSEvent
 
@@ -213,7 +213,7 @@ def test_typing_sends_one_character_per_call_with_the_measured_pause(monkeypatch
 
 def test_a_type_line_over_the_windows_limit_types_nothing():
     # 15 ms a character: 1,000 characters take about 15 s, the Windows
-    # client's limit (public #1260, #1270). Longer lines are refused whole.
+    # client's limit. Longer lines are refused whole.
     import asyncio
 
     from paraglide.act import windows as W
@@ -241,7 +241,7 @@ def test_a_type_line_over_the_windows_limit_types_nothing():
 
 
 def test_a_long_type_line_is_refused_by_the_brain_and_the_run_goes_on(monkeypatch):
-    # The executor's refusal stopped a live CLI run (stops_on_refused_line), so
+    # The executor's refusal stops a live CLI run (stops_on_refused_line), so
     # the model could not split the text. The brain refuses it first, skips the
     # rest of that turn (a Return must not submit an empty field), tells the
     # model to split it, and the next turn types the parts.
@@ -292,8 +292,8 @@ def _held_after_turn_one(monkeypatch, script: str, **cfg):
 
 
 def test_a_release_still_runs_after_a_refusal_skips_the_turn(monkeypatch):
-    # hold shift; a refused long type line; release shift: the skip used to
-    # take the release too, and shift stayed down into the next turn.
+    # hold shift; a refused long type line; release shift: the skip must not
+    # take the release too, or shift stays down into the next turn.
     downs, ups, ctx2, brain = _held_after_turn_one(
         monkeypatch, 'hold shift\ntype "abcdefghijkl"\npress enter\nrelease shift\ndone "typed"\n', platform="windows"
     )
@@ -306,7 +306,7 @@ def test_a_release_still_runs_after_a_refusal_skips_the_turn(monkeypatch):
 
 
 def test_a_release_still_runs_after_a_background_refusal(monkeypatch):
-    # Same on main for Background mode: a global shortcut skips the rest of the turn.
+    # In Background mode too, a global shortcut skips the rest of the turn.
     downs, ups, ctx2, brain = _held_after_turn_one(
         monkeypatch,
         'hold shift\npress alt+tab\nrelease shift\ndone "switched"\n',

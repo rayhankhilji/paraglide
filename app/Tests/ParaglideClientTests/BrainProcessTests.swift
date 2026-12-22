@@ -172,7 +172,7 @@ import Testing
     @Test(.enabled(if: BrainProcessTests.hasVenv)) func aProgramOnThePortMovesOurBrainToTheNextPort() throws {
         let b = repoBrain("moved")
         let port = freePortPair()
-        let fd = foreignListener(port: port)  // Docker Desktop on the brain's port (public #1048)
+        let fd = foreignListener(port: port)  // Docker Desktop on the brain's port
         defer { close(fd) }
         var asked = 0
         let url = "ws://127.0.0.1:\(port)/v1/session"

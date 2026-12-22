@@ -82,7 +82,7 @@ import Testing
 
     @Test func cropRegionIsTheMaskedWindowsPlusPadding() {
         let d = DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 1512, heightPt: 982, scale: 2)
-        // FixtureApp's window: the 872x576 crop seen live.
+        // FixtureApp's window: the 872x576 crop on a real Mac.
         let one = CaptureSource.cropRegion(windows: [(x: 1052, y: 670, w: 420, h: 272)], display: d)
         #expect(one == DisplayGeometry(id: 1, x: 1044, y: 662, widthPt: 436, heightPt: 288, scale: 2))
         // Partly off the display: clipped, never larger than the display.

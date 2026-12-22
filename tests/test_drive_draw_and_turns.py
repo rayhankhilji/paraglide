@@ -1,9 +1,9 @@
 """Drive mode: the planner knows it can draw with the mouse, and gets 10 turns.
 
-Gemini Flash Lite answered "I can't draw" to a Drive task that asked for a
-drawing: nothing in the prompt said a drag draws. And 4 of 14 real Drive runs
-stopped at the old 6-turn limit before finishing. Drive is tested here with
-unit tests only (no Drive run on a real desktop).
+Models say "I can't draw" to a Drive task that asks for a drawing unless the
+prompt says a drag draws. And 4 of 14 real Drive runs hit a 6-turn limit before
+finishing. Drive is tested here with unit tests only (no Drive run on a real
+desktop).
 """
 
 import asyncio

@@ -1,10 +1,10 @@
-"""A reply the model server cannot read is planned once more (public #1060).
+"""A reply the model server cannot read is planned once more.
 
 Ollama runs its Qwen tool-call parser over every reply, even when Paraglide
 sends no tools. When the model starts a line that looks like `<tool_call>`
 XML, Ollama ends the stream with an error event such as "XML syntax error on
-line 3: unexpected EOF", and the task used to stop there. Nothing of that
-turn ran, so the brain now plans the same turn once more with a note to
+line 3: unexpected EOF". Nothing of that turn ran, so the brain plans the
+same turn once more with a note to
 answer in plain command lines. Never twice for one turn, never after a line
 of the turn went out, and never for any other provider error. Offline: a
 fake provider, a recording input backend, no model or real input.

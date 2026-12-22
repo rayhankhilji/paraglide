@@ -9,8 +9,8 @@
 #                                 ad-hoc signature (make app-adhoc)
 #
 # The app is signed with a stable identity by default, so macOS keeps its
-# permissions when you rebuild (public #831; see app/scripts/bundle.sh for
-# which identity, and the build output for how to undo it).
+# permissions when you rebuild (app/scripts/bundle.sh says which identity, and
+# the build output how to undo it).
 #
 # Needs macOS 14+, the Command Line Tools (Swift 6) and Python 3.11+ (or uv,
 # which fetches Python for you). Installs pinned dependencies only, into
@@ -72,7 +72,7 @@ echo "    $("$VENV/bin/python" --version) at $VENV"
 # packages later: Settings > Voice only downloads the model files.
 TARGET="$ROOT"
 if "$VENV/bin/python" -c 'import sys; sys.exit(0 if (3, 12) <= sys.version_info[:2] < (3, 14) else 1)' 2>/dev/null; then
-  TARGET="$ROOT[local-stt]"
+  TARGET="${ROOT}[local-stt]"
 fi
 if [ -n "$UV" ]; then
   "$UV" pip install --quiet --python "$VENV/bin/python" -e "$TARGET"

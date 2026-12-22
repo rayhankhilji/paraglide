@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    /// Settings > General > Run onboarding again: a fresh flow from the welcome.
+    /// Settings > General > Run onboarding again: a fresh flow from the first page.
     /// The consent already given stays; the disclosure page asks again only for a new company.
     func rerunOnboarding() {
         windows["settings"]?.close()
@@ -148,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// is sized for the screen of the icon before it is shown, and checked
     /// once shown: if any of it is outside that screen's visible frame
     /// (under the menu bar, behind the notch, past an edge), the floating
-    /// window opens on that screen instead (public #1007, #854).
+    /// window opens on that screen instead.
     func showCommandBox() {
         guard !popover.isShown else { return }
         if let p = commandPanel, p.isVisible {  // already open, maybe because the popover did not fit

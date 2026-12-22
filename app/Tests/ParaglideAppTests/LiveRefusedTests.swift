@@ -2,9 +2,9 @@ import ParaglideCore
 import Testing
 @testable import ParaglideApp
 
-/// #1237: Live is refused while the voice stays on this Mac, and the refusal
-/// names the setting that keeps it there. It used to name the "Voice stays on
-/// this Mac" switch every time, also when that switch was off.
+/// Live is refused while the voice stays on this Mac, and the refusal names
+/// the setting that keeps it there: the "Voice stays on this Mac" switch only
+/// when that switch is on.
 @MainActor
 @Suite struct LiveRefusedTests {
     /// Live asked for and refused: nothing opened, no consent asked.

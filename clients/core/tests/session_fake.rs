@@ -268,7 +268,7 @@ fn private_background_session_acts_on_the_target_without_the_pointer() {
 
 #[test]
 fn background_refuses_focus_stealing_element_lines_and_says_why() {
-    // #747: in Background mode a focus line, or a press on a text field (which
+    // In Background mode a focus line, or a press on a text field (which
     // focuses it), would pull the target to the front. The client refuses it
     // before the backend is called, and the refusal goes back to the brain as
     // a failed result with a reason, never dropped.
@@ -461,10 +461,9 @@ fn windows_private_session_announces_the_selected_display_before_the_first_frame
 
 #[test]
 fn each_capture_cycle_reads_the_live_display_layout() {
-    // Public #748: a monitor moved after startup. The session refreshes the
-    // layout before it reads bounds, so the frame's region follows the
-    // monitor instead of the startup coordinates (Private mode found no
-    // target window there before).
+    // A monitor moved after startup. The session refreshes the layout before
+    // it reads bounds, so the frame's region follows the monitor instead of
+    // the startup coordinates (where Private mode finds no target window).
     use paraglide_client_core::backend::{Capture, Frame};
     use paraglide_client_core::privacy::{CapturePlan, WindowInfo};
     use std::cell::Cell;

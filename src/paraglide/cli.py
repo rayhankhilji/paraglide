@@ -353,8 +353,8 @@ async def _local_servers(cfg: Config, transport=None) -> list[tuple[str, str]]:
                 out.append((vendor, f"misconfigured: {exc}"))
                 continue
             c = local_c if _is_loopback(url) else remote_c
-            # A gateway that asks for a key (public #1283): the vendor's own key,
-            # to that vendor's configured address only.
+            # A gateway that asks for a key: the vendor's own key, to that
+            # vendor's configured address only.
             key = cfg.api_key(vendor)
             headers = {"authorization": f"Bearer {key}"} if key else None
             try:
@@ -1001,7 +1001,7 @@ async def _run_async(args, cfg: Config) -> int:
         cursor=cursor_position,
         ax_chain=None if sys.platform == "win32" else element_chain,
         # Keyboard lines after a terminal confirmation go back to the target
-        # app first (issue #236). Live only: dry-run never asks.
+        # app first (act/focus.py). Live only: dry-run never asks.
         front_app=make_front_app() if live else None,
         config=BrainConfig(
             max_turns=cfg.turns_for("drive" if live else "dry-run"),
@@ -1133,7 +1133,7 @@ async def _voice_start(args, cfg: Config, decider, brain, out):
     from .audio.early import early_enabled
 
     if split_spec(cfg.stt)[0] == "off":
-        # public #1220: refuse before recording anything.
+        # Refuse before recording anything.
         raise SystemExit(
             f"speech-to-text: your model {cfg.provider} runs on this computer, so voice is not sent to a hosted "
             "service. Pass --stt with a speech model on this computer (parakeet:v3) or the hosted one you want."
@@ -1207,7 +1207,7 @@ async def _voice_start(args, cfg: Config, decider, brain, out):
             if not first.done():
                 if pipe.stt_failures:
                     # Speech was heard and could not be transcribed: not the
-                    # same as silence (public issue #166).
+                    # same as silence.
                     n, reasons = len(pipe.stt_failures), ", ".join(dict.fromkeys(pipe.stt_failures))
                     first.set_exception(
                         TranscriptionFailed(
@@ -1424,9 +1424,9 @@ STT_LANGUAGE_HELP = (
 
 class _ExactArgs(argparse.ArgumentParser):
     """No flag abbreviations: `--yes` is not `--yes-live` and `--no-c` is not
-    `--no-confirm` (public #63: a shortened flag could turn a run's checks off
-    past a rule that looks for the full name). Subcommands inherit it, since
-    argparse builds them from the parent's class."""
+    `--no-confirm`. A shortened flag could turn a run's checks off past a rule
+    that looks for the full name. Subcommands inherit it, since argparse builds
+    them from the parent's class."""
 
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("allow_abbrev", False)
@@ -1665,7 +1665,7 @@ def _notes_json(args, cfg, store) -> int:
 
 def serve_notes(cfg: Config) -> list[str]:
     """Adjust cfg for an unattended brain and say what changed, in plain words."""
-    notes = list(cfg.kept_local)  # public #1220, applied by load_config
+    notes = list(cfg.kept_local)  # applied by load_config
     if not _vendor_has_key(cfg, cfg.decider):
         notes.append(f"safety checker {cfg.decider} has no key, using the offline 'local' checker")
         cfg.decider = "local"
@@ -1680,8 +1680,8 @@ def serve_notes(cfg: Config) -> list[str]:
         cfg.stt = "deepseek:asr"
     if not _vendor_has_key(cfg, cfg.stt):
         # As the checker above: a speech-to-text without its key is never
-        # reported in session.created as a company the app must name (public
-        # #1250), and push to talk says to pick a speech model instead.
+        # reported in session.created as a company the app must name, and
+        # push to talk says to pick a speech model instead.
         notes.append(
             f"speech-to-text {cfg.stt} has no key, so push to talk is off until you pick a speech model "
             "on this computer or give it its key"

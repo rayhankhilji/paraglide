@@ -74,7 +74,7 @@ BANNER = (0, H - 96, W, H)  # --busy-screen: an animated banner, not in the acce
 # Frames handed to a model in this process (the planner, and the decider for
 # risk, completion and stale-plan questions): what a cloud model would be
 # sent. Counted where the fake model, the fake decider and Codex take their
-# images (count_model_frames), so the brain itself is unchanged.
+# images (count_model_frames), so the brain itself runs as it ships.
 MODEL_FRAMES = {"planner": 0, "decider": 0}
 
 

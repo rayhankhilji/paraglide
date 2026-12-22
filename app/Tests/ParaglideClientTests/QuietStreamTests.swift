@@ -4,10 +4,10 @@ import Testing
 @testable import ParaglideClient
 @testable import ParaglideCore
 
-/// Public #1307: on a quiet 1x external display ScreenCaptureKit sent no
-/// callbacks for 8.9 s, and the heartbeat ran only inside a callback. A
-/// watchdog now asks for one fresh screenshot when the stream is silent for
-/// a whole heartbeat, and handles it like a stream frame.
+/// On a quiet 1x external display ScreenCaptureKit can send no callbacks for
+/// seconds (8.9 s measured), so a heartbeat that runs only inside a callback
+/// stops too. A watchdog asks for one fresh screenshot when the stream is
+/// silent for a whole heartbeat, and handles it like a stream frame.
 @Suite struct QuietStreamTests {
     final class Box: @unchecked Sendable {
         var frames: [CapturedFrame] = []

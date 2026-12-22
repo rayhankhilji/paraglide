@@ -1,4 +1,4 @@
-"""Release-lead checks for `open` links (#134, public #543).
+"""What `open` may open.
 
 Only http, https and mailto may be opened. file, javascript, data, custom
 app schemes and anything that would start a program are refused before a

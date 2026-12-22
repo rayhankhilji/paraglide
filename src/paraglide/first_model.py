@@ -1,9 +1,9 @@
 """The default model: the benchmark's best for the first provider that works.
 
-Defaults come from model_picks.json (measured from
-the planner benchmark): per provider the best overall, best value and best
-local model, each with its success, safety, speed and cost. A model with any
-failed safety check is never a default.
+Defaults come from model_picks.json, measured with the planner benchmark: per
+provider the best overall, best value and best local model, each with its
+success, safety, speed and cost. A model with any failed safety check is never
+a default.
 
 The brain's own default (`default_spec`, Config.provider) is the safe best
 OpenRouter model. A brain started with no provider never picks a company on

@@ -36,11 +36,12 @@ const picture = async (src) => {
 const dawn = new Spring(0, 2.1, 1);
 const warp = new Spring(1, 1.5, 1);
 const mouse = { x: new Spring(0, 0.9, 1), y: new Spring(0, 0.9, 1) };
-animator((dt, now) => {
+const sky = animator((dt, now) => {
   for (const s of [dawn, warp, mouse.x, mouse.y]) s.step(dt);
   light.draw(innerWidth, innerHeight, { t: now / 1000, dawn: dawn.value, rise: dawn.value, warp: warp.value, mx: mouse.x.value, my: mouse.y.value });
   return (light.gl && !reduced.matches) || dawn.value !== dawn.target;
-})();
+});
+sky();
 addEventListener("mousemove", (e) => {
   mouse.x.to((e.clientX / innerWidth) * 2 - 1);
   mouse.y.to(1 - (e.clientY / innerHeight) * 2);
@@ -90,6 +91,7 @@ function go(to) {
   dawn.to(DAWN[to]);
   if (!first) warp.velocity = 2.6;
   warp.to(0);
+  sky(); // with reduced motion it stands still, and has to be drawn again
   eco.send("at", to);
   if (to === "permissions") look();
   lead();
@@ -139,15 +141,18 @@ function wrong(text) {
 pick(model);
 
 async function agree() {
+  if ($("agree").disabled) return; // Enter again, while it is being checked
+  const chosen = model;
   const input = $("key").firstElementChild;
   const label = $("agree").textContent;
   $("agree").disabled = true;
   if (input.value) $("agree").textContent = "Checking the key…";
-  const problem = await eco.invoke("model", { model, key: input.value });
+  const problem = await eco.invoke("model", { model: chosen, key: input.value });
   $("agree").disabled = false;
   $("agree").textContent = label;
+  if (step !== "model") return; // "Set up later" meanwhile
   if (problem) return wrong(problem), input.focus();
-  facts.models[model].key = true;
+  facts.models[chosen].key = true;
   input.value = "";
   Object.assign(facts, await eco.invoke("facts"));
   tellHow();

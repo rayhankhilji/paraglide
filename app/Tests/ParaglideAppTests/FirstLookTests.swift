@@ -4,12 +4,12 @@ import Testing
 @testable import ParaglideClient
 @testable import ParaglideCore
 
-/// X, 16 Dec: OpenDive "works out of the box". Paraglide asked for an agent, a
-/// consent, three permissions and a voice model before a new user saw it do
-/// anything. The agent page now offers "scroll down" as a dry run first: an
-/// instant command (no model call) on a brain the app starts with the Demo
-/// model and no keys, in a session that captures nothing. It is the one
-/// session allowed before the disclosure, because nothing can leave the Mac.
+/// A new user sees Paraglide do something before it asks for an agent, a
+/// consent, three permissions and a voice model. The agent page offers "scroll
+/// down" as a dry run first: an instant command (no model call) on a brain the
+/// app starts with the Demo model and no keys, in a session that captures
+/// nothing. It is the one session allowed before the disclosure, because
+/// nothing can leave the Mac.
 
 @MainActor
 private func firstRunState() -> (AppState, () -> [String]) {
@@ -123,10 +123,10 @@ private func firstRunState() -> (AppState, () -> [String]) {
     #expect(!without.contains { $0.label.hasPrefix("See it work first") }, "not offered when it cannot start its own brain")
 }
 
-/// Review of e425cd6c: after the first look the Demo brain kept running, so
-/// picking a model restarted it and called connect(); before the consent that
-/// asked for the disclosure, and "I understand" then started a capturing
-/// session before the permissions page.
+/// The Demo brain must not outlive the first look. If it does, picking a model
+/// restarts it and calls connect(), which asks for the disclosure before its
+/// page, and "I understand" then starts a capturing session before the
+/// permissions page.
 @MainActor @Test func pickingAModelAfterTheFirstLookNeitherConnectsNorAsksForTheDisclosure() {
     let (s, specs) = firstRunState()
     var stops = 0

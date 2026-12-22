@@ -1,8 +1,8 @@
 """A config path that is not a regular file is refused, not read.
 
-`--config /dev/zero` pulled the device into memory until the process died with
-a MemoryError, and a FIFO blocked until a writer appeared. Neither is a config
-file, and a runaway file is not one either.
+`--config /dev/zero` would pull the device into memory until the process dies
+with a MemoryError, and a FIFO would block until a writer appears. Neither is a
+config file, and a runaway file is not one either.
 """
 
 import os

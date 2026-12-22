@@ -1,8 +1,8 @@
-"""public #1250: every hosted service the brain sends to is disclosed.
+"""Every hosted service the brain sends to is disclosed.
 
 A brain started by hand, with a hosted planner and an OpenAI key in its
-shell, uses OpenAI for the safety check and speech-to-text. The app named
-only its own settings, so it never said OpenAI. Now:
+shell, uses OpenAI for the safety check and speech-to-text, which the app's
+own settings do not say. So:
 
 - session.created reports the speech-to-text spec next to the planner and
   the safety check, so the app (and the Windows and Linux clients) can name
@@ -34,7 +34,7 @@ PLANNER = "anthropic:claude-sonnet-5"
 
 @pytest.fixture
 def env(monkeypatch, tmp_path):
-    """No user config, no PARAGLIDE_/PARAGLIDE_ variables; OpenAI and Anthropic keys set."""
+    """No user config, no PARAGLIDE_ variables; OpenAI and Anthropic keys set."""
     for name in list(os.environ):
         if name.startswith(("PARAGLIDE_", "PARAGLIDE_")):
             monkeypatch.delenv(name)
@@ -137,7 +137,7 @@ def test_the_linux_appimage_starts_its_brain_with_only_named_hosted():
     app_run = (Path(__file__).resolve().parents[1] / "clients/linux/packaging/AppRun").read_text()
     code = [ln.strip() for ln in app_run.splitlines() if not ln.strip().startswith("#")]
     assert "( brain --only-named-hosted ) &" in code
-    assert 'brain) shift; brain "$@" ;;' in code  # `Paraglide.AppImage brain` by hand: unchanged
+    assert 'brain) shift; brain "$@" ;;' in code  # `Paraglide.AppImage brain` by hand
 
 
 def test_session_created_reports_speech_to_text():

@@ -1,9 +1,8 @@
 """A routine set the brain refuses says which routine and why.
 
-The client sends up to 32 named routines with `routines.set`. One malformed
-entry used to refuse the whole set with "invalid named routine", naming no
-entry: the user could not tell which of their routines broke, and all of them
-stopped working.
+The client sends up to 32 named routines with `routines.set`. A bare "invalid
+named routine" for the whole set would not tell the user which of them broke,
+while all of them stop working.
 """
 
 from __future__ import annotations

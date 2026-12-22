@@ -1,16 +1,16 @@
-"""Fifth review of the safety gate (on #73 at fc0c6633), each
-reproduced with the fake planner and a fake decider scoring every action
-low. No real model is called.
+"""Escape, lines that never ran and the let-go in Background, each case
+replayed with the fake planner and a fake decider scoring every action low. No
+real model is called.
 
-1. A typed backtab (U+0019) or Escape (U+001B) did not drop the planned
-   focus: only a Tab did.
+1. A typed backtab (U+0019) or Escape (U+001B) drops the planned focus, as a
+   Tab does.
 2. A line that never ran (refused in Background, skipped by the repeat
-   guard) still set the planned focus.
-3. Background refused the move back and release that let go of the mouse
-   when the run ended after a turn with a refused global shortcut.
-4. Windows Document and Linux terminal elements came in as "field", a text
+   guard) sets no planned focus.
+3. Background lets the move back and release that let go of the mouse
+   through when the run ends after a turn with a refused global shortcut.
+4. Windows Document and Linux terminal elements are not "field", a text
    field that keeps focus (Rust: uia.rs and atspi.rs tests).
-Plus "Pagó" (paid) no longer reads as "pago" (payment).
+Plus "Pagó" (paid) does not read as "pago" (payment).
 """
 
 import asyncio
@@ -24,7 +24,7 @@ from paraglide.elements import parse_table
 
 from test_brain import make
 from test_elements import payload
-from test_gate_round3 import DELETE, REPORT, SEARCH, el, run
+from test_gate_focus_and_spoofing import DELETE, REPORT, SEARCH, el, run
 
 UNKNOWN = "(the focused element is unknown)"
 BACKTAB, ESCAPE = "\x19", "\x1b"

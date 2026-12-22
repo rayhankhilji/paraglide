@@ -7,7 +7,7 @@
   2. The python.org Windows embeddable Python (pinned version and SHA-256
      below). Its python.exe, DLLs and .pyd files are signed by the Python
      Software Foundation, so Windows Smart App Control (signed or reputable
-     code only) lets the brain start (public #810: the unsigned
+     code only) lets the brain start (the unsigned
      python-build-standalone _asyncio.pyd and _overlapped.pyd were blocked).
      The build fails unless each one is validly signed by its exact expected
      signer (the PSF, or Microsoft for the two Visual C++ runtime DLLs).
@@ -52,9 +52,8 @@ Write-Host "1/4 client (release)"
 # No build-machine paths in the binary: panic locations name the checkout
 # and the cargo registry (which holds the user name); map both to neutral names.
 # The C runtime is linked in (crt-static): a clean Windows has no Visual C++
-# runtime, and the v0.2.0 client, which needed VCRUNTIME140.dll, could not
-# start there. The CI runners have it installed, so only the import check
-# below catches that.
+# runtime, and a client that needs VCRUNTIME140.dll cannot start there.
+# The CI runners have it installed, so only the import check below catches that.
 $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME ".cargo" }
 $PreviousRustFlags = $env:RUSTFLAGS
 try {
@@ -235,9 +234,9 @@ if ($LASTEXITCODE -ne 0) { throw "the bundled brain does not import" }
 if ($LASTEXITCODE -ne 0) { throw "pywin32 as pruned does not import" }
 # The launchers: paraglide.cmd (the Start menu entry) starts the brain through
 # paraglide-brain.cmd and asks for tasks; bin\paraglide-brain.cmd runs that one
-# from PATH, which holds only bin\ (public #1105). cmd.exe runs them, so no
-# new program ships. Written with CRLF line ends: cmd can miss a `goto` label
-# in a file with LF only, whatever the checkout's line ends are.
+# from PATH, which holds only bin\. cmd.exe runs them, so no new program ships.
+# Written with CRLF line ends: cmd can miss a `goto` label in a file with LF
+# only, whatever the checkout's line ends are.
 function Test-Ascii([string] $Text) { -not @($Text.ToCharArray() | Where-Object { [int] $_ -gt 127 }) }
 foreach ($Launcher in @("paraglide.cmd", "paraglide-brain.cmd", "bin\paraglide-brain.cmd")) {
   $Text = [IO.File]::ReadAllText((Join-Path $Here $Launcher))

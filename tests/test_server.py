@@ -638,9 +638,8 @@ def test_missing_speech_key_names_the_configured_vendor(monkeypatch, stt, label)
 
 
 def test_push_to_talk_over_the_cap_says_so_and_sends_nothing(monkeypatch):
-    """Past 120 s (DeepSeek's cap, and the most the brain keeps) push to talk
-    used to answer every extra chunk with "Invalid event or busy session".
-    Now the rest is dropped quietly, the end says so plainly, and no audio
+    """Past 120 s (DeepSeek's cap, and the most the brain keeps) the rest of
+    a push to talk is dropped quietly, the end says so plainly, and no audio
     leaves the Mac."""
     from paraglide.audio import stt as stt_mod
 

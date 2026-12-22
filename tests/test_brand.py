@@ -1,4 +1,4 @@
-"""The brand ships whole: its font with the licence, and no trace of the old name."""
+"""The brand ships whole: its font with the licence, and one name everywhere."""
 
 import re
 import subprocess
@@ -6,11 +6,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FONTS = ROOT / "app/Resources/Fonts"
-# The licence's copyright line, the fork credit, and the gate, which still
-# refuses the old agent by name.
+# The licence's copyright line, and the gate, which also refuses an agent
+# installed under this name.
 OLD_NAME_ALLOWED = {
     "LICENSE",
-    "README.md",
     "src/paraglide/safety/gate.py",
     "tests/fixtures/safety/gate_golden.json",
     "tests/test_brand.py",

@@ -2,10 +2,12 @@
 PY := .venv/bin/python
 CLI := $(PY) -m paraglide.cli
 
-.PHONY: ecogpt app app-debug app-stable app-adhoc forget-signing brain-only open brain doctor demo dmg dmg-check test test-python test-swift clean help
+.PHONY: ecogpt ecogpt-dmg ecogpt-release app app-debug app-stable app-adhoc forget-signing brain-only open brain doctor demo dmg dmg-check test test-python test-swift clean help
 
 help:
 	@echo "make ecogpt      EcoGPT.app with Paraglide inside: build, sign, install and open it (macOS)"
+	@echo "make ecogpt-dmg  desktop/dist/EcoGPT.dmg, the download for other Macs (desktop/packaging/dmg.sh)"
+	@echo "make ecogpt-release  build it and put it on a draft GitHub release (PUBLISH=1: publish it)"
 	@echo "make logs        what the last 5 tasks did, step by step, copied to the clipboard (N=2: the last 2)"
 	@echo "make app         Python brain + Paraglide.app in one go (scripts/install.sh), signed with a"
 	@echo "                 stable identity so rebuilds keep macOS permissions (the build says which)"
@@ -16,7 +18,7 @@ help:
 	@echo "make doctor      check permissions, keys and models, with fixes in plain words"
 	@echo "make demo        safe dry run in the terminal with the scripted demo model (no key)"
 	@echo "make brain       run the brain on ws://127.0.0.1:8765 (the app starts one by itself)"
-	@echo "make dmg         dist/Paraglide.dmg with the brain inside (scripts/build_dmg.sh)"
+	@echo "make dmg         dist/Paraglide.dmg, the menu bar app on its own with the brain inside (scripts/build_dmg.sh)"
 	@echo "make dmg-check   mount it and prove the app runs its bundled brain (scripts/check_dmg.sh)"
 	@echo "make bench-speed end of speech to feedback, first action and written answer, offline (scripts/bench_speed.py)"
 	@echo "make test        Python tests and Swift tests"
@@ -29,6 +31,12 @@ help:
 
 ecogpt:
 	desktop/packaging/mac.sh
+
+ecogpt-dmg:
+	desktop/packaging/dmg.sh
+
+ecogpt-release:
+	PUBLISH="$(PUBLISH)" desktop/packaging/release.sh
 
 # What the last tasks did, for finding out what went wrong: printed to a file
 # and, on a Mac, copied. It has what you typed, so look before you share it.
@@ -46,7 +54,7 @@ app:
 app-debug:
 	PARAGLIDE_SIGNING=stable scripts/install.sh --debug
 
-# The old name: make app is stable now (public #831).
+# The old name: make app is stable now.
 app-stable: app
 
 app-adhoc:
@@ -95,7 +103,7 @@ test-swift:
 clean:
 	rm -rf .venv app/build app/.build build/dmg dist
 
-# ---------------------------------------------------------------- monorepo parts
+# ---------------------------------------------------------------- brain and clients
 # These targets never write the installed app's brain path: `make venv` builds
 # .venv for tests only.
 CLIENTS := clients/Cargo.toml
@@ -244,12 +252,12 @@ ci-rust: venv
 	PARAGLIDE_PYTHON=$(abspath $(PY)) $(CARGO) test --locked --manifest-path $(CLIENTS)
 
 # A bare @State attribute fails to build with the macOS 27 SDK under Command
-# Line Tools (it is a macro there whose plugin ships only with Xcode, #386).
+# Line Tools (it is a macro there whose plugin ships only with Xcode).
 # Views use @ViewState (app/Sources/*/ViewState.swift) instead. Catches
 # @State, @SwiftUI.State and @State<...>; comment lines are skipped.
 ci-swift-lint:
 	@if grep -rnE '@(SwiftUI\.)?State([^A-Za-z0-9_]|$$)' app/Sources app/Tests | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'; then \
-		echo "bare @State found: use @ViewState instead (#386)"; exit 1; fi
+		echo "bare @State found: use @ViewState instead"; exit 1; fi
 
 ci-swift: ci-swift-lint
 	@if [ "$$(uname -s)" = Darwin ]; then \

@@ -30,7 +30,7 @@ import Testing
         // OpenAI stays named with its key saved even with local voice: the safety check uses it.
         #expect(Disclosure.recipients(provider: "Anthropic", liveProvider: nil, openAIKey: true, voiceLocal: true)
             == ["Anthropic", "OpenAI"])
-        // The ChatGPT plan and a remote Ollama are still named (#53).
+        // The ChatGPT plan and a remote Ollama are still named.
         #expect(Disclosure.recipients(provider: "OpenAI", model: "gpt-6-luna", liveProvider: nil, openAIKey: false, voiceLocal: true)
             == ["OpenAI"])
         #expect(Disclosure.recipients(provider: "Local", liveProvider: "gemini-live:x", openAIKey: false,
@@ -274,9 +274,9 @@ import Testing
         #expect(priv?["confirmations"] as? Bool == false)
     }
 
-    /// Public #1250: the planner, safety check and speech-to-text a connected
-    /// brain reports are named, so a brain started by hand with an OpenAI key
-    /// in its shell never sends to OpenAI under "Stays on this Mac".
+    /// The planner, safety check and speech-to-text a connected brain reports
+    /// are named, so a brain started by hand with an OpenAI key in its shell
+    /// never sends to OpenAI under "Stays on this Mac".
     @Test func whatTheConnectedBrainReportsIsNamed() {
         func r(_ specs: [String], openAIKey: Bool = false, baseURL: @escaping (String) -> String? = { _ in nil }) -> [String] {
             Disclosure.recipients(provider: "Local", liveProvider: nil, openAIKey: openAIKey,
@@ -318,7 +318,7 @@ import Testing
         #expect(Disclosure.deciderCompany("gemini:gemini-decision-2") == "Google")
         #expect(Disclosure.deciderCompany("jev") == "TypeSafe")
         #expect(Disclosure.deciderCompany("jev:openrouter:typesafe/jev-1.14") == "OpenRouter")
-        // The default OpenAI Decisions checker is named by the OpenAI key, as before; offline ones by nobody.
+        // The default OpenAI Decisions checker is named by the OpenAI key; offline ones by nobody.
         for spec in ["openai:gpt-6-luna", "structured:openai:gpt-6-luna", "local", "nemotron", "fake", "", "  "] {
             #expect(Disclosure.deciderCompany(spec) == nil)
         }
@@ -341,7 +341,7 @@ import Testing
         #expect(Disclosure.deciderSpec(env: ["PARAGLIDE_DECIDER": "local"], configText: toml) == "local")
         #expect(Disclosure.deciderSpec(env: [:], configText: "[base_urls]\ndecider = \"x\"\n") == nil)
         #expect(Disclosure.deciderSpec(env: [:], configText: nil) == nil)
-        // Base URLs read the same way as before.
+        // Base URLs are read the same way.
         #expect(Disclosure.baseURL(vendor: "ollama", env: [:], configText: "[base_urls]\nollama = \"http://gpu:11434/v1\"\n")
             == "http://gpu:11434/v1")
         #expect(Disclosure.baseURL(vendor: "ollama", env: [:], configText: "base_urls.ollama = \"http://a/v1\"\n")

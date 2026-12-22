@@ -1,6 +1,6 @@
-"""The CLI takes whole flag names only (public #63 follow-up): before,
-argparse read `--yes` as --yes-live and `--no-c` as --no-confirm, so a short
-typed command could turn a new agent's checks off."""
+"""The CLI takes whole flag names only. argparse's own abbreviations would read
+`--yes` as --yes-live and `--no-c` as --no-confirm, so a short typed command
+could turn a new agent's checks off."""
 
 import pytest
 

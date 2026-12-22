@@ -40,7 +40,7 @@ def make(script, decider=None, delay=0.0, **cfg):
 
 def test_lines_after_a_rejected_line_never_run():
     # The type is over the length limit, so it is rejected; the Return after
-    # it would submit whatever the field already held (public #1503).
+    # it would submit whatever the field already held.
     long = "x" * 2001
     brain, provider, backend, _ = make([f'click 10 10\ntype "{long}"\npress return\n', 'done "ok"\n'])
     result = asyncio.run(brain.run("test"))
@@ -129,7 +129,7 @@ def test_context_carries_held_modifiers_and_confirmed_commands():
     assert result.status == "done" and result.turns == 2
     second_ctx = provider.calls[1]["messages"][1].content
     assert "Held modifiers: shift" in second_ctx
-    # Held keys no longer need a confirmation: only sends, deletes, payments, credentials do.
+    # Held keys need no confirmation: only sends, deletes, payments, credentials do.
     assert "click 5 5 (ok, simulated" in second_ctx and "would ask user" not in second_ctx
     assert "Mode: dry-run" in second_ctx
     assert brain.executor.held.describe() == "none"
@@ -241,7 +241,7 @@ def test_early_step_done_below_threshold_lets_the_turn_act():
     decider = FakeDecider({"risk": 0, "step_done": 0.6}, delay_s=0.05)
     brain, provider, backend, _ = make(scripts, decider=decider, app_response_timeout_s=0.05)
     brain.cfg.dry_run = False
-    _screen_moves_after_each_action(brain)  # a click that changes nothing is not done (public #624)
+    _screen_moves_after_each_action(brain)  # a click that changes nothing is not done
     result = asyncio.run(brain.run("t"))
     assert result.status == "done" and result.turns == 2 and result.summary == "x"
     assert len(clicks(backend)) == 2
@@ -334,7 +334,7 @@ def test_missing_verifier_preserves_dry_run_and_explicit_opt_out():
 
 
 def test_a_question_to_the_user_ends_the_run_instead_of_asking_again():
-    """#94: the prompt says "If you need the user, use say". A turn that only
+    """The prompt says "If you need the user, use say". A turn that only
     asks must hand over to the user, not start another turn on the same
     screen and ask the same question again until max_turns."""
     question = 'say "Should I search YouTube or Google?"\n'
@@ -395,7 +395,7 @@ def _clicks(backend):
 
 
 def test_the_same_actions_three_turns_running_stop_the_run():
-    """#95: a click that does nothing used to be posted every turn until max_turns."""
+    """A click that does nothing must not be posted every turn until max_turns."""
     brain, provider, backend, _ = _live("click 746 519\n")
     result = asyncio.run(brain.run("open the video"))
     assert result.status == "stuck" and result.turns == 3
@@ -459,7 +459,7 @@ def test_the_same_click_that_keeps_changing_the_screen_is_not_stuck():
 
 
 def test_the_same_click_stops_once_the_screen_stops_changing():
-    """The wizard's last page: Next no longer changes anything, so the
+    """The wizard's last page: Next changes nothing, so the
     following repeats count and the run ends as stuck."""
     brain, provider, backend, _ = _live("click 900 700\n", max_turns=8)
     run = brain.executor.execute
@@ -502,7 +502,7 @@ def test_press_return_with_no_screen_change_gives_actionable_feedback():
 
 
 def test_no_change_feedback_sends_no_extra_frames():
-    """Public #624: the no-change note is text only; each turn still sends the
+    """The no-change note is text only; each turn still sends the
     model one screenshot, as on a turn whose action changed the screen."""
     brain, provider, _, decider = _live(
         ["click 746 519\n", "click 100 200\n", 'done "opened"\n'],
@@ -519,7 +519,7 @@ def test_no_change_feedback_sends_no_extra_frames():
 
 
 def test_an_action_that_changes_nothing_does_not_finish_the_run():
-    """Public #624: `click; done` in one turn where the click changed nothing
+    """`click; done` in one turn where the click changed nothing
     is not done. The model is told and gets another turn; a done with no
     action after it (the task was already complete) is accepted."""
     brain, provider, backend, _ = _live(

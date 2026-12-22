@@ -497,7 +497,7 @@ struct SettingsView: View {
         .onAppear { memoryContents = state.memory.load() }
     }
 
-    /// Per-app notes (#143): the brain keeps them and sends an app's notes
+    /// Per-app notes: the brain keeps them and sends an app's notes
     /// only while that app is the one Paraglide works in or the one in front.
     var appNotesSection: some View {
         Section(header: FormHeader("Notes for one app")) {

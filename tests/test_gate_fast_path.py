@@ -1,10 +1,10 @@
-"""
+"""The safety gate's fast path.
 
 Only `press #N` on, and `type #N` of one plain line into, a named, ordinary
 text field (text field or search field) skips the decider call. Pixel clicks
 and pixel typing never do. The deny and confirm rules (line breaks, control
 characters, send and delete chords under held keys), the name and dialog
-floors and the unknown-focus floor (#73) all still apply, and a field name
+floors and the unknown-focus floor all still apply, and a field name
 must pass `fast_name_ok`, which fails closed. No model calls, no network, no
 OS input.
 """
@@ -103,8 +103,8 @@ def test_anything_else_still_asks_the_decider(element):
         assert not v.fast and calls == 1, (element, line)
 
 
-# Every name the review found taking the fast path, then the same
-# field kinds in each language of the offline check.
+# Sensitive names that must not take the fast path: the common ones, then
+# the same field kinds in each language of the offline check.
 REVIEW_NAMES = [
     "Kartennummer",
     "Numéro de carte",
@@ -210,7 +210,7 @@ LANGUAGE_NAMES = {
     ],
     "ko": ["카드", "코드", "사용자 이름", "비밀번호", "핀 번호", "보안 코드", "일회용 비밀번호", "인증 코드"],
 }
-# The second review: one field name per stem it found missing.
+# One field name per stem of the sensitive list in more languages.
 SECOND_REVIEW_NAMES = [
     "Clave",  # es password
     "Sifre",  # tr password, without and with the cedilla

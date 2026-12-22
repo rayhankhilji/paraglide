@@ -152,7 +152,7 @@ fn runner_distinguishes_a_connection_check_from_an_unfinished_request() {
 
 #[test]
 fn a_bare_run_says_it_was_a_connection_check() {
-    // No --text used to print only the session line and exit 0 (#793).
+    // A run with no --text says why nothing happens, not only the session line.
     let Some(b) = brain() else { return };
     let args: Vec<String> = ["--fake", "--brain", &b.url].iter().map(|s| s.to_string()).collect();
     let a = paraglide_client_core::runner::parse_args(&args).unwrap();
@@ -170,8 +170,8 @@ fn a_bare_run_says_it_was_a_connection_check() {
 
 #[test]
 fn a_refused_first_capture_leaves_a_line() {
-    // Private mode with no window of the bound app: the run used to exit 0
-    // and say nothing (#793).
+    // Private mode with no window of the bound app: the run must say so,
+    // not exit 0 in silence.
     let Some(b) = brain() else { return };
     let args: Vec<String> = [
         "--fake",

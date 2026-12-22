@@ -74,9 +74,9 @@ class ProviderError(RuntimeError):
 
 
 # A model blip: the server was busy or failed, or the connection did. Planning
-# the same turn once more usually works (fix for "a single network error ends
-# the task"). Anything else (a refused key, a bad request, a missing model) is
-# not retried.
+# the same turn once more usually works, so one network error does not end the
+# task. Anything else (a refused key, a bad request, a missing model) is not
+# retried.
 BLIP_STATUS = frozenset({429, 500, 502, 503, 504})
 BLIP_WAIT_S = 1.0
 BLIP_MAX_WAIT_S = 5.0
@@ -148,12 +148,12 @@ def next_step(exc: BaseException) -> str | None:
 
 def unreadable_reply(exc: BaseException) -> bool:
     """The model server ended the stream because it could not parse the
-    model's own reply (public #1060): Ollama runs its Qwen tool-call parser
-    over every reply, even with no tools sent, and a line that looks like
-    `<tool_call>` XML ends the stream with an error event such as "XML syntax
-    error on line 3: unexpected EOF" ("qwen tool call parsing failed" in its
-    log). The request itself was fine, so planning the turn once more can
-    work. Any other provider error is not this."""
+    model's own reply. Ollama runs its Qwen tool-call parser over every reply,
+    even with no tools sent, and a line that looks like `<tool_call>` XML ends
+    the stream with an error event such as "XML syntax error on line 3:
+    unexpected EOF" ("qwen tool call parsing failed" in its log). The request
+    itself was fine, so planning the turn once more can work. Any other
+    provider error is not this."""
     if not isinstance(exc, ProviderError):
         return False
     text = str(exc).lower()

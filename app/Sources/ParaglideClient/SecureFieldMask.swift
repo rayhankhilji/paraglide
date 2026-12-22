@@ -135,11 +135,10 @@ public final class SecureFieldMask: @unchecked Sendable {
                         + "password fields past it are not hidden")
                 }
             }
-            // Public #1280: walking our own SwiftUI children from a worker can
-            // wait for main while holding the Accessibility lock the next focus
-            // check needs, so capture stalled on "may be a password field".
-            // Our own windows are scanned on main; other apps stay in the
-            // background. The focus check, the mask and every hold are unchanged.
+            // Walking our own SwiftUI children from a worker can wait for main
+            // while holding the Accessibility lock the next focus check needs,
+            // and capture then stalls on "may be a password field". So our own
+            // windows are scanned on main; other apps stay in the background.
             if pid == getpid() {
                 DispatchQueue.main.async(execute: refresh)
             } else {
@@ -153,9 +152,10 @@ public final class SecureFieldMask: @unchecked Sendable {
 
     /// Focus is somewhere in this page and the page would not say where. Held
     /// unless a check of the page under `pageTTL` old found no password field;
-    /// a page check is started when none is under `pageRefresh` old, and
-    /// waited for (at most `focusWait`) when none counts any more. Held while a check fails or times out, and
-    /// with its own reason when even the page check stops at its limit.
+    /// a page check is started when none is under `pageRefresh` old, and waited
+    /// for (at most `focusWait`) when none counts any more. Held while a check
+    /// fails or times out, and with its own reason when even the page check
+    /// stops at its limit.
     private func pageHold(_ page: Int) -> Hold? {
         lock.lock()
         var cached = pageChecks[page]
@@ -303,17 +303,17 @@ public final class SecureFieldMask: @unchecked Sendable {
     /// the application element gets the messaging timeout first, so a hung
     /// app answers within it (the system-wide element keeps the default).
     ///
-    /// Fallback (public #1217): on some Macs the system-wide focused-application
-    /// read fails with kAXErrorCannotComplete every time while each app answers
-    /// for itself. Then the frontmost app is asked instead, but only when no
-    /// other process has a window above that app's top window, at any level
+    /// Fallback: on some Macs the system-wide focused-application read fails
+    /// with kAXErrorCannotComplete every time while each app answers for
+    /// itself. Then the frontmost app is asked instead, but only when no other
+    /// process has a window above that app's top window, at any level
     /// (`frontIsOnTop`): a password manager's quick panel, a launcher or an
-    /// authentication dialog can take focus without its app becoming
-    /// frontmost, and keeps the frame held. In the fallback the frame is also
-    /// held when the frontmost app names no focused element (the focus may be
-    /// in another process) and, unless a password field was found, while
-    /// Secure Input is on (some process is taking a secret; this also holds
-    /// under Terminal's Secure Keyboard Entry). Every other failure still holds.
+    /// authentication dialog can take focus without its app becoming frontmost,
+    /// and keeps the frame held. In the fallback the frame is also held when
+    /// the frontmost app names no focused element (the focus may be in another
+    /// process) and, unless a password field was found, while Secure Input is
+    /// on (some process is taking a secret; this also holds under Terminal's
+    /// Secure Keyboard Entry). Every other failure still holds.
     static func focusedField<E>(_ scope: Scope, _ ax: AXOps<E>) -> FocusedField {
         var app: AXRead<E>
         var fallback = false
@@ -765,7 +765,7 @@ public final class SecureFieldMask: @unchecked Sendable {
 
     static func scanSecure(pid: pid_t, maxNodes: Int = 1500, deadline: Double = 0.3) -> Scan {
         // Our native windows need no Chromium flag, and main (where our own
-        // scan runs, #1280) stays off the lock held while setting it.
+        // scan runs) stays off the lock held while setting it.
         if pid != getpid() { enableManualAccessibility(pid: pid) }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, messagingTimeout)

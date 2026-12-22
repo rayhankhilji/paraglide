@@ -9,9 +9,9 @@ enum Shots {
     static var keep: [AnyObject] = []
     static let suite = "ai.paraglide.app.shots"
 
-    /// Sample settings go to a throwaway suite. They used to go to the user's
-    /// own settings: a shot of the dry-run page left the real install on the
-    /// Demo model, which plans and never acts.
+    /// Sample settings go to a throwaway suite, never the user's own: a shot
+    /// of the dry-run page would leave the real install on the Demo model,
+    /// which plans and never acts.
     static func isolateSettings(store given: UserDefaults? = nil) {
         guard let store = given ?? UserDefaults(suiteName: suite) else { exit(2) }
         if given == nil { store.removePersistentDomain(forName: suite) }
@@ -48,7 +48,7 @@ enum Shots {
             w.backgroundColor = .clear
             w.contentView = host
         case _ where name == "onboarding" || name.hasPrefix("onboarding-"):
-            // onboarding (agent), onboarding-share, -permissions, -voice, -practice (old names still work)
+            // onboarding (agent), onboarding-share, -permissions, -voice, -practice (or a seven-page name)
             let step = OnboardingRender.step(named: String(name.dropFirst("onboarding".count).drop { $0 == "-" }))
             w = AppWindows.make("onboarding", state: state)
             w.contentViewController = NSHostingController(rootView: OnboardingView(state: state, flow: .walked(to: step)))

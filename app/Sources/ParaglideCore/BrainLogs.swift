@@ -1,9 +1,8 @@
 import Foundation
 
 /// The brain's stderr goes to ~/Library/Logs/Paraglide/brain.log. Each start
-/// used to replace that file, including the automatic restart after the
-/// brain stopped, so the error that stopped it was gone before anyone could
-/// read or send it. Now each start moves the old log aside first:
+/// moves the last log aside first, so the automatic restart after the brain
+/// stopped does not erase the error that stopped it:
 /// brain.log -> brain.1.log -> brain.2.log -> brain.3.log, and the oldest
 /// is deleted. Every file stays readable by this user only (0600).
 public enum BrainLogs {
@@ -22,8 +21,8 @@ public enum BrainLogs {
     }
 
     /// Move `log` aside (when it has anything in it) and start an empty one
-    /// with mode 0600. Never throws: a log that cannot be rotated is replaced,
-    /// as before, rather than stopping the brain from starting.
+    /// with mode 0600. Never throws: a log that cannot be rotated is replaced
+    /// rather than stopping the brain from starting.
     public static func rotate(_ log: URL, keep: Int = kept, fm: FileManager = .default) {
         let older = previous(log, keep: keep)
         let size = (try? fm.attributesOfItem(atPath: log.path)[.size] as? NSNumber)?.intValue ?? 0

@@ -22,7 +22,7 @@ enum OnboardingRender {
         var setup: (AppState) -> Void = { _ in }
     }
 
-    /// `--shot onboarding-<name>`; the old seven-page names still work.
+    /// `--shot onboarding-<name>`; the names of the seven-page layout work too.
     nonisolated static func step(named n: String) -> OnboardingStep {
         switch n {
         case "share": return .share

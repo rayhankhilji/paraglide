@@ -1,4 +1,4 @@
-# Working on Paraglide
+# Contributing to Paraglide
 
 Python brain `src/paraglide/` <-> `protocol/paraglide-protocol.v1.json` over loopback WebSocket <-> clients: `app/` (Swift, macOS), `clients/` (Rust, Windows and Linux).
 

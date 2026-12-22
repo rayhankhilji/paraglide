@@ -8,8 +8,8 @@ lines that the caller dispatches through the safety gate and the client.
 
 Privacy: frames come only from the session ring, which the client fills with
 target-app frames masked to that app's windows. The session never builds a
-pointer outside Private mode (whole-screen capture). An optional guard box refuses any frame lit
-outside it before it leaves the brain.
+pointer outside Private mode (whole-screen capture). An optional guard box
+refuses any frame lit outside it before it leaves the brain.
 
 The cursor Dexter sees is virtual: the last point this lane commanded. In
 background mode the real pointer never moves, so a small arrow is drawn at the
@@ -143,7 +143,8 @@ def lit_bbox(img: Image.Image) -> tuple[int, int, int, int] | None:
 
 @dataclass
 class _Steps:
-    """Request pacing, ported from Dexter's step player."""
+    """Request pacing: when the next step may be asked for, and the rows still
+    to report as state."""
 
     stride: int
     last_request: int | None = None

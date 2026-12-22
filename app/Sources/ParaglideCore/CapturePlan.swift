@@ -10,8 +10,8 @@ public enum CaptureMode: String, Codable, CaseIterable, Sendable {
 
     public static let defaultMode: CaptureMode = .screen
 
-    /// `paraglide-client connect --capture`: an explicit value wins. Without one, naming a
-    /// target app keeps its old meaning (capture only that app), so older
+    /// `paraglide-client connect --capture`: an explicit value wins. Without
+    /// one, naming a target app still means capture only that app, so older
     /// scripts never start streaming the whole screen; otherwise `screen`.
     public static func resolve(_ raw: String?, targetApp: String?) -> CaptureMode? {
         if let raw { return CaptureMode(rawValue: raw) }

@@ -32,9 +32,9 @@ DEFAULT_KEY_ENVS: dict[str, list[str]] = {
     "vercel": ["AI_GATEWAY_API_KEY"],
     "openai-compatible": ["OPENAI_COMPATIBLE_API_KEY"],
     # Optional Bearer key for authenticated Ollama-compatible gateways (stock
-    # local Ollama runs without one; public #1276, #1283). Only Ollama's own
-    # variable: a key meant for another OpenAI-compatible server never goes
-    # to Ollama's address ([keys] ollama = "NAME" picks another variable).
+    # local Ollama runs without one). Only Ollama's own variable: a key meant
+    # for another OpenAI-compatible server never goes to Ollama's address
+    # ([keys] ollama = "NAME" picks another variable).
     "ollama": ["OLLAMA_API_KEY"],
     "deepgram": ["DEEPGRAM_API_KEY"],
     "typesafe": ["TYPESAFE_API_KEY"],
@@ -240,9 +240,9 @@ class Config:
     rescue_provider: str = ""
     # Ask before irreversible, high-risk actions (send, delete, pay,
     # credentials). False: ask only before quit and close shortcuts; deny
-    # rules still apply. Only the app
-    # that started this brain can turn it off per session (session.create
-    # `confirmations: false`); other clients can only turn it on.
+    # rules still apply. Only the app that started this brain can turn it off
+    # per session (session.create `confirmations: false`); other clients can
+    # only turn it on.
     confirmations: bool = True
     # Providers and deciders an MCP caller (paraglide_run_task) or the client's
     # live.start may choose besides `provider`, `decider` and `live_provider`
@@ -252,7 +252,7 @@ class Config:
     allowed_deciders: list[str] = field(default_factory=list)
     # Drive mode (real mouse and keyboard) for clients other than the app
     # that started this brain. Off: their drive_consent is ignored. The app
-    # that started the brain sets it per session (public #958).
+    # that started the brain sets it per session.
     drive_allowed: bool = False
 
     # pointer lane: the planner writes `point "Click the Apply button"` and a
@@ -320,9 +320,9 @@ class Config:
 
     # Set by load_config only (INTERNAL_FIELDS): never from a config file or
     # the environment. `named`: the settings the user chose (a config file,
-    # an PARAGLIDE_/PARAGLIDE_ variable or a flag). A planner on this
-    # computer keeps every job it did not name on this computer (public
-    # #1220, safety/egress.keep_local); `kept_local` says what that changed.
+    # a PARAGLIDE_ variable or a flag). A planner on this computer keeps
+    # every job it did not name on this computer (safety/egress.keep_local);
+    # `kept_local` says what that changed.
     named: frozenset[str] = field(default_factory=frozenset, repr=False, compare=False)
     kept_local: list[str] = field(default_factory=list, repr=False, compare=False)
     # How the app's planner choice and the user's config met (`_app_provider`).
@@ -539,7 +539,7 @@ def _service(spec: str) -> tuple[str, ...]:
 
 
 def _app_provider(cfg: Config, app: str, user_named: bool) -> None:
-    """The app's planner choice against the one the user wrote (public #1276).
+    """The app's planner choice against the one the user wrote.
     The user's model wins on the service the app chose: the app's Local
     default must not replace the model a config file names for that server.
     On another service the app's choice stays: the app told the user which
@@ -579,7 +579,7 @@ def load_config(
             if p.exists():
                 raise ConfigError(f"cannot read config {p}: not a regular file")
             # A path that does not exist falls through: reading it reports
-            # "No such file or directory" like before.
+            # "No such file or directory".
         elif p.stat().st_size > MAX_CONFIG_BYTES:
             raise ConfigError(f"cannot read config {p}: larger than {MAX_CONFIG_BYTES} bytes")
         try:
@@ -633,7 +633,7 @@ def load_config(
             f"stt_early must be auto, on or off, not {cfg.stt_early!r} (check PARAGLIDE_STT_EARLY or the config file)"
         )
     cfg.stt_early = early
-    # public #1220: a planner on this computer keeps the safety check and
+    # A planner on this computer keeps the safety check and
     # speech-to-text on it too, unless the user named a hosted one.
     from .safety.egress import keep_local
 

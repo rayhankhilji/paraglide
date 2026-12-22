@@ -2,10 +2,8 @@ import Foundation
 import Testing
 @testable import ParaglideCore
 
-/// X, 16 Dec: "overhyped, lots of options but not working very well". Picking
-/// Local gave a 7B Qwen2.5-VL that clicks in pixels, while the README already
-/// recommends the smaller Qwen3-VL 4B (0-1000 grid, mapped by the brain), and
-/// onboarding only said "pull the model once" without naming it.
+/// Picking Local selects Qwen3-VL 4B (it points on a 0-1000 grid, which the
+/// brain maps), and onboarding names the exact command that pulls it.
 @Suite struct LocalModelDefaultTests {
     @Test func localDefaultsToTheModelTheReadmeRecommends() {
         #expect(BrainLaunch.provider(named: "Local").defaultModel == "qwen3-vl:4b-instruct")

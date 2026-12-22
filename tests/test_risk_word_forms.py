@@ -1,11 +1,11 @@
 """Word forms in the offline risk check and the gate's name floor.
 
-The offline check (decide/local.py, used by the gate when the decider fails
-or times out, and by the name floor) scored "delete" 4 of 4 but "deleting",
-"sending", "paying" and "passwords" 0: the words were matched whole. The
-forms an instruction or a button uses now count, in English and the other
-UI languages, while longer words that only start the same way ("postcard",
-"payload") still do not.
+Matched whole, the word list would score "delete" 4 of 4 but "deleting",
+"sending", "paying" and "passwords" 0. So the forms an instruction or a button
+uses count too, in English and the other UI languages, while longer words that
+only start the same way ("postcard", "payload") do not. The offline check is
+decide/local.py: the gate uses it when the decider fails or times out, and for
+the name floor.
 """
 
 import asyncio
@@ -183,8 +183,8 @@ def test_the_name_floor_leaves_them_alone(name):
 
 
 # Names written with a joiner instead of a space. "_" is a word character, so
-# `\b` did not see "send" in the accessibility id `send_button`, and the
-# sign-in and log-in forms allowed only spaces between the two words.
+# `\b` alone does not see "send" in the accessibility id `send_button`, and
+# "sign-in" and "log-in" have a hyphen between the two words.
 JOINED = [
     "send_button",
     "btn_delete",
@@ -271,12 +271,12 @@ def test_the_name_floor_leaves_benign_joined_names_alone(name):
 )
 def test_a_joined_name_reads_like_the_spaced_one(joined, spaced):
     """An id whose parts are risk words asks just as the same words with a
-    space already did: the joiner changes nothing else."""
+    space do: the joiner changes nothing else."""
     assert risky(joined) == risky(spaced) is True
 
 
 def _risky_before_joiners(text: str) -> bool:
-    """`risky` as it was before underscores and hyphens counted as joiners."""
+    """`risky` with underscores and hyphens not counted as joiners."""
     old = re.compile(local.RISKY.pattern.replace(r"[\s-]*", r"\s*"), re.I)
 
     def match(t: str) -> bool:
@@ -290,8 +290,8 @@ def _risky_before_joiners(text: str) -> bool:
 
 
 def test_joiners_only_tighten():
-    """Whatever matched before still matches: reading "_" as a space and
-    allowing "-" in sign-in only add matches."""
+    """Whatever matches without joiners still matches: reading "_" as a space
+    and allowing "-" in sign-in only add matches."""
     assert r"[\s-]*" in local.RISKY.pattern
     tokens = [
         "send", "sent", "sign", "log", "in", "signing", "logging", "pagó", "pago", "post", "code", "payload",
@@ -304,7 +304,7 @@ def test_joiners_only_tighten():
         assert risky(text) or not _risky_before_joiners(text), repr(text)
 
 
-# ---------------------------------------------- gate level (public issue #271)
+# ---------------------------------------------- gate level
 # One fixed pixel click (it names no element, so the offline check reads the
 # task) and only the task description varies. Each case runs with no decider
 # configured and with a decider that times out; the offline check answers

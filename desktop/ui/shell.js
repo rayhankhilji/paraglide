@@ -19,12 +19,20 @@ eco.on("colors", ({ side }) => {
 let online = true;
 eco.on("online", (yes) => {
   online = yes;
+  $("offline-title").textContent = navigator.onLine ? "EcoGPT can't be reached" : "You're offline";
+  $("offline-note").textContent = navigator.onLine ? "Your connection works, but ecogpt.com didn't answer. Try again in a moment." : "EcoGPT opens by itself when you're back.";
+  $("retry").disabled = false;
   $("offline").hidden = yes || !$("settings").hidden;
 });
 const leave = (to) => (open(false), eco.send("go", to));
 $("back").addEventListener("click", () => leave("back"));
 $("forward").addEventListener("click", () => leave("forward"));
-$("retry").addEventListener("click", () => eco.send("retry"));
+const retry = () => {
+  $("retry").disabled = true; // until the page has loaded, or has failed again
+  eco.send("retry");
+};
+$("retry").addEventListener("click", retry);
+addEventListener("online", () => online || retry());
 $("paraglide").addEventListener("click", () => eco.send("paraglide"));
 
 // ---- settings
@@ -43,7 +51,7 @@ addEventListener("keydown", (e) => e.key === "Escape" && !recording && open(fals
 addEventListener("focus", () => $("settings").hidden || refresh());
 
 const NOTES = {
-  speed: { fast: "The quickest model. Best for clicking around.", balanced: "A little slower, better at longer tasks.", smart: "The strongest model. Slowest, and costs the most." },
+  speed: { fast: "The cheapest model. A little quicker, and it makes more mistakes.", balanced: "Makes fewer mistakes than Fast. A little slower, and it costs more.", smart: "The strongest model, for hard tasks. Slowest, and costs the most." },
   ask: { risky: "It asks before it sends, buys, or deletes something.", never: "It sends, buys and deletes without asking. It still asks before it closes or quits something." },
   where: { pointer: "It moves your pointer. Move the mouse to take it back.", background: "You keep your pointer and go on working. Some apps ignore clicks they get this way." },
 };
@@ -83,6 +91,8 @@ async function refresh() {
   for (const el of [$("may"), $("may-title")]) el.hidden = !now.may;
   for (const s of all("[data-may]")) may(s, now.may?.[s.dataset.may]);
   $("talk-now").disabled = !now.mac;
+  $("talk-note").textContent = now.mac ? 'It listens until you say "goodbye". Say "stop" to interrupt.' : "Only on a Mac for now.";
+  $("voice-note").textContent = `What it answers with.${now.mac ? " Your Mac has more under Accessibility, Spoken Content." : ""}`;
 }
 document.fonts.ready.then(() => all(".pick").forEach(slide));
 new ResizeObserver(() => all(".pick").forEach(slide)).observe($("column"));
@@ -174,7 +184,7 @@ for (const el of all(".keys")) {
   el.addEventListener("keydown", async (e) => {
     if (recording !== el) return;
     e.preventDefault();
-    if (e.key === "Escape") return stopRecording();
+    if (e.key === "Escape") return e.stopPropagation(), stopRecording(); // or it closes the settings too
     const key = e.code === "Space" ? "Space" : e.code.match(/^(?:Key|Digit)(.)$/)?.[1] ?? e.code.match(/^F\d+$/)?.[0];
     if (!key) return;
     const held = [["Control", e.ctrlKey], ["Alt", e.altKey], [now.mac ? "Command" : "Super", e.metaKey], ["Shift", e.shiftKey]].filter(([, on]) => on).map(([k]) => k);
@@ -197,6 +207,7 @@ function company(id) {
   $("uses").textContent = id === "demo" ? "A practice run. It never clicks." : id === now.model ? `Now ${now.uses}` : "Pictures of your screen go there while Paraglide works.";
 }
 async function save() {
+  if ($("save-key").disabled) return; // Enter again, while it is being checked
   const input = $("key").firstElementChild;
   $("save-key").disabled = true;
   $("key-wrong").textContent = "";

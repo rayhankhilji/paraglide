@@ -1,5 +1,5 @@
 """Drive consent, confirmations and the Live provider are the brain's own
-settings (public #958). Only the app that started the brain, which presents
+settings. Only the app that started the brain, which presents
 the owner token it handed the brain, may loosen them; any other client (paraglide
 connect, the Rust clients, a remote client) can only make them stricter."""
 
@@ -19,7 +19,7 @@ from paraglide.server.session import LiveStartError, Session
 
 STRANGERS = [
     {},  # no proof: another local process or user
-    {"owner_token": APP_OWNER_TOKEN},  # the old raw token is no longer accepted
+    {"owner_token": APP_OWNER_TOKEN},  # the raw token is not a proof
     owner_fields("wrong-token-" + "0" * 32),
     {**owner_fields(), "owner_proof": "0" * 64},
     {"owner_nonce": "short", "owner_proof": owner_proof(APP_OWNER_TOKEN, OWNER_APP_ROLE, "short")},

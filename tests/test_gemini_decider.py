@@ -1,8 +1,8 @@
 """Gemini Decision models on Google's Decisions API (`--decider gemini-decision`).
 
 Request and reply shapes follow https://aistudio.google.com/docs/decisions-api
-(POST /v1beta/decisions). No real provider call in
-these tests: every request goes to a MockTransport. A malformed reply fails
+(POST /v1beta/decisions). No real provider call in these tests: every request
+goes to a MockTransport. A malformed reply fails
 closed (MalformedDecision: the safety gate asks); a busy or unreachable
 backend is a failed decider. No key, URL or reply body reaches a message.
 """
@@ -178,7 +178,7 @@ def test_registry_and_models():
     assert get_decider("gemini-decision:gemini-decision-1", cfg).model == "gemini-decision-1"
     with pytest.raises(ValueError):
         get_decider("gemini-decision:gemini-4-neon", cfg)
-    # Spelled like openai:gpt-6-luna (public #1564).
+    # Spelled like openai:gpt-6-luna.
     assert get_decider("gemini:gemini-decision-2", cfg).model == "gemini-decision-2"
     with pytest.raises(ValueError):
         get_decider("gemini:gemini-3.1-flash-lite", cfg)

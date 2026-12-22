@@ -324,7 +324,7 @@ public final class Executor {
             // can move between the chunks of one long `type`. Each key down
             // and each typed chunk first checks the bound target is still the
             // frontmost app; on a change nothing more is typed and held keys
-            // are let go. (Whole-display Drive acts on any app, as before.)
+            // are let go. (Whole-display Drive acts on any app.)
             // Keys go to the shared app's process, not the HID stream, so a
             // panel that takes keyboard focus while the app stays in front
             // (Spotlight, Alfred, the emoji picker) and system shortcuts
@@ -820,9 +820,9 @@ public final class Executor {
             case .app(let path):
                 // NSWorkspace's list of running apps catches up on the main
                 // run loop, after the launch completes: an app that was not
-                // running can be missing from it here. Keys then went to the
-                // app in front ("open calculator and add 2 and 2" typed into
-                // Finder, public benchmark). Its keys wait for it instead.
+                // running can be missing from it here. Its keys wait for it,
+                // or they would go to the app in front ("open calculator and
+                // add 2 and 2" typed into Finder).
                 if let pid = runningPID(path) {
                     lastPID = pid
                 } else {
@@ -1072,7 +1072,7 @@ public final class Executor {
         let deadline = Date().addingTimeInterval(frontmostWait)
         while true {
             if frontmostPID() == pid { return true }
-            if !(Date() < deadline) { return false }  // `<` only: see #1167
+            if !(Date() < deadline) { return false }  // `<` only: see Shortcuts.swift
             usleep(20_000)
         }
     }

@@ -191,8 +191,8 @@ def log_reason(line: str) -> None:
 
 
 def slow_local_hint(cfg, platform) -> str:
-    """What helps when a model on this computer timed out (public #1225): it is
-    usually slow on a large screenshot. "" for a hosted model."""
+    """What helps when a model on this computer timed out: it is usually
+    slow on a large screenshot. "" for a hosted model."""
     from ..safety.egress import is_local
 
     try:
@@ -236,7 +236,7 @@ def failure_message(result) -> str:
     elif result.status == "timeout":
         text = "Task exceeded its time limit"
     elif result.status == "stuck" and (result.error or "").startswith(REFUSED_STUCK):
-        # No model text in it: the reason only counts turns (public #1226).
+        # No model text in it: the reason only counts turns.
         text = (
             "Stopped: every planned line was refused for several turns, so nothing ran "
             "(for example a system shortcut, which Background and Private mode never send)"
@@ -289,7 +289,7 @@ class Session:
         self.ring = FrameRing(cfg.ring_size)
         self._validated_jpeg: tuple[bytes, int, int] | None = None
         # task_ids: the brain's counter, shared by every session (Hub), so an
-        # id is never reused after a reconnect (public #1039).
+        # id is never reused after a reconnect.
         self.tasks = TaskStore(next_id=task_ids)
         self.mode = "dry-run"
         self.modes = {"dry-run"}
@@ -313,8 +313,8 @@ class Session:
         self.current = None
         self.stopping = False
         self.stopped = set()
-        # Tasks whose last run ended on a question to the user (public #1164):
-        # MCP reports them as needing input, not completed.
+        # Tasks whose last run ended on a question to the user: MCP
+        # reports them as needing input, not completed.
         self.asked = set()
         self.state = {}
         self.state_t = 0.0  # monotonic time of the last client.state
@@ -342,7 +342,7 @@ class Session:
         self.display = 0
         self.live = None
         # Live start attempts so far: a late stop of an older Live reports its
-        # end only when no newer attempt came since (live_stop, public #1374).
+        # end only when no newer attempt came since (live_stop).
         self.live_starts = 0
         # Set from session.create: the app the client aims input at, if any.
         self.target_app = None
@@ -353,8 +353,8 @@ class Session:
         self.capture_mode = "screen"
         self.confirmations = getattr(cfg, "confirmations", True)
         # True when this session presented the owner token of the app that
-        # started the brain (Hub.is_owner, public #958). Only the owner may
-        # loosen the brain's own settings; others can only tighten them.
+        # started the brain (Hub.is_owner). Only the owner may loosen the
+        # brain's own settings; others can only tighten them.
         self.owner = False
         # (reason, brain time it was reported) while the client holds screen
         # frames because it cannot hide a password field or has no
@@ -512,7 +512,7 @@ class Session:
         capture = data.get("capture")
         if capture is not None and capture not in ("screen", "app"):
             raise ValueError("invalid capture")
-        # Clients from before capture modes limited capture to the target app.
+        # Clients without capture modes limit capture to the target app.
         # ("app" without a target app: the client captures nothing.)
         self.capture_mode = capture or ("app" if self.target_app else "screen")
         asked = data.get("confirmations")
@@ -533,7 +533,7 @@ class Session:
             provider=self.cfg.provider,
             decider=self.cfg.decider,
             # The app names every company these send data to in its disclosure,
-            # including for a brain it did not start (public #1250).
+            # including for a brain it did not start.
             stt=self.cfg.stt,
             # Speech-to-text runs on this Mac (whisper-local): the app says
             # "your voice stays on this Mac" only when its brain reports this.
@@ -553,7 +553,7 @@ class Session:
         for Codex, start its app-server now (shared, so a request that comes
         first waits for this start instead of a second one); for a hosted
         model, open the connection. Nothing about the screen is sent. Any
-        failure is left for the first request to report, as before."""
+        failure is left for the first request to report."""
         try:
             vendor = split_spec(self.cfg.provider)[0]
             if vendor in HOSTED_WARM_VENDORS:
@@ -660,7 +660,7 @@ class Session:
                     return
                 self.early = EarlyTranscriber(make_stt(self.cfg.stt, self.cfg), 24000)
             except Exception:
-                return  # a bad setting or STT: transcribe at release as before
+                return  # a bad setting or STT: transcribe at release
         self.early.feed(payload, self.audio)
 
     async def transcribe(self, pcm: bytes) -> str:
@@ -731,7 +731,7 @@ class Session:
                 fallback=True,
             )
         except SpeechOff:
-            # public #1220: a local planner sends no voice to a hosted service.
+            # A local planner sends no voice to a hosted service.
             await self.audio_error(
                 _fit("Pick a speech model in Settings > Voice.", "Voice is off. See Settings."),
                 "Your model runs on this computer, so push to talk does not send your voice to a hosted "
@@ -893,7 +893,7 @@ class Session:
             case "computer.command.results":
                 for r in d["results"]:
                     # A result without a command id answers nothing this
-                    # session sent: skip it, keep the others (public #1226).
+                    # session sent: skip it, keep the others.
                     current = getattr(self, "cmd_id", None)
                     if current is not None and isinstance(r, dict) and r.get("cmd_id") == current:
                         self.resolve(current, r)
@@ -995,9 +995,9 @@ class Session:
         """`describe` plus `outcome`, for MCP clients only (the app's
         task.updated schema stays as it is): how a finished task ended.
         "needs_input" when its last run ended on a question to the user (a
-        say line, public #1164): the caller should bring the question back,
-        not read the task as done. "completed", "stopped", and None while it
-        is active or queued. state, notes and task_id are unchanged."""
+        say line): the caller should bring the question back, not read the
+        task as done. "completed", "stopped", and None while it is active or
+        queued. state, notes and task_id are unchanged."""
         d = self.describe(t)
         d.pop("waiting", None)
         if d["state"] == "stopped":
@@ -1538,7 +1538,7 @@ class Session:
     async def task_crashed(self, t, exc: Exception) -> None:
         """An unexpected exception ended the task: name it instead of a bare "Task failed"."""
         message = f"Task failed: {error_text(exc)}"[:300]
-        if timed_out(type(exc).__name__):  # httpx ReadTimeout, ConnectTimeout... (public #1225)
+        if timed_out(type(exc).__name__):  # httpx ReadTimeout, ConnectTimeout...
             message = with_hint(message, slow_local_hint(self.cfg, getattr(self, "platform", None)))
         self.stopped.add(t.id)
         self.tasks.note(message, t.id)
@@ -1731,7 +1731,7 @@ class Session:
 
     # ------------------------------------------------------------- live mode
     def drive_consent(self, asked) -> bool:
-        """A client's drive_consent is a request (public #958): the app that
+        """A client's drive_consent is a request: the app that
         started the brain sets it, any other client gets Drive only when the
         brain's own config allows it, and every client can withhold it."""
         if asked is not True:
@@ -1749,7 +1749,7 @@ class Session:
             raise ValueError("invalid live provider")
         spec = provider or cfg.live_provider
         # The app that started the brain sends the user's Live choice; any
-        # other client picks only what the brain's config allows (#957/#958).
+        # other client picks only what the brain's config allows.
         if provider and not self.owner:
             try:
                 spec = egress.check("live provider", provider, cfg)
@@ -1761,7 +1761,7 @@ class Session:
             # Live streams the microphone to its model; "voice stays on this
             # Mac" (stt = whisper-local) rules that out, so refuse in code.
             # A speech model the brain runs itself does too, with that switch
-            # off: name the model then (#1237).
+            # off: name the model then.
             why = f"{cfg.stt} is in use on this Mac" if is_local(cfg.stt) else "Voice stays on this Mac is on"
             await self.emit(
                 "live.state",
@@ -1832,8 +1832,8 @@ class Session:
             await agent.close()
         finally:
             # A replacement may have started while the old backend was closing,
-            # and may even have stopped or been refused already (public #1374):
-            # then `self.live` is None again, but this old end is not news.
+            # and may even have stopped or been refused already: then
+            # `self.live` is None again, but this old end is not news.
             if notify and self.live is None and self.live_starts == starts:
                 detail = {"error": "live session closed"} if disconnected else {}
                 await self.emit("live.state", on=False, provider=agent.backend.name, **detail)
@@ -2065,8 +2065,8 @@ class Session:
             case "run_task":
                 args.pop("user", None)
                 # The caller names where frames go only within what the user
-                # configured (public #957): anything else is refused, never
-                # swapped for another backend.
+                # configured: anything else is refused, never swapped for
+                # another backend.
                 for kind in ("provider", "decider"):
                     if args.get(kind) is not None:
                         try:
@@ -2094,8 +2094,8 @@ class Session:
                     await self.label("Listening")
             case "decide":
                 # The newest frames go to the decider's model: the menu bar
-                # shows Thinking meanwhile, not idle (#108). A running task
-                # keeps its own label.
+                # shows Thinking meanwhile, not idle. A running task keeps its
+                # own label.
                 before = self.status
                 thinking = before == "Listening"
                 if thinking:

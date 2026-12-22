@@ -1,10 +1,12 @@
-# On a v* tag: build the downloads whose build scripts are in the tree, then
-# a DRAFT release with them, SHA256SUMS, an SBOM and build provenance
+# On a v* tag: build the downloads, then a DRAFT release with them, SHA256SUMS
+# and, once the repository is public, an SBOM and build provenance
 # attestations. Never publishes: a maintainer reads the draft and publishes it.
-#   Paraglide-macOS.dmg              scripts/build_dmg.sh, checked by scripts/check_dmg.sh
+#   EcoGPT.dmg                       desktop/packaging/dmg.sh, which also checks it
 #   Paraglide-linux-x86_64.AppImage  clients/linux/packaging/build-appimage.sh
 #   Paraglide-windows-x64.msi        clients/windows/packaging/build-msi.ps1 (bundles the
 #                                   pinned python.org embeddable Python, signed by the PSF)
+# `make ecogpt-release` makes the same EcoGPT.dmg on a Mac, without this
+# workflow. A version it already published is left alone here.
 # The DMG is ad-hoc signed and not notarized until five secrets exist in the
 # `release` environment: MACOS_CERT_P12 (base64 of the Developer ID
 # Application .p12), MACOS_CERT_PASSWORD, NOTARY_KEY (the App Store Connect
@@ -31,12 +33,13 @@ env:
 jobs:
   # A tag must name the version the tree says (pyproject.toml, which
   # tests/test_version.py ties to every other copy). Otherwise the MSI takes
-  # the tag's version while the app and the brain report the old one, and the
-  # Mac updater keeps offering the release it is already running.
+  # the tag's version while the app and the brain report the old one.
   version:
     name: version
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      build: ${{ steps.published.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -48,10 +51,24 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match pyproject.toml ($want): bump the version files before tagging"
             exit 1
           fi
+      # Publishing a draft creates its tag, which starts this workflow.
+      - name: Is this version already published?
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            echo "::notice::$GITHUB_REF_NAME is already published: nothing to build"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
 
   dmg:
     name: dmg
     needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: macos-latest
     timeout-minutes: 90
     # The signing and notary secrets live in this environment only (Settings,
@@ -91,13 +108,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
-      - name: Is the DMG build in this tree?
-        id: has
-        run: |
-          if [ -x scripts/build_dmg.sh ]; then echo "dmg=true" >> "$GITHUB_OUTPUT"
-          else echo "dmg=false" >> "$GITHUB_OUTPUT"; echo "::notice::no scripts/build_dmg.sh: no DMG in this release"; fi
+      - name: uv, which fetches the app's own Python
+        run: python -m pip install --disable-pip-version-check uv==0.11.32
       - name: Signing certificate into a temporary keychain
-        if: steps.has.outputs.dmg == 'true' && env.HAS_SIGNING == 'true'
+        if: env.HAS_SIGNING == 'true'
         env:
           CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
@@ -127,34 +141,31 @@ jobs:
           echo "signing as: $SIGN_ID"
           echo "PARAGLIDE_SIGN_ID=$SIGN_ID" >> "$GITHUB_ENV"
       - name: Notary key file
-        if: steps.has.outputs.dmg == 'true' && env.HAS_SIGNING == 'true' && env.HAS_NOTARY == 'true'
+        if: env.HAS_SIGNING == 'true' && env.HAS_NOTARY == 'true'
         env:
           NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
         run: |
           umask 077
           printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
           echo "PARAGLIDE_NOTARY_KEY=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
-      - name: Build Paraglide.dmg (ad-hoc unless signing secrets exist)
-        if: steps.has.outputs.dmg == 'true'
+      - name: Build and check EcoGPT.dmg (ad hoc unless signing secrets exist)
         # PARAGLIDE_SIGN_ID comes from the keychain step, which runs only with the
-        # signing secrets; without it build_dmg.sh signs ad hoc.
+        # signing secrets; without it dmg.sh signs ad hoc.
         env:
           PARAGLIDE_NOTARY_KEY_ID: ${{ env.HAS_NOTARY == 'true' && secrets.NOTARY_KEY_ID || '' }}
           PARAGLIDE_NOTARY_ISSUER: ${{ env.HAS_NOTARY == 'true' && secrets.NOTARY_ISSUER || '' }}
-        run: scripts/build_dmg.sh
-      - name: Mount it and prove the app runs its bundled brain
-        if: steps.has.outputs.dmg == 'true'
-        run: scripts/check_dmg.sh
-      - name: Release name
-        if: steps.has.outputs.dmg == 'true'
-        run: |
-          mkdir -p out
-          cp dist/Paraglide.dmg out/Paraglide-macOS.dmg
+        run: desktop/packaging/dmg.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        if: steps.has.outputs.dmg == 'true'
         with:
           name: release-dmg
-          path: out/Paraglide-macOS.dmg
+          path: desktop/dist/EcoGPT.dmg
+          if-no-files-found: error
+          retention-days: 7
+      # How to open it, which depends on how it was signed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: notes
+          path: desktop/dist/notes.md
           if-no-files-found: error
           retention-days: 7
       - name: Remove the keychain and key
@@ -166,6 +177,7 @@ jobs:
   appimage:
     name: appimage
     needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -207,6 +219,7 @@ jobs:
   msi:
     name: msi
     needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -230,7 +243,7 @@ jobs:
           $version = $Matches[1]
           clients/windows/packaging/build-msi.ps1 -HostPython python -Version $version
           # What the package ships: launchers, Start menu entry, PATH, setup
-          # pages (the v0.2.0 MSI had none of the first or the last two).
+          # pages.
           python -I scripts/ci/check_msi.py tables "clients/windows/packaging/out/Paraglide-$version-x64.msi"
           if ($LASTEXITCODE -ne 0) { throw "the MSI is incomplete (see above)" }
           # Install it on this runner, check what a user sees, and remove it.
@@ -247,7 +260,7 @@ jobs:
   release:
     name: draft-release
     needs: [version, dmg, appimage, msi]
-    if: ${{ !cancelled() && !failure() }}
+    if: ${{ !cancelled() && !failure() && needs.version.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -265,22 +278,23 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
-      - name: Homebrew cask with this version and the DMG's SHA-256 (when the cask is in the tree)
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: notes
+          path: notes
+      - name: Homebrew cask with this version, this repository and the DMG's SHA-256
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          mkdir -p dist
-          if [ -f packaging/homebrew/paraglide.rb ] && [ -f dist/Paraglide-macOS.dmg ]; then
-            sum="$(sha256sum dist/Paraglide-macOS.dmg | cut -d' ' -f1)"
-            python3 scripts/ci/fill_cask.py packaging/homebrew/paraglide.rb "${TAG#v}" "$sum" dist/paraglide.rb
-            echo "Homebrew cask: paraglide.rb, version ${TAG#v}, sha256 $sum (copy it to the tap)" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::notice::no packaging/homebrew/paraglide.rb or no DMG: no cask in this release"
-          fi
+          sum="$(sha256sum dist/EcoGPT.dmg | cut -d' ' -f1)"
+          python3 scripts/ci/fill_cask.py packaging/homebrew/ecogpt.rb "${TAG#v}" "$sum" dist/ecogpt.rb "$GITHUB_REPOSITORY"
+          echo "Homebrew cask: ecogpt.rb, version ${TAG#v}, sha256 $sum (copy it to the tap)" >> "$GITHUB_STEP_SUMMARY"
+      # GitHub has the dependency graph and attestations for public repositories only.
       - name: SBOM (SPDX, from the dependency graph)
+        if: ${{ !github.event.repository.private }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --jq .sbom > dist/paraglide-sbom.spdx.json
+        run: gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --jq .sbom > dist/ecogpt-sbom.spdx.json
       - name: SHA256SUMS
         working-directory: dist
         run: |
@@ -292,6 +306,7 @@ jobs:
       - name: Only release files in dist/
         run: python3 scripts/ci/release_files.py dist
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        if: ${{ !github.event.repository.private }}
         with:
           subject-path: dist/*
       - name: Draft release (never published here)
@@ -305,6 +320,6 @@ jobs:
             true)
               gh release upload "$TAG" dist/* --clobber
               ;;
-            none) gh release create "$TAG" dist/* --draft --verify-tag --generate-notes --title "Paraglide $TAG" ;;
+            none) gh release create "$TAG" dist/* --draft --verify-tag --notes-file notes/notes.md --generate-notes --title "EcoGPT ${TAG#v}" ;;
             *) echo "::error::$TAG is already published; not uploading"; exit 1 ;;
           esac

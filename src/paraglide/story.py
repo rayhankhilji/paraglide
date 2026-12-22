@@ -97,7 +97,7 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     text = tell(Path(argv[0]), int(argv[1]) if len(argv) > 1 else LATEST)
-    print(text or "Nothing recorded yet.")
+    print(text or "Nothing recorded yet. In EcoGPT, turn on Settings > Detailed log, then run a task.")
     return 0 if text else 1
 
 

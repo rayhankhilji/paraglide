@@ -29,7 +29,7 @@ def test_pc_prompts_use_ctrl_shortcuts(platform):
         assert mac not in p, mac
     for pc in ("ctrl+l", "ctrl+t", "alt+tab", "ctrl+shift+t", "ctrl+o", "ctrl is the shortcut key"):
         assert pc in p, pc
-    # Other parts of the prompt are unchanged.
+    # The rest of the prompt is the same on every platform.
     assert "Never send, delete, buy, post or submit" in p
     guide = system_prompt(platform=platform, guide=True)
     assert "their Mac" not in guide and "computer" in guide
@@ -41,7 +41,7 @@ def test_macos_prompt_and_the_fallback_to_the_brains_own_os(monkeypatch):
     assert system_prompt(guide=True, platform="macos") == GUIDE_PROMPT
     with pytest.raises(ValueError):
         system_prompt(platform="amiga")
-    # No platform named (older clients): the brain's own OS, as before.
+    # No platform named (older clients): the brain's own OS.
     monkeypatch.setattr(platforms, "sys", SimpleNamespace(platform="darwin"))
     assert system_prompt() == mac
     monkeypatch.setattr(platforms, "sys", SimpleNamespace(platform="win32"))

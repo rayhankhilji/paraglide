@@ -91,7 +91,7 @@ def test_insert_types_through_the_gate_in_dry_run():
     job, line = asyncio.run(run(focus=True))
     assert job == [line + " (ok)"]
     # With no focus report the spaces could press a focused button, so the
-    # gate would ask (tests/test_gate_round3.py, F4).
+    # gate would ask (tests/test_gate_focus_and_spoofing.py, F4).
     job, line = asyncio.run(run(focus=False))
     assert job == [line + " (ok, would ask user)"]
 

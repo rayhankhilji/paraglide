@@ -2,9 +2,8 @@
 //! root window, Private-mode capture from the target's own window pixmaps
 //! (Composite), XTest input for drive mode and the XInput2 monitor.
 //!
-//! Never run on real Linux by its author: built and cross-checked from macOS
-//! (`cargo check --target x86_64-unknown-linux-gnu`); the Xvfb end-to-end test
-//! (`clients/linux/scripts/e2e.sh`) exercises it on a Linux runner.
+//! Exercised on a Linux runner by the Xvfb end-to-end test
+//! (`clients/linux/scripts/e2e.sh`), not yet on a real desktop.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

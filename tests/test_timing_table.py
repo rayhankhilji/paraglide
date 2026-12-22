@@ -1,10 +1,10 @@
 """The timing table has to line up whatever the command contains.
 
-Every column is padded to a fixed width, and that width was counted in
-characters. A CJK command (`点击 发送`) is twice as wide as it is long, so its
-row pushed the numbers to the right and they sat under the wrong heading: the
-reader takes the dispatch time for the inference time. Wide characters are
-counted in columns now, and a long command is cut by columns, not characters.
+Every column is padded to a fixed width. A CJK command (`点击 发送`) is twice as
+wide as it is long: padded by characters, its row pushes the numbers to the
+right, under the wrong heading, and the reader takes the dispatch time for the
+inference time. So wide characters are counted in columns, and a long command
+is cut by columns too.
 """
 
 from __future__ import annotations

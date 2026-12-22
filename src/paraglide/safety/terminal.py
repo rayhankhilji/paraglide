@@ -18,7 +18,7 @@ _MAX_DRAIN = 65536
 def discard_typeahead(stream=None) -> None:
     """Discard the keys waiting in the terminal input buffer of `stream`
     (stdin by default). Does nothing when it is not a terminal: piped input
-    is read as before. Raises when the flush fails, so the caller can refuse
+    is left as it is. Raises when the flush fails, so the caller can refuse
     instead of reading keys that may have been typed before the prompt."""
     stream = sys.stdin if stream is None else stream
     if stream is None or not stream.isatty():

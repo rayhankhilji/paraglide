@@ -1,21 +1,21 @@
-"""Fourth review of the safety gate (on #73 at 63fd16b4), each
-reproduced with the fake planner and a fake decider scoring every action
-low. No real model is called.
+"""Typed Tabs, a held mouse and report ids in the safety gate, each case
+replayed with the fake planner and a fake decider scoring every action low. No
+real model is called.
 
-N1 A Tab typed on one line, then Space, Return or spaced text on the next,
-   pressed the next control: the planned focus stayed on the field.
-N2 A run that ended with the mouse held let go wherever the pointer was.
-N3 after_cmd was not capped at the commands the session sent.
-Rust clients report text fields as "field": a click on one left focus unknown.
-"orders" alone asked on every Orders nav link.
-"SUBMİT" (Turkish dotted İ) stopped matching once text was casefolded.
+N1 A Tab typed on one line moves focus, so Space, Return or spaced text on the
+   next asks: the planned focus does not stay on the field.
+N2 A run that ends with the mouse held lets go where the button went down.
+N3 after_cmd counts only up to the commands the session sent.
+Rust clients report text fields as "field": a click on one names the focus.
+"orders" alone does not ask, or every Orders nav link would.
+"SUBMİT" (Turkish dotted İ) matches although casefolding changes it.
 """
 
 import pytest
 
 from paraglide.decide.local import risky
 
-from test_gate_round3 import DELETE, FIELD, REPORT, SEARCH, el, lag, run
+from test_gate_focus_and_spoofing import DELETE, FIELD, REPORT, SEARCH, el, lag, run
 
 UNKNOWN = "(the focused element is unknown)"
 
@@ -69,7 +69,7 @@ def test_a_run_ending_with_the_mouse_held_lets_go_where_it_went_down(monkeypatch
 
 
 def test_a_repeat_guarded_run_still_lets_go_where_the_mouse_went_down(monkeypatch):
-    # #86's repeat guard skips the third copy of a turn and ends the run as
+    # The repeat guard skips the third copy of a turn and ends the run as
     # stuck; it skips only MUTATING verbs, so the let-go lines still run.
     turns = [SCRIPT_HELD] + ["press a\n"] * 3
     ran, asked = run(monkeypatch, [REPORT, DELETE], turns, step_done=0.0)
@@ -112,7 +112,7 @@ def test_a_click_on_a_rust_text_field_names_the_focus(monkeypatch, role):
     ran, asked = run(monkeypatch, [search], ['click 10 54\ntype "Bob Smith"\npress return\ndone "x"\n'])
     assert asked == [f'press return (the focused element is {role} "Search", where Return may send)'], asked
     # A form field: the focus is named too (not unknown), and Return into it
-    # may submit, so it asks whatever the score (dev #353).
+    # may submit, so it asks whatever the score.
     name = el(3, role, "Name", 2, 50, w=60)
     ran, asked = run(monkeypatch, [name], ['click 10 54\ntype "Bob Smith"\npress return\ndone "x"\n'])
     assert asked == [f'press return (the focused element is {role} "Name", where Return may send)'], asked

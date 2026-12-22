@@ -15,11 +15,9 @@ MAX_STEPS = 40
 
 
 class RoutineError(ValueError):
-    """A routine this build cannot replay, naming the entry and the reason.
-
-    A ValueError, as before, so a caller that already refuses one still does;
-    the message says which routine and which part of it.
-    """
+    """A routine this build cannot replay. The message names the routine and
+    the part of it. A ValueError, so a caller can refuse one without knowing
+    this type."""
 
 
 def _public_line(value: Any, limit: int) -> bool:

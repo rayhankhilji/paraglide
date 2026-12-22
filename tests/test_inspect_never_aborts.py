@@ -1,11 +1,9 @@
-"""`inspect` never aborts the turn (public #938).
+"""`inspect` never aborts the turn.
 
-Background, Calculator: turn 2 began with `inspect 250 120 88 60` then
-`done "..."`. The screen had changed since the turn's frame (more than 1.5 s
-earlier), so the stale-target check meant for clicks failed the inspect with
-`stale_target`, the brain counted it as a rejected command, interrupted the
-turn and dropped the `done`. The model then typed the calculation again and
-the run ended at max_turns with a corrupted result.
+The model writes `inspect 250 120 88 60`, then `done "..."`, and the screen has
+changed since the turn's frame. If the stale-target check meant for clicks
+failed the inspect, the brain would count a rejected command, interrupt the
+turn and drop the `done`; the model then repeats work it had finished.
 
 `inspect` posts no input and crops its zoom from the turn's own frame, so a
 changed screen cannot make it act on the wrong thing: it is not stale-checked,
@@ -35,8 +33,8 @@ def jpeg(color: str) -> bytes:
 def test_a_changed_screen_does_not_make_inspect_stale():
     old = Frame(jpeg("white"), 400, 300, 3.312, seq=5)
     new = Frame(jpeg("black"), 400, 300, 5.531, seq=6)
-    now = 6.015  # the #938 timings: dispatched 2.7 s after the turn's frame
-    # The same frames make a click stale: the setup is the #938 case.
+    now = 6.015  # dispatched 2.7 s after the turn's frame
+    # The same frames make a click stale, so the check itself is on.
     assert stale(parse_line("click 250 120"), old, new, now)
     assert not stale(parse_line("inspect 250 120 88 60"), old, new, now)
 

@@ -4,9 +4,9 @@ import Testing
 @testable import ParaglideClient
 @testable import ParaglideCore
 
-/// Drawing on screen, client side. Offline: no capture, no
-/// shown windows, no real screen reads (the window and password-field lookup
-/// is a fake), nothing posted.
+/// Drawing on screen, client side. Offline: no capture, no shown windows, no
+/// real screen reads (the window and password-field lookup is a fake), nothing
+/// posted.
 @MainActor @Suite struct DrawClientTests {
     let m = Mapping(shotW: 1000, shotH: 500, display: DisplayGeometry(id: 1, x: 100, y: 50, widthPt: 500, heightPt: 250, scale: 2))
 

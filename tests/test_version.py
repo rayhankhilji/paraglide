@@ -4,6 +4,7 @@ reports the wrong version (paraglide --version, the MSI, the Mac updater)."""
 
 from __future__ import annotations
 
+import json
 import plistlib
 import re
 import tomllib
@@ -52,6 +53,13 @@ def test_the_mac_app_shows_it_in_settings():
     # The hello's client name carries MAJOR.MINOR only.
     major_minor = ".".join(VERSION.split(".")[:2])
     assert re.findall(r'public static let clientName = "Paraglide\.app/([^"]+)"', text) == [major_minor]
+
+
+def test_the_desktop_app_carries_it():
+    desktop = ROOT / "desktop"
+    lock = json.loads((desktop / "package-lock.json").read_text(encoding="utf-8"))
+    package = json.loads((desktop / "package.json").read_text(encoding="utf-8"))
+    assert [package["version"], lock["version"], lock["packages"][""]["version"]] == [VERSION] * 3
 
 
 def test_the_msi_build_defaults_to_it():

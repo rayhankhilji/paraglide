@@ -1,13 +1,10 @@
 """Background mode: a refused first step is feedback, not the end of the task.
 
-Reported from the public repo: in Background mode (the app's default) the
-planner's habit of opening Spotlight first (`press cmd+space`) came back from
-the client as `no_target_app`, and the task stopped on step 1. Now the app
-client's prompt says `open "Name"` instead of Spotlight, Background mode is
-explained every turn, and a client refusal that posted nothing goes back to
-the planner as feedback (twice in a row at most). Drive mode, safety denials
-and unknown errors still stop the task. System shortcuts such as cmd+space are
-now refused in the brain before they reach the client (test_issue86_background_done),
+The app client's prompt says `open "Name"` instead of Spotlight, Background
+mode is explained every turn, and a client refusal that posted nothing goes
+back to the planner as feedback (twice in a row at most). Drive mode, safety
+denials and unknown errors stop the task. System shortcuts such as cmd+space
+are refused in the brain before they reach the client (test_background_done),
 so these tests use another line the client refuses.
 
 No TCP, model or OS input: real WebSocket frames against a fake planner.
@@ -75,7 +72,7 @@ def test_no_target_app_in_background_is_feedback_and_the_planner_recovers(monkey
 
     asyncio.run(run())
     system, context = seen[0]
-    # The app client's prompt offers open "Name" and no longer sends the model to Spotlight.
+    # The app client's prompt offers open "Name" and does not send the model to Spotlight.
     assert 'open "Name"' in system and "cmd+space opens Spotlight" not in system
     assert BACKGROUND_HINT in context
     # The second turn was told what happened and what to do instead.
@@ -84,7 +81,7 @@ def test_no_target_app_in_background_is_feedback_and_the_planner_recovers(monkey
 
 
 def test_background_focus_refusal_reaches_the_planner_with_its_reason(monkeypatch):
-    # #747: the Windows and Linux clients refuse a focus line (or a press on a
+    # The Windows and Linux clients refuse a focus line (or a press on a
     # text field) in Background mode, since focusing would pull the app to the
     # front (clients/core/tests/session_fake.rs checks which lines). Nothing was
     # posted; the brain routes on the error, not the line, so the planner is
@@ -150,7 +147,7 @@ def test_refusals_in_a_row_are_capped(monkeypatch):
     as_brain_host(monkeypatch, "macos")
     seen = []
     # A different line each turn: the same line three times in a row is the
-    # repeat guard's to stop (#107), not the refusal cap's.
+    # repeat guard's to stop, not the refusal cap's.
     planner(monkeypatch, [[f"press cmd+{k}"] for k in "lkjhg"], seen)
 
     async def run():
@@ -278,7 +275,7 @@ def test_recoverable_table_and_prompts():
         assert recoverable("no_target_app", mode) is None
     for error in ("stale_target", "open_failed", "", None, "deny"):
         assert recoverable(error, "background") is None
-    # The terminal runner has no open command: its prompt is unchanged.
+    # The terminal runner has no open command: its prompt offers Spotlight.
     assert "cmd+space opens Spotlight" in system_prompt(platform="macos")
     app = system_prompt(platform="macos", app_client=True)
     assert "Spotlight (cmd+space)" in app and "cmd+tab switches apps" not in app
@@ -300,8 +297,8 @@ async def run_tasks(ws, s, texts, via="user"):
 
 
 def test_a_follow_up_task_sees_what_was_asked_and_done_before(monkeypatch):
-    """Demo parity: "Write me a haiku about that game" after a game task, or
-    "make the title bigger" after writing it, needs the earlier requests.
+    """After a game task, "write me a haiku about that game" needs the
+    earlier requests, and so does "make the title bigger" after that.
     Only while Memory is on; fenced, labelled untrusted, never in the run log."""
     as_brain_host(monkeypatch, "macos")
     seen = []
@@ -409,8 +406,8 @@ def test_only_tasks_the_user_started_are_called_the_users(monkeypatch):
 
 
 def test_copy_sends_the_region_of_the_frame_as_a_picture(monkeypatch):
-    """Demo parity: "take a screenshot of just the board": `copy X Y W H`
-    carries the region of the frame the model saw, as a PNG, to the client."""
+    """For "take a screenshot of just the board", `copy X Y W H` carries the
+    region of the frame the model saw, as a PNG, to the client."""
     as_brain_host(monkeypatch, "macos")
     seen = []
     planner(monkeypatch, [["copy 10 20 50 40", 'done "copied the board"']], seen)

@@ -2,9 +2,9 @@ import ParaglideCore
 import Testing
 @testable import ParaglideApp
 
-/// Regression (#759): onboarding's Configure manually list was its own
-/// hard-coded copy and left out DeepSeek, so a built-in key provider could not
-/// be set up there and its key and model fields never showed.
+/// Onboarding's Configure manually list offers every built-in key provider. A
+/// hard-coded copy of the list can leave one out (DeepSeek, once), and its key
+/// and model fields then never show.
 
 @MainActor
 @Test func everyKeyProviderCanBeConfiguredManuallyInOnboarding() {

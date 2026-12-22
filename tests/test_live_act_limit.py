@@ -1,5 +1,5 @@
 """A Live act call over the line limit is refused whole: it never runs a prefix
-and then reports success. Contributed by jiangjiangshishi123 (public #1118)."""
+and then reports success."""
 
 import asyncio
 from contextlib import contextmanager
@@ -41,7 +41,7 @@ def test_the_limit_is_twelve_and_the_model_is_told():
 @pytest.mark.parametrize("multiline", [False, True])
 @pytest.mark.parametrize("count", [13, 20])
 def test_oversized_act_is_refused_before_any_line_is_sent(count, multiline):
-    # Condition 1: no turn taken, no target looked up, nothing reaches the screen.
+    # No turn taken, no target looked up, nothing reaches the screen.
     agent, act, turns, resolve = recording_agent()
     lines = ["press tab"] * count
     result = asyncio.run(agent.tool_act("\n\n".join(lines) if multiline else lines))
@@ -53,7 +53,7 @@ def test_oversized_act_is_refused_before_any_line_is_sent(count, multiline):
 
 @pytest.mark.parametrize("count", [13, 20])
 def test_oversized_act_refusal_says_how_many_lines_are_allowed(count):
-    # Condition 2: the refusal names the limit, not the size of the request.
+    # The refusal names the limit, not the size of the request.
     agent, _act, _turns, _resolve = recording_agent()
     result = asyncio.run(agent.tool_act(["press tab"] * count))
     assert result["error"] == f"act accepts at most {ACT_LINE_LIMIT} lines. No lines ran."

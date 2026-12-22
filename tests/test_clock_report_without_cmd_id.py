@@ -1,12 +1,11 @@
-"""public #1226: "Task failed: KeyError: 'cmd_id'" on Windows with Gemini.
+"""A line without a command id has no clocks to report.
 
 A line the brain refuses before it gets a command id (in Background mode a
 system shortcut such as `press win+r`, which a planner may write for "open
-Notepad") still gets an app-response watcher outside dry-run. Once the screen
-changed, report_updates re-sent its clock and indexed timing.extra["cmd_id"],
-which a refused line never has, and the task crashed. Such a line is now not
-reported (the client never ran it). A results message with an entry that has
-no cmd_id is skipped entry by entry instead of rejecting the whole batch.
+Notepad") still gets an app-response watcher outside dry-run. When the screen
+changes, report_updates re-sends its clock and must skip it: the client never
+ran it, and timing.extra has no cmd_id. A results message with an entry that
+has no cmd_id is skipped entry by entry instead of rejecting the whole batch.
 
 No TCP, model or OS input: real WebSocket frames against a fake planner.
 """

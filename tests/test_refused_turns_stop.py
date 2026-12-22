@@ -1,14 +1,11 @@
-"""public #1226 (reported by @PrathameshKulkarni2k4): on Windows, Background
-mode bound to Notepad planned its steps, then stopped with "max_turns:
-Stopped after 6 turns without finishing", raising max_turns changed nothing,
-and the client printed no command results.
+"""A run whose every line is refused stops as stuck, and says nothing ran.
 
 A planner that opens Notepad with `press win+r` writes a system shortcut,
 which Background mode refuses in the brain: the line and the rest of its turn
-never reach the client. A refused line was never recorded as an action, so the
-repeat guard saw an empty turn every time and the run used up every turn. Now
-a run whose every line was refused for REFUSED_TURNS_LIMIT turns in a row
-stops as stuck, with a reason that says nothing ran.
+never reach the client. A refused line is not recorded as an action, so the
+repeat guard sees an empty turn every time and the run would use up every
+turn, whatever max_turns is. After REFUSED_TURNS_LIMIT such turns in a row it
+stops.
 
 No TCP, model or OS input: real WebSocket frames against a fake planner.
 """

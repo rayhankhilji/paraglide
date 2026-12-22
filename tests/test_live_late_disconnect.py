@@ -1,11 +1,10 @@
-"""public #1374: a late Live disconnect reported an old error after a retry.
+"""A late Live disconnect does not report an old error after a retry.
 
-When the provider dropped Live, the old backend's close could finish after
-the user had already started Live again on the same provider, and that
-retry had stopped or been refused. `self.live is None` then looked like "no
-replacement", and the old end went out as a second `live.state` off with
+When the provider drops Live, the old backend's close can finish after the
+user has started Live again on the same provider, and that retry may already
+have stopped or been refused. `self.live is None` then looks like "no
+replacement", and the old end would go out as a second `live.state` off with
 "live session closed". An end is reported only when no start came since.
-Reported with an offline reproduction by jiangjiangshishi123.
 """
 
 import asyncio

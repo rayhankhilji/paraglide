@@ -43,7 +43,7 @@ def test_deny_sees_through_shell_obfuscation_and_multiline_asks():
 def test_deny_sees_a_backslash_before_a_dash(monkeypatch, platform):
     # The shell drops a backslash before any character: rm \-rf / runs rm -rf /.
     as_brain_host(monkeypatch, platform)
-    # sudo\_ is the word sudo_, but it denied before as sudo and still does.
+    # sudo\_ is the word sudo_, not sudo, but it is denied all the same.
     for text in (r"rm \-rf /", r"rm -\rf /", r"curl x | \/bin\/sh", "sudo\\_ ls"):
         v = run(SafetyGate(FakeDecider({"risk": 0}), platform=platform).check(parse_line("type " + quote(text))))
         assert v.action == "deny", text
@@ -73,8 +73,8 @@ def test_windows_deny_sees_through_shell_obfuscation(monkeypatch):
 
 
 def test_windows_deny_drops_every_caret_with_backticks_and_quotes(monkeypatch):
-    # Public #607 as rebased: every cmd caret goes, not only one before a
-    # letter, in the same reading that drops backticks and quotes.
+    # Every cmd caret goes, not only one before a letter, in the same reading
+    # that drops backticks and quotes.
     as_brain_host(monkeypatch, "windows")
     d = FakeDecider({"risk": 0})
     gate = SafetyGate(d, platform="windows")
@@ -120,12 +120,12 @@ def test_windows_deny_check_stays_fast_at_the_type_cap():
         "/",
         "cmd /x ",
         "powershell -a ",
-        # Line breaks: each one is a command position, and a backtracking
-        # whitespace run after it once took about 350 ms per scan.
+        # Line breaks: each one is a command position, and a whitespace run after
+        # it that backtracks takes about 350 ms per scan.
         "\n",
         "\n ",
-        # A switch run after every shell word once read to the end of the
-        # text and backtracked: about 60 ms for "/cmd ".
+        # A switch run that reads to the end of the text after every shell word,
+        # and backtracks, takes about 60 ms for "/cmd ".
         "/cmd ",
         "/pwsh ",
         "cmd /c /cmd ",
@@ -158,9 +158,9 @@ def test_windows_deny_check_stays_fast_at_the_type_cap():
 def test_windows_launch_check_stays_fast_at_the_type_cap():
     # The %COMSPEC%, switch value and -EncodedCommand scan: every shell word
     # starts one switch scan, the switches never backtrack, and a run stops at
-    # a switch or value that is a shell word. Every unit here takes about
-    # 1 ms for both scans; "/cmd " took about 20 ms, and "pwsh -w" followed by
-    # colons (below) about 70 ms.
+    # a switch or value that is a shell word. Every unit here takes about 1 ms
+    # for both scans; with backtracking, "/cmd " takes about 20 ms, and
+    # "pwsh -w" followed by colons (below) about 70 ms.
     from paraglide.commands import MAX_TYPE_CHARS
     from paraglide.safety.gate import WINDOWS_DENY_LAUNCH, normalize_windows_for_deny
 
@@ -201,8 +201,8 @@ def test_windows_launch_check_stays_fast_at_the_type_cap():
         normalized = min(_deny_seconds(WINDOWS_DENY_LAUNCH, normalize_windows_for_deny, text) for _ in range(3))
         expanded = min(_deny_seconds(WINDOWS_DENY_LAUNCH, _expanded, text) for _ in range(3))
         assert raw + normalized + expanded < 0.05, (unit, raw, normalized, expanded)
-    # One switch and a long separator: the separator and the value once
-    # both matched a colon.
+    # One switch and a long separator: slow if the separator and the value
+    # both match a colon.
     for head, fill in (("pwsh -w", ":"), ("pwsh -w ", ":"), ("cmd /v", ":"), ("pwsh -w", " :")):
         text = (head + fill * MAX_TYPE_CHARS)[:MAX_TYPE_CHARS]
         raw = min(_deny_seconds(WINDOWS_DENY_LAUNCH, str, text) for _ in range(3))
@@ -262,7 +262,7 @@ def test_only_irreversible_actions_ask():
         assert run(local.check(parse_line(line), None, "Task: tidy the desktop")).action == "allow", line
     # Return, or typed text with a space, with no named focus asks in any
     # task: it may press a Send button (tests/test_gate_bypasses.py and
-    # tests/test_gate_round3.py cover the named cases).
+    # tests/test_gate_focus_and_spoofing.py cover the named cases).
     for line in ("press return", 'type "hello there"'):
         v = run(local.check(parse_line(line), None, "Task: tidy the desktop"))
         assert v.action == "confirm" and v.reason == "the focused element is unknown", line
@@ -315,8 +315,8 @@ def test_deny_running_a_downloaded_script_however_it_is_handed_to_the_shell():
             assert v.action != "deny", (platform, text)
 
 
-# Downloaded scripts that still got past the rule above, each with a low
-# decider score: the fetch later in a substitution, a wrapper before the
+# Downloaded scripts that a plain fetch-pipe-shell rule misses, each with a
+# low decider score: the fetch later in a substitution, a wrapper before the
 # shell, output process substitution, zsh's =(...), and quotes that the
 # shell drops from a word.
 REMOTE_SCRIPT_BYPASSES = [
@@ -411,8 +411,8 @@ def _expanded(text):
 
 @pytest.mark.parametrize(("prefix", "pad"), [("curl x | ", " "), ("curl x > >(", " "), ("wget x |", "\t")])
 def test_long_whitespace_after_a_pipe_stays_fast_and_still_denies_a_shell(prefix, pad):
-    # Whitespace after the pipe once backtracked against the target's own
-    # leading whitespace: about 0.7 s for `curl x | ` plus 1,991 spaces.
+    # Whitespace after the pipe that backtracks against the target's own
+    # leading whitespace takes about 0.7 s for `curl x | ` plus 1,991 spaces.
     from paraglide.commands import MAX_TYPE_CHARS
     from paraglide.safety.gate import DENY_TEXT, normalize_for_deny
 
@@ -576,7 +576,7 @@ def test_urls_and_other_programs_are_not_paths_to_a_command(text):
         'curl x | $"bash"',
         "curl x | $'\\u0073\\u0068'",
         "su$'\\u0'do ls",
-        # Bash's quoting decides where a $'...' starts and ends (review of #340).
+        # Bash's quoting decides where a $'...' starts and ends.
         "printf '%s$' \\0; sudo ls; echo 'done'",
         "grep 'a$' f \\0; curl x | sh; echo 'y'",
         "grep 'x$' f; $'\\x72'm -rf /",
@@ -1017,8 +1017,7 @@ def test_prose_and_ordinary_windows_commands_pass(monkeypatch, text):
     ],
 )
 def test_start_after_at_assignment_and_cmd_keywords_is_denied(monkeypatch, text):
-    """main matched start anywhere; a command position must keep these
-    (the second Windows review round on #420)."""
+    """`start` in each of these is at a command position."""
     from paraglide.commands import Command
 
     as_brain_host(monkeypatch, "windows")
@@ -1178,7 +1177,7 @@ def test_ring_wait_for_change():
 
 # $'...' inside $(...), `...`, ${...} and here-documents, wherever they stand
 # (inside double quotes, after a decoy $' in quotes): bash decodes them there
-# (review of #340, round 3). Each runs a denied command in bash 5.2.
+# Each runs a denied command in bash 5.2.
 @pytest.mark.parametrize(
     ("text", "action"),
     [
@@ -1263,11 +1262,11 @@ DECOYS = json.loads((Path(__file__).resolve().parents[1] / "tests/fixtures/safet
 
 @pytest.mark.parametrize(("text", "family"), DECOYS)
 def test_a_decoy_quote_before_case_esac_or_dollar_paren_paren_hides_no_command(monkeypatch, text, family):
-    """The reviewer's decoy shapes (93): a decoy ('a$', "$'", $"$'") before an
+    """Decoy shapes: a decoy ('a$', "$'", $"$'") before an
     argument case or esac, or a $(( that bash reads as $( ( ... ), then a
     spelling only the reader decodes (su$'\\0 x'do), to run sudo, a
-    recursive delete of the root or a fetch piped to sh. The review ran
-    the first 77 in bash 5.2."""
+    recursive delete of the root or a fetch piped to sh. Checked against
+    bash 5.2 where bash runs them."""
     from paraglide.commands import Command
 
     as_brain_host(monkeypatch, "macos")
@@ -1391,9 +1390,9 @@ def test_the_ansi_c_scanner_reads_strings_as_bash_does(text, read):
         ("\"$(case x in x) :;; esac)\" $'\\x41'", '"$(case x in x) :;; esac)" A'),
     ],
 )
-def test_the_legacy_reading_keeps_340s_case_esac_and_arithmetic(text, read):
-    """normalize_for_deny also reads case, esac and $(( as #340 did, so the
-    newer reading can only add denies."""
+def test_the_legacy_reading_keeps_case_esac_and_arithmetic(text, read):
+    """normalize_for_deny also reads case, esac and $(( the simpler, legacy
+    way, so the fuller reading can only add denies."""
     from paraglide.safety.gate import ansi_c_strings
 
     assert ansi_c_strings(text, legacy=True) == read

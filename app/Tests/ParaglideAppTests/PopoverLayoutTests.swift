@@ -3,11 +3,10 @@ import SwiftUI
 import Testing
 @testable import ParaglideApp
 
-/// Public #854, #1007: the real SwiftUI command box, laid out off screen with
-/// the height limit of a 1920x1080 display (CommandBox.maxHeight). It has its
-/// width before AppKit places it, grows to fit, then scrolls a long task inside
-/// the limit with the footer still in place, and shrinks back when it ends.
-/// After the test in public PR #854.
+/// The real SwiftUI command box, laid out off screen with the height limit of a
+/// 1920x1080 display (CommandBox.maxHeight). It has its width before AppKit
+/// places it, grows to fit, then scrolls a long task inside the limit with the
+/// footer still in place, and shrinks back when it ends.
 @MainActor
 @Test func commandBoxGrowsToFitThenScrollsWithinTheScreenAndShrinks() async throws {
     _ = NSApplication.shared

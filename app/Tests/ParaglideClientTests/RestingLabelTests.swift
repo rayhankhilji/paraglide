@@ -3,9 +3,9 @@ import Testing
 @testable import ParaglideClient
 @testable import ParaglideCore
 
-/// Public #1242: the brain's resting label is "Listening" whether or not the
-/// microphone is open. The companion shows it only while the microphone is
-/// capturing. Offline: an overlay that is never shown, no microphone.
+/// The brain's resting label is "Listening" whether or not the microphone is
+/// open. The companion shows it only while the microphone is capturing.
+/// Offline: an overlay that is never shown, no microphone.
 @MainActor @Suite struct RestingLabelTests {
     func session() -> ClientSession {
         var cfg = SessionConfig()

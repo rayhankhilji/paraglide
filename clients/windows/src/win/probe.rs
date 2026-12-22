@@ -229,8 +229,8 @@ mod tests {
             .unwrap();
         let pid = child.id();
         child.wait().unwrap();
-        // `child` still holds its handle, so the pid cannot be reused yet:
-        // the exited process must answer None anyway. (From public #75.)
+        // `child` still holds its handle, so the pid cannot be reused yet: the
+        // exited process must answer None anyway.
         assert_eq!(start_time(pid), None);
         assert_eq!(start_time(0), None);
     }

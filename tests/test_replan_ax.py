@@ -14,7 +14,7 @@ EL = [
     {"n": 1, "role": "AXTextField", "placeholder": "Search", "x": 40, "y": 120, "w": 600, "h": 40},
     {"n": 2, "role": "AXButton", "title": "Search", "x": 660, "y": 120, "w": 120, "h": 40},
 ]
-BANNER = [0, 700, W, 131]  # 12% of the frame: big enough to be asked about before
+BANNER = [0, 700, W, 131]  # 12% of the frame: big enough to be asked about
 
 
 def _table(seq, table="e1", elements=EL):

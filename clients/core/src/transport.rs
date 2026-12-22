@@ -1,8 +1,7 @@
 //! The WebSocket to the brain, and an in-memory pair for tests.
 //!
-//! The skeleton speaks plain `ws://` to a brain on this machine only
-//! (127.0.0.1, ::1 or localhost). A remote brain over `wss://` is a later,
-//! opt-in step.
+//! It speaks plain `ws://`, and only to a brain on this machine (127.0.0.1,
+//! ::1 or localhost). There is no `wss://`, so a remote brain is refused.
 
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
@@ -79,14 +78,14 @@ fn reader_gone() -> io::Error {
 ///
 /// The socket is never polled with a read timeout (SO_RCVTIMEO). On Windows a
 /// blocking recv that times out leaves the socket in an indeterminate state,
-/// and a later call failed with WSA_IO_PENDING ("Overlapped I/O operation is
-/// in progress", os error 997), which ended the session. Instead one thread
-/// blocks in `read` with no timeout and hands each chunk over a channel;
-/// `recv` waits on the channel for at most its timeout. Writes stay blocking
-/// writes on the socket, as before. Dropping the pipe shuts the socket down;
-/// the thread ends when the brain closes its end (on Windows, a shutdown does
-/// not wake a read that is already blocked, so a brain that hangs with the
-/// socket open keeps one parked thread until it closes or exits).
+/// and a later call failed with WSA_IO_PENDING ("Overlapped I/O operation is in
+/// progress", os error 997), which ended the session. Instead one thread blocks
+/// in `read` with no timeout and hands each chunk over a channel; `recv` waits
+/// on the channel for at most its timeout. Writes stay blocking writes on the
+/// socket. Dropping the pipe shuts the socket down; the thread ends when the
+/// brain closes its end (on Windows, a shutdown does not wake a read that is
+/// already blocked, so a brain that hangs with the socket open keeps one parked
+/// thread until it closes or exits).
 struct Pipe {
     tcp: TcpStream,
     rx: Receiver<io::Result<Vec<u8>>>,
@@ -249,8 +248,8 @@ impl Transport for WsTransport {
         self.ws.send(Message::binary(bytes)).map_err(|e| e.to_string())
     }
     fn recv(&mut self, timeout: Duration) -> Result<Option<Incoming>, String> {
-        // At least 1 ms, as when recv waited with SO_RCVTIMEO: bytes the brain
-        // already sent still get read by a zero-timeout recv.
+        // At least 1 ms, so bytes the brain already sent still get read by a
+        // zero-timeout recv.
         let deadline = deadline_after(timeout.max(Duration::from_millis(1)));
         loop {
             return match self.ws.read() {
@@ -504,8 +503,8 @@ mod tests {
 
     #[test]
     fn ws_a_zero_timeout_still_reads_what_the_brain_already_sent() {
-        // Like the old SO_RCVTIMEO path (at least 1 ms), recv(ZERO) gives the
-        // socket a moment: a message the brain has sent is not left behind.
+        // recv(ZERO) gives the socket a moment (at least 1 ms): a message the
+        // brain has sent is not left behind.
         const N: usize = 200;
         let (ack_tx, ack_rx) = std::sync::mpsc::channel();
         let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();

@@ -27,7 +27,8 @@ from .elements import ElementTable
 from .instant import _PLEASE_SUFFIX, _POLITE
 
 MAX_CLAUSES = 3
-FIELDS = frozenset({"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"})
+FIELDS = frozenset({"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "field", "combobox"})
+CAPTIONS = frozenset({"AXStaticText", "text"})
 PRESSABLE = {
     "button": frozenset({"AXButton", "AXMenuButton", "AXPopUpButton"}),
     "link": frozenset({"AXLink"}),
@@ -95,7 +96,7 @@ def _find(table: ElementTable, name: str, roles: frozenset[str], kind: str = "")
     hits = [n for n in named if table.elements[n]["role"] in roles]
     if len(hits) != 1 or table.elements[hits[0]].get("enabled") is False:
         return None
-    ties = [n for n in named if not kind and not (roles is FIELDS and table.elements[n]["role"] == "AXStaticText")]
+    ties = [n for n in named if not kind and not (roles is FIELDS and table.elements[n]["role"] in CAPTIONS)]
     return None if len(ties) > 1 else hits[0]
 
 
@@ -120,7 +121,7 @@ def find(table: ElementTable, name: str, field: bool = False) -> list[int]:
     hits: list[int] = []
     close: list[int] = []
     for n, el in table.elements.items():
-        if el["role"] not in FIELDS if field else el["role"] == "AXStaticText":
+        if el["role"] not in FIELDS if field else el["role"] in CAPTIONS:
             continue
         names = {_key(el[k]) for k in ("title", "label", "placeholder", "help") if el.get(k)}
         if want in names or want in {_key(_TAIL.sub("", x)) for x in names}:

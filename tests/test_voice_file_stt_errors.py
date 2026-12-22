@@ -1,10 +1,9 @@
-"""Public issue #166: `run --voice-file` told a transcription outage apart from
-silence. A failed final transcription (503, no server) used to print "no
-utterance addressed to the agent", the same as a silent WAV. Now it says
-speech-to-text failed, with the status or the kind of failure (never the
-provider's response text), and exits 3; silence still exits 1.
+"""`run --voice-file` tells a transcription outage apart from silence. A
+failed final transcription (503, no server) says speech-to-text failed, with
+the status or the kind of failure (never the provider's response text), and
+exits 3; a silent WAV says no utterance was addressed to the agent and exits 1.
 
-openai-compatible speech-to-text on loopback; the 503 and 200
+OpenAI-compatible speech-to-text on loopback; the 503 and 200
 answers come from an httpx mock transport, "no server" from a closed port.
 """
 
@@ -43,7 +42,7 @@ def run(tmp_path, monkeypatch, pcm, base_url="http://127.0.0.1:8000/v1"):
     script.write_text('press cmd+t\ndone "opened a new tab"\n')
     monkeypatch.setenv("PARAGLIDE_FAKE_SCRIPT_FILE", str(script))
     monkeypatch.setenv("PARAGLIDE_OPENAI_COMPATIBLE_BASE_URL", base_url)
-    monkeypatch.setenv("OPENAI_COMPATIBLE_API_KEY", "test-key")  # keyless works too once #101 lands
+    monkeypatch.setenv("OPENAI_COMPATIBLE_API_KEY", "test-key")
     conf = tmp_path / "c.toml"
     conf.write_text(f'data_dir = "{tmp_path.as_posix()}"\nruns_dir = "{(tmp_path / "runs").as_posix()}"\n')
     _fake_capture(monkeypatch)
@@ -126,7 +125,7 @@ def test_failure_reasons_are_short_and_never_the_response_text(exc, reason):
     assert issubclass(TranscriptionFailed, RuntimeError)
 
 
-# ------------------------------------------------ more cases from public #251
+# ------------------------------------------------ more cases
 SPEECH = silence(0.3) + tone(1.0) + silence(0.8)
 TWO_UTTERANCES = silence(0.3) + tone(1.0) + silence(1.2) + tone(1.0) + silence(0.8)
 

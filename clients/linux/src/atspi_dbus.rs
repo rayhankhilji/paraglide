@@ -2,8 +2,8 @@
 //! pid behind each connection, and per-object Accessible, Component, Text,
 //! Action and EditableText calls. The walk rules live in `atspi`.
 //!
-//! Never run on real Linux by its author: cross-checked from macOS; the Xvfb
-//! end-to-end test exercises it against at-spi2-core and a GTK app.
+//! Exercised by the Xvfb end-to-end test against at-spi2-core and a GTK app,
+//! not yet on a real desktop.
 
 use std::time::Duration;
 
@@ -172,7 +172,7 @@ impl Source for DbusSource {
             return Err("bad_command: the element has no action".into());
         }
         // GetActions lists the names in the desktop's language; GetName(i)
-        // is the untranslated one that `preferred` holds (#1142).
+        // is the untranslated one that `preferred` holds.
         let localized: Vec<String> = actions.iter().map(|a| a.0.clone()).collect();
         let untranslated = |i: i32| -> Option<String> { self.call(&o.bus, &o.path, ACTION, "GetName", &(i,)).ok() };
         // Only a known press-like action: the first action of an unknown

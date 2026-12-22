@@ -1,11 +1,11 @@
 """Drawing with the mouse: never a signature, and a stroke limit in code.
 
-Follow-up to #252. Drawing a signature signs for the user, so the prompt no
-longer offers a signature box as a place to draw and says a signature is never
-drawn without the user's explicit confirmation. And the prompt's "at most 6"
-lines per turn was only text, which a drawing may pass: the brain now enforces
-MAX_STROKES_PER_TURN strokes and MAX_STROKE_POINTS move points per stroke where
-lines run. Unit tests only (no Drive run on a real desktop).
+Drawing a signature signs for the user, so the prompt does not offer a
+signature box as a place to draw and says a signature is never drawn without
+the user's explicit confirmation. The prompt's "at most 6" lines per turn is
+only text, which a drawing may pass: the brain enforces MAX_STROKES_PER_TURN
+strokes and MAX_STROKE_POINTS move points per stroke where lines run. Unit
+tests only (no Drive run on a real desktop).
 """
 
 import asyncio

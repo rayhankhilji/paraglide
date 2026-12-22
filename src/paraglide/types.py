@@ -63,7 +63,7 @@ class Frame:
 
 @dataclass
 class ToolSpec:
-    """Optional function/tool description. The MVP drives models with the
+    """Optional function/tool description. Models are driven with the
     line-command grammar, so most adapters ignore tools."""
 
     name: str

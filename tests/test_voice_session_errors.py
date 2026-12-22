@@ -80,7 +80,7 @@ def test_local_whisper_connection_error_does_not_show_the_address(session, monke
         stt.LocalWhisper, "_client", lambda _: httpx.AsyncClient(transport=httpx.MockTransport(offline))
     )
     asyncio.run(session.listen(SPEECH))
-    # #544: names the missing local server (port public #628), still without the address.
+    # Names the missing local server, without the address.
     session.emit.assert_awaited_once_with(
         "error", code="audio", message="No local Whisper server. See Settings.", speech_fallback=True
     )

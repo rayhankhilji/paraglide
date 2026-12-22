@@ -1,27 +1,28 @@
 #!/bin/sh
-# Install Paraglide, the open-source voice and screen agent, in one line:
+# Install EcoGPT in one line:
 #
 #   curl -fsSL https://raw.githubusercontent.com/rayhankhilji/gpt-/HEAD/packaging/install.sh | sh
 #
-# macOS 14+: downloads Paraglide-macOS.dmg from the latest release of
-# https://github.com/rayhankhilji/gpt-, checks it against SHA256SUMS from the same release, copies
-# Paraglide.app to /Applications (or ~/Applications when /Applications is not
-# writable), clears the download quarantine flag on that app only, and opens it.
-# Linux: puts the AppImage in ~/.local/bin/paraglide after the same check.
+# macOS 14+, Apple silicon: downloads EcoGPT.dmg from the latest release,
+# checks it against SHA256SUMS from the same release, copies EcoGPT.app to
+# /Applications (or ~/Applications when /Applications is not writable), clears
+# the download quarantine flag on that app only, and opens it.
+# Linux: puts the Paraglide AppImage in ~/.local/bin/paraglide after the same check.
 # Windows: prints the MSI link.
 #
 # A checksum that is missing or does not match stops the script before
 # anything is mounted or installed. It never uses sudo.
 #
 # Optional settings (environment):
-#   PARAGLIDE_INSTALL_DIR   where Paraglide.app (macOS) or paraglide (Linux) goes
+#   PARAGLIDE_INSTALL_DIR   where EcoGPT.app (macOS) or paraglide (Linux) goes
 #   PARAGLIDE_NO_OPEN=1     do not open the app when done
 #   PARAGLIDE_RELEASE_URL   fetch release files from here instead (mirrors, tests)
 #   PARAGLIDE_OS, PARAGLIDE_ARCH   override uname (tests)
 set -eu
 
+# A piped script cannot ask git. GitHub forwards this name after a rename.
 REPO='rayhankhilji/gpt-'
-DMG_NAME=Paraglide-macOS.dmg
+DMG_NAME=EcoGPT.dmg
 APPIMAGE_NAME=Paraglide-linux-x86_64.AppImage
 MSI_NAME=Paraglide-windows-x64.msi
 SUMS_NAME=SHA256SUMS
@@ -49,9 +50,6 @@ release_base() {
     BASE=${PARAGLIDE_RELEASE_URL%/}
     return
   fi
-  case "$REPO" in
-    *'{{'*) fail "this is the unrendered template of the installer; use the one-liner from the README" ;;
-  esac
   BASE="https://github.com/$REPO/releases/latest/download"
 }
 
@@ -96,7 +94,9 @@ download_checked() {
 install_macos() {
   ver=$(sw_vers -productVersion 2>/dev/null || echo 0)
   major=${ver%%.*}
-  [ "$major" -ge 14 ] 2>/dev/null || fail "Paraglide needs macOS 14 or newer (this Mac has $ver)."
+  [ "$major" -ge 14 ] 2>/dev/null || fail "EcoGPT needs macOS 14 or newer (this Mac has $ver)."
+  # hw.optional.arm64 is 1 on Apple silicon, also when this shell runs in Rosetta.
+  [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] || fail "EcoGPT needs a Mac with Apple silicon."
   command -v hdiutil >/dev/null 2>&1 || fail "hdiutil not found"
 
   if [ -n "${PARAGLIDE_INSTALL_DIR:-}" ]; then
@@ -114,30 +114,30 @@ install_macos() {
   mkdir "$MNT"
   hdiutil attach -nobrowse -readonly -noautoopen -quiet -mountpoint "$MNT" "$TMP/$DMG_NAME" \
     || fail "could not open $DMG_NAME"
-  [ -d "$MNT/Paraglide.app" ] || fail "Paraglide.app is not in $DMG_NAME"
+  [ -d "$MNT/EcoGPT.app" ] || fail "EcoGPT.app is not in $DMG_NAME"
 
   mkdir -p "$DEST" || fail "cannot create $DEST"
   [ -w "$DEST" ] || fail "cannot write to $DEST"
-  STAGE="$DEST/.Paraglide.app.installing"
+  STAGE="$DEST/.EcoGPT.app.installing"
   rm -rf "$STAGE"
-  ditto "$MNT/Paraglide.app" "$STAGE" || fail "could not copy Paraglide.app to $DEST"
+  ditto "$MNT/EcoGPT.app" "$STAGE" || fail "could not copy EcoGPT.app to $DEST"
   hdiutil detach -quiet "$MNT" >/dev/null 2>&1 || hdiutil detach -force -quiet "$MNT" >/dev/null 2>&1 || true
   MNT=""
 
-  if [ -e "$DEST/Paraglide.app" ]; then
-    rm -rf "$DEST/Paraglide.app" || fail "could not replace $DEST/Paraglide.app"
+  if [ -e "$DEST/EcoGPT.app" ]; then
+    rm -rf "$DEST/EcoGPT.app" || fail "could not replace $DEST/EcoGPT.app"
   fi
-  mv "$STAGE" "$DEST/Paraglide.app" || fail "could not move Paraglide.app into $DEST"
+  mv "$STAGE" "$DEST/EcoGPT.app" || fail "could not move EcoGPT.app into $DEST"
   STAGE=""
   # Only this app, and only after its checksum matched.
-  xattr -dr com.apple.quarantine "$DEST/Paraglide.app" 2>/dev/null || true
-  say "Installed $DEST/Paraglide.app"
+  xattr -dr com.apple.quarantine "$DEST/EcoGPT.app" 2>/dev/null || true
+  say "Installed $DEST/EcoGPT.app"
 
-  if pgrep -x Paraglide >/dev/null 2>&1; then
-    say "Paraglide is running: quit it from the menu bar and open it again to use this version."
+  if pgrep -x EcoGPT >/dev/null 2>&1; then
+    say "EcoGPT is still running: quit it and open it again to use this version."
   fi
   if [ "${PARAGLIDE_NO_OPEN:-0}" != 1 ]; then
-    open "$DEST/Paraglide.app" || say "Open it from $DEST."
+    open "$DEST/EcoGPT.app" || say "Open it from $DEST."
   fi
 }
 

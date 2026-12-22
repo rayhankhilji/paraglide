@@ -1,11 +1,11 @@
 """`paraglide doctor`'s report has to read on the terminal it is printed to.
 
 On a 40-column window (a split pane, a phone SSH session, Windows Terminal at
-half width) every long line ran back to the margin, so the fix list lost its
-numbers and the brain's status wrapped into the next line's text. The report
-now wraps its own free text to the terminal width, with continuation lines
-indented under the text they belong to, and prints exactly as before on a
-terminal wide enough to hold the line.
+half width) a long line that runs back to the margin costs the fix list its
+numbers and wraps the brain's status into the next line's text. So the report
+wraps its own free text to the terminal width, with continuation lines
+indented under the text they belong to. A terminal wide enough to hold a line
+gets it whole.
 """
 
 from __future__ import annotations

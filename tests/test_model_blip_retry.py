@@ -1,9 +1,9 @@
 """One retry for a model blip, only before any line of the turn ran.
 
-A single 429, 5xx, timeout or dropped stream used to end the task with "That
-did not work". The brain now plans the same turn once more after a short wait
-(1 s, or the server's Retry-After up to 5 s) when nothing of the turn went to
-the dispatcher, and a failure that ends the task says what to do next.
+A single 429, 5xx, timeout or dropped stream does not end the task. The brain
+plans the same turn once more after a short wait (1 s, or the server's
+Retry-After up to 5 s) when nothing of the turn went to the dispatcher, and a
+failure that ends the task says what to do next.
 Offline: a fake provider, a recording input backend, no model or real input.
 """
 

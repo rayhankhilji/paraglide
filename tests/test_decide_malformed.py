@@ -1,10 +1,9 @@
 """A malformed decision answer must be a ValueError, not KeyError/TypeError.
 
-The deciders treat model output as untrusted input: every other bad value
-(wrong type, out-of-range number, unknown choice) is already reported as
-ValueError, which callers such as the control channel forward verbatim.
-Missing or malformed fields escaped as KeyError/TypeError/AttributeError
-instead, so the real reason was replaced by a generic failure message.
+The deciders treat model output as untrusted input: a missing or malformed
+field is reported like every other bad value (wrong type, out-of-range number,
+unknown choice), as a ValueError, which callers such as the control channel
+forward verbatim. A KeyError would become a generic failure message instead.
 """
 
 import asyncio

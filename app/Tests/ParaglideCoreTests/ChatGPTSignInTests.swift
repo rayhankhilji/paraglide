@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import ParaglideCore
 
-/// "Sign in with ChatGPT" runs `codex login` from the app
-/// instead of telling the user to open Terminal.
+/// "Sign in with ChatGPT" runs `codex login` from the app instead of telling
+/// the user to open Terminal.
 @Suite struct ChatGPTSignInTests {
     @Test func theSignInRunsCodexLoginOnly() {
         #expect(ChatGPTPlan.signInArguments == ["login"])
@@ -28,7 +28,7 @@ import Testing
         #expect(ChatGPTPlan.signInPage(in: "http://auth.openai.com/oauth") == nil, "not HTTPS")
         #expect(ChatGPTPlan.signInPage(in: "https://auth.openai.com.evil.example/oauth") == nil)
         #expect(ChatGPTPlan.signInPage(in: "https://evil.example/https://auth.openai.com/") == nil)
-        let withUser = "https://" + "user" + "@auth.openai.com/oauth"  // built here: the export scan reads the literal as an email
+        let withUser = "https://" + "user" + "@auth.openai.com/oauth"  // in pieces: the leak check reads the literal as an email
         #expect(ChatGPTPlan.signInPage(in: withUser) == nil, "a user part before the host")
         #expect(ChatGPTPlan.signInPage(in: "https://auth.openai.com:8443/oauth") == nil)
         #expect(ChatGPTPlan.signInPage(in: "http://localhost:1455/auth/callback") == nil)

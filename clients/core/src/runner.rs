@@ -7,8 +7,8 @@
 //!
 //! Dry-run is the default. `--fake` uses the fake backends (fixture frame,
 //! scripted accessibility tree, input recorder): nothing on this machine is
-//! captured or touched. Without `--fake` the OS backends are used once they
-//! exist. A headless client denies every confirmation.
+//! captured or touched. Without `--fake` the OS backends are used. A
+//! headless client denies every confirmation.
 
 use std::time::{Duration, Instant};
 
@@ -60,19 +60,19 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         }
     }
-    // TODO(drive): drive stays refused until (1) a consent flow exists and
-    // (2) the drive fixes from the #55 review have run on a real Windows
-    // desktop: held keys left out of the modifier guard and released on Esc
-    // twice, takeover, a cut-short SendInput and exit (plan::Held,
-    // Input::release_all, Client's Drop); takeover firing while a batch runs
-    // (Client::poll_user before every command); drive points and keys
-    // refused outside the target in Private mode (keys::require_on_target).
-    // All are built and tested with fakes; none has run on Windows yet.
+    // TODO(drive): drive stays refused until (1) a consent flow exists and (2)
+    // these drive checks have run on a real Windows desktop: held keys left out
+    // of the modifier guard and released on Esc twice, takeover, a cut-short
+    // SendInput and exit (plan::Held, Input::release_all, Client's Drop);
+    // takeover firing while a batch runs (Client::poll_user before every
+    // command); drive points and keys refused outside the target in Private
+    // mode (keys::require_on_target). All are built and tested with fakes; none
+    // has run on Windows yet.
     if a.mode == Mode::Drive {
         return Err("drive mode needs the app's consent flow, which this headless client does not have".into());
     }
     // Background acts only on a bound app, and only --private binds one: a full
-    // screen session would answer every acting line with no_target_app (#1155).
+    // screen session would answer every acting line with no_target_app.
     if a.mode == Mode::Background && a.private.is_none() {
         return Err("background mode acts on one app: add --private APP, for example --private notepad".into());
     }
@@ -264,8 +264,8 @@ pub fn run_with_output(
         output(line);
     }
     if !sent {
-        // A refused first capture (Private-mode plan or guard) used to leave
-        // no trace: the run exited 0 with nothing on screen (#793).
+        // Without this line a refused first capture (Private-mode plan or
+        // guard) leaves no trace: the run exits 0 with nothing on screen.
         output("first capture sent no frame".into());
     }
     c.send_text(text)?;
@@ -291,12 +291,12 @@ pub fn run_with_output(
     if !released.is_empty() {
         output(format!("released: {}", released.join(", ")));
     }
-    // Windows Background input refusals, one hint per command (public #900).
+    // Windows Background input refusals, one hint per command.
     for hint in c.refusal_hints() {
         output(hint);
     }
     // The rest of the session log: capture refusals, brain errors,
-    // confirmations and release failures (public #907, #806).
+    // confirmations and release failures.
     for line in log_lines("log", c.log.drain(..)) {
         output(line);
     }
@@ -376,8 +376,8 @@ mod tests {
 
     #[test]
     fn log_lines_prefix_each_line_and_count_repeats() {
-        // public #907: a hidden Private-mode target logs one refusal per
-        // capture; the exit print says it once with a count.
+        // A hidden Private-mode target logs one refusal per capture; the exit
+        // print says it once with a count.
         let log = [
             "no frame: NoTargetWindow",
             "no frame: NoTargetWindow",
@@ -598,8 +598,8 @@ mod tests {
 
     #[test]
     fn a_bare_launch_connects_and_sends_no_frame() {
-        // The Linux menu entry runs `paraglide` with no arguments: it used to
-        // send one full-screen frame before looking at --text.
+        // The Linux menu entry runs `paraglide` with no arguments. With no
+        // --text there is no task, so not even one frame may go out.
         let (url, brain) = stub_brain(anthropic_brain());
         let a = parse_args(&s(&["--brain", &url])).unwrap();
         let path = consent_file("bare");
@@ -699,8 +699,8 @@ mod tests {
             c.start(Duration::from_secs(1)).unwrap();
             let error = json!({"code": code, "message": message});
             brain.send_text(encode(ev::ERROR, Some("s_1"), 1.0, 2, &error)).unwrap();
-            // The clock stands still for a few reads: without the fix the
-            // loop waits out the whole budget and says "timed out".
+            // The clock stands still for a few reads. A loop that trusts it
+            // waits out the whole budget and says "timed out".
             let budget = Duration::from_secs(30);
             let mut clock = [0, 0, 0, 0].into_iter().map(Duration::from_secs);
             let outcome = wait_for_task(&mut c, budget, || clock.next().unwrap_or(budget));

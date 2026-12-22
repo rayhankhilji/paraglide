@@ -1,11 +1,11 @@
-"""Review findings 5 and 6 on #73: the mouse button is let go where
-it went down, not over whatever a drag ended on.
+"""The mouse button is let go where it went down, not over whatever a drag
+ended on.
 
-5. MCP act, Live act and Insert (`raw`) never let go of a held button, and
-   the caller then went back to Listening.
-6. After a 3 s stall on the move back, the server sent the move but not the
-   release. The clients' own stops (Esc twice, takeover, closing) are tested
-   in Swift (ClientTests) and Rust (session_fake.rs).
+- MCP act, Live act and Insert (`raw`) let go of a held button before the
+  caller goes back to Listening.
+- After a 3 s stall on the move back, the server still sends the release. The
+  clients' own stops (Esc twice, takeover, closing) are tested in Swift
+  (ClientTests) and Rust (session_fake.rs).
 
 The fake planner and a fake decider scoring every action low; no real model.
 """
@@ -16,7 +16,7 @@ import json
 from paraglide.providers.fake import FakeProvider
 
 from test_elements import client, payload
-from test_gate_round3 import DELETE, LOW, REPORT
+from test_gate_focus_and_spoofing import DELETE, LOW, REPORT
 from test_server import send
 
 DRAG = ["move 10 72", "hold mouse", "move 70 74"]  # from Report 01 onto Delete selected
@@ -65,7 +65,7 @@ def not_the_move_back(line, ran):
     return not (line == "move 10 72" and ran.count(line) == 2)
 
 
-# ------------------------------------------------ 5: a direct batch lets go
+# ------------------------------------------------ a direct batch lets go
 def test_an_act_batch_that_holds_the_mouse_lets_go_where_it_went_down(monkeypatch):
     ran = asyncio.run(act(monkeypatch, DRAG))
     assert ran == DRAG + ["move 10 72", "release mouse"], ran
@@ -76,7 +76,7 @@ def test_an_act_batch_that_releases_itself_sends_nothing_more(monkeypatch):
     assert asyncio.run(act(monkeypatch, lines)) == lines
 
 
-# ------------------------------------------------ 6: a stalled move back still gets its release
+# ------------------------------------------------ a stalled move back still gets its release
 def test_a_stalled_move_back_is_followed_by_the_release(monkeypatch):
     fast_let_go(monkeypatch)
     ran = asyncio.run(act(monkeypatch, DRAG, ack=not_the_move_back))

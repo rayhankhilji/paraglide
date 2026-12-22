@@ -1,10 +1,10 @@
-"""A Return checks the whole line typed before it (public #63 follow-up).
+"""A Return checks the whole line typed before it.
 
-Each `type` line is checked on its own, so a command typed in pieces passed:
-`type "paraglide run "`, `type "--live --yes-live"`, `press return` started a
-second agent with its checks off, and `type "su"`, `type "do ls"` ran sudo.
-The gate now keeps the text typed since the last Return and checks it again
-against the deny and agent rules when Return goes down. It only escalates."""
+Each `type` line is checked on its own, which a command typed in pieces would
+pass: `type "paraglide run "`, `type "--live --yes-live"`, `press return` starts
+a second agent with its checks off, and `type "su"`, `type "do ls"` runs sudo.
+So the gate keeps the text typed since the last Return and checks it against
+the deny and agent rules when Return goes down. It only escalates."""
 
 import asyncio
 
@@ -36,7 +36,7 @@ def run(lines, platform="macos", **kw):
 @pytest.mark.parametrize(
     "lines, verdict",
     [
-        # The #63 repro, typed in two pieces.
+        # One command, typed in two pieces.
         (['type "paraglide run "', 'type "--live --yes-live"', "press return"], "deny"),
         (['type "paraglide run --li"', 'type "ve"', "press enter"], "confirm"),
         (['type "su"', 'type "do ls"', "press return"], "deny"),
@@ -194,8 +194,8 @@ def test_joining_never_drops_the_space_reading():
 
 
 def test_the_line_spans_the_session_not_one_gate(monkeypatch):
-    """Every task, MCP act and Live act builds a new gate. Before, typing
-    "su" in one act and "do ls" plus Return in the next passed."""
+    """Every task, MCP act and Live act builds a new gate. "su" typed in one
+    act and "do ls" plus Return in the next are still one line."""
     from paraglide.config import Config
     from paraglide.decide.fake import FakeDecider
     from paraglide.server.dispatch import WireGate

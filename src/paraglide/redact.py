@@ -51,8 +51,8 @@ def _scrub_url_credentials(match: re.Match[str]) -> str:
 _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # Authorization: Bearer <token>, Basic <token>
     (re.compile(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=\-]{6,}", re.I), r"\1 " + MARK),
-    # Authorization: <scheme> <token> — scrub the token, keep the scheme word, so
-    # the value pattern below cannot eat the scheme and leave the token plain.
+    # Authorization: <scheme> <token>. Scrub the token and keep the scheme word,
+    # so the value pattern below cannot eat the scheme and leave the token plain.
     (re.compile(r"(authorization\"?\s*[:=]\s*\"?" + _AUTH_SCHEMES + r"\s+)[^\s\"',;&}]{6,}", re.I), r"\1" + MARK),
     # Authorization: a scheme not listed above. An unknown scheme cannot be
     # told apart from the token, so nothing of the value survives (checking
@@ -244,9 +244,10 @@ def scrub_long_tokens(text: str) -> str:
     letters, digits, "-" and "_" holding a long random-looking piece, a base64
     secret (with "+", "/" or "="), or a key with a "****" mask. Request and
     trace ids a user needs for support (req_..., gen-..., the value after
-    "request id", "cf-ray" or "trace id") are kept. For text a provider wrote about a failed call, where a
-    key the patterns in `redact` do not know may be echoed whole or in part;
-    words, paths, hosts, model ids and UUIDs are left as they are."""
+    "request id", "cf-ray" or "trace id") are kept. For text a provider wrote
+    about a failed call, where a key the patterns in `redact` do not know may
+    be echoed whole or in part; words, paths, hosts, model ids and UUIDs are
+    left as they are."""
     if not text:
         return text
     return _KEYISH_RUN.sub(_scrub_keyish, text[:MAX_SCAN])

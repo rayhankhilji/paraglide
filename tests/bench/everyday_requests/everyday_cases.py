@@ -1,13 +1,12 @@
 """The ten everyday requests and what a correct first try looks like.
 
 Sources, kept apart on purpose:
-- "benchmark": the five failures a public comparison of Paraglide 0.3.0
-  (published 17 Dec 2026) names, in its words. The app in front is the one
-  that comparison implies.
+- "benchmark": five requests Paraglide 0.3.0 failed in a published comparison
+  (17 Dec 2026), in its words. The app in front is the one it implies.
 - "benchmark-decline": the same comparison says one request was "reload" with
   a text editor in front, where the right answer is to decline.
-- "ours": four everyday requests we chose. That comparison does not publish
-  its full list of ten; these are not theirs.
+- "ours": four everyday requests chosen here. The comparison does not publish
+  its full list of ten; these are not from it.
 
 `model` is what a sensible stub model writes, one string per turn. An empty
 tuple means the request must never reach a model (an instant command). The
@@ -169,8 +168,8 @@ CASES: tuple[Case, ...] = (
     Case("open-downloads", "open downloads", "ours", "Finder", open_downloads),
 )
 
-# Not one of the ten: the page that cannot scroll, the case the benchmark's
-# "scroll down" failure was about (reported done while the page stayed still).
+# Not one of the ten: a page that cannot scroll, where "scroll down" must not
+# be reported done.
 STILL_PAGE = Case(
     "scroll-down-still-page",
     "scroll down",

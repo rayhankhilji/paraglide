@@ -56,7 +56,7 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
         self.init(keyCode: key, modifiers: mods)
     }
 
-    /// Push to talk, unchanged since 0.1: hold ⌃Space.
+    /// Push to talk: hold ⌃Space.
     public static let defaultTalk = Shortcut(keyCode: 49, modifiers: [.control])
     /// Open the command box from any app: ⇧⌘Space. Not ⌃⇧Space (the talk
     /// shortcut where macOS holds ⌃Space for input sources), not ⌃⌥ (the
@@ -197,7 +197,7 @@ public final class KeyPresence {
     public func has(_ account: String) -> Bool {
         let t = now()
         // Compare with `<` only: on the macOS 27.3 SDK `Date >=` is back-deployed and
-        // weakly imported, and macOS 27.2 does not export it (#1167).
+        // weakly imported, and macOS 27.2 does not export it.
         if let hit = seen[account], t.timeIntervalSince(hit.at) < ttl, !(t < hit.at) { return hit.saved }
         let saved = lookup(account)
         seen[account] = (saved, t)

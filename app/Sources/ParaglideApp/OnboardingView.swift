@@ -8,7 +8,7 @@ import SwiftUI
 /// 720 x 700, hidden title bar. The agent page and the voice page live in
 /// OnboardingAgentStep.swift and OnboardingVoiceStep.swift.
 ///
-/// Gates kept from before: nothing is captured or sent before the disclosure
+/// Gates: nothing is captured or sent before the disclosure
 /// is accepted for everyone who would receive data (`AppState.connect()`
 /// still refuses on its own), Skip never passes the disclosure or the
 /// permissions page, and the only thing that can send (a dry run on your own

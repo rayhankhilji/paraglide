@@ -8,8 +8,8 @@ at least `noise_escape_db` under its loudest part and within
 `noise_steady_db` of one level for `noise_escape_ms`, the utterance ends
 anyway. Speech rises and falls by more than that from syllable to syllable,
 so it is never taken for that noise.
-A shorter hangover was measured and dropped: below 500 ms it cut off words
-said after a short pause.
+Do not shorten the hangover: measured below 500 ms, it cuts off words said
+after a short pause.
 """
 
 from __future__ import annotations

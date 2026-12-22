@@ -1,6 +1,7 @@
 """Portable JSON fallback and shared answer validation."""
 
 import json
+import re
 from time import perf_counter
 
 from ..providers.base import Message, Provider
@@ -39,10 +40,17 @@ def _field(row, key):
         raise ValueError(f"Missing {key} in decision answer") from None
 
 
+_WHY = re.compile(r'"why"\s*:\s*".*?"\s*,\s*(?="probability"\s*:)', re.S)
+
+
 def _rows(raw):
     """The answers list of a model reply, as a ValueError when malformed."""
     try:
-        rows = json.loads(raw)["answers"]
+        try:
+            rows = json.loads(raw)["answers"]
+        except json.JSONDecodeError:
+            # A quote inside `why` that was not escaped. Nothing reads why, so it can go.
+            rows = json.loads(_WHY.sub("", raw))["answers"]
     except (ValueError, TypeError, KeyError, RecursionError):
         raise ValueError("Decision reply is not a JSON answers object") from None
     if not isinstance(rows, list):

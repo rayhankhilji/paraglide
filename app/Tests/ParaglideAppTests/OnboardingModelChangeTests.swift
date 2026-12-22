@@ -3,9 +3,9 @@ import ParaglideCore
 import Testing
 @testable import ParaglideApp
 
-/// Regression: during Run onboarding again, picking Fully local or Demo
-/// changed the setting but not the running brain, so frames kept going to the
-/// old cloud company while the menu bar said they stayed on this Mac.
+/// During Run onboarding again, picking Fully local or Demo changes the running
+/// brain too, not only the setting: otherwise frames keep going to the cloud
+/// company chosen before while the menu bar says they stay on this Mac.
 
 @Test func aChangeRestartsTheAppsBrainReconnectsAnOtherOneAndOnFirstRunDoesNothing() {
     #expect(BrainLaunch.settingsChange(brainRunning: true, sessionOpen: true) == .restart)

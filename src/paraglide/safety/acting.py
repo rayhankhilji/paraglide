@@ -5,9 +5,8 @@ A run that moves the pointer or types (CLI `run --live`, and any app or
 file at a fixed path in the user's home, whatever `data_dir` says. Another
 run that would act while it is held refuses to start: two agents typing into
 the same screen fight over it, and a model that types a Paraglide command into
-a terminal (public #63) cannot start a second agent behind the first one's
-back, however the command was typed (in pieces, from shell history, through
-an alias).
+a terminal cannot start a second agent behind the first one's back, however
+the command was typed (in pieces, from shell history, through an alias).
 
 The lock is flock on macOS and Linux and msvcrt.locking on Windows. Both
 belong to the open file, so a run that crashes or is killed lets go at once,

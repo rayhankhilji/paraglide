@@ -4,10 +4,10 @@ import Testing
 @testable import ParaglideClient
 @testable import ParaglideCore
 
-/// Public #1250: a brain started by hand with a hosted planner and an OpenAI
-/// key in its shell uses OpenAI for the safety check and speech-to-text. The
-/// app names what the brain reports in `session.created`, and closes the
-/// session before sending anything to a company the user has not accepted.
+/// A brain started by hand with a hosted planner and an OpenAI key in its shell
+/// uses OpenAI for the safety check and speech-to-text. The app names what the
+/// brain reports in `session.created`, and closes the session before sending
+/// anything to a company the user has not accepted.
 @MainActor
 struct BrainReportedRecipientsTests {
     /// The app on `provider`/`model`, with consent for exactly what its own

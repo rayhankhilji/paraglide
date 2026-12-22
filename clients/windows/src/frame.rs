@@ -197,12 +197,12 @@ pub fn to_bgr24(src: &Bgra) -> (u32, Vec<u8>) {
     (stride as u32, out)
 }
 
-/// Why Windows.Graphics.Capture cannot start, or None when it can (public
-/// #1266, from public #1013). `session`: this process's Windows session id;
-/// `supported`: what `GraphicsCaptureSession::IsSupported` returned. The
-/// check's own error is kept: it used to read as "not supported", which on
-/// Windows 11 sent people looking at their Windows version. Session 0 (an
-/// SSH or service logon) has no desktop to capture.
+/// Why Windows.Graphics.Capture cannot start, or None when it can.
+/// `session`: this process's Windows session id; `supported`: what
+/// `GraphicsCaptureSession::IsSupported` returned. The check's own error is
+/// kept: a bare "not supported" on Windows 11 sends people looking at their
+/// Windows version. Session 0 (an SSH or service logon) has no desktop to
+/// capture.
 pub fn capture_unavailable(session: Option<u32>, supported: Result<bool, String>) -> Option<String> {
     if session == Some(0) {
         return Some(
@@ -266,11 +266,11 @@ mod tests {
 
     #[test]
     fn fit_caps_the_height_of_portrait_frames() {
-        // Capping only the width left the longer edge over the limit.
+        // Capping only the width would leave the longer edge over the limit.
         for ((w, h), want) in [
-            ((2160, 3840), (1080, 1920)), // was 1920x3413
-            ((1600, 2560), (1200, 1920)), // was sent as it is
-            ((1920, 2880), (1280, 1920)), // was sent as it is
+            ((2160, 3840), (1080, 1920)), // not 1920x3413
+            ((1600, 2560), (1200, 1920)), // already narrow enough
+            ((1920, 2880), (1280, 1920)), // exactly the width cap
             ((1, 2160), (1, 1920)),       // width cannot shrink any further
             ((2, 4096), (1, 1920)),
             ((1001, 3000), (640, 1920)), // round only the short edge
@@ -278,7 +278,7 @@ mod tests {
             let out = fit(Bgra::black(w, h), MAX_EDGE);
             assert_eq!((out.width, out.height), want, "{w}x{h}");
         }
-        // Landscape frames keep the size the width cap gave them.
+        // Landscape frames get the size a width cap gives them.
         for ((w, h), want) in [
             ((3840, 2160), (1920, 1080)),
             ((3440, 1440), (1920, 803)),
@@ -336,8 +336,8 @@ mod tests {
 
     #[test]
     fn clicks_on_a_fitted_portrait_frame_land_on_both_axes() {
-        // A 2160x3840 portrait monitor to the right of a 1920-wide one. The
-        // width-only cap sent this as 1920x3413, over the long-edge limit.
+        // A 2160x3840 portrait monitor to the right of a 1920-wide one. A
+        // width-only cap gives 1920x3413, over the long-edge limit.
         let region = [1920.0, 0.0, 2160.0, 3840.0];
         let old = downscale(Bgra::black(2160, 3840), MAX_EDGE);
         assert_eq!((old.width, old.height), (1920, 3413));
@@ -369,7 +369,7 @@ mod tests {
 
     #[test]
     fn clicks_on_a_landscape_frame_map_as_before() {
-        // Landscape frames are fitted exactly as the width-only cap did.
+        // Landscape frames are fitted exactly as a width-only cap would.
         let region = [0.0, 0.0, 3840.0, 2160.0];
         let out = fit(Bgra::black(3840, 2160), MAX_EDGE);
         assert_eq!(out, downscale(Bgra::black(3840, 2160), MAX_EDGE));

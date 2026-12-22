@@ -6,10 +6,10 @@ import Foundation
 /// as changed when any point moves by more than `threshold`. Returns the
 /// changed region in frame pixels. Pure, unit tested.
 ///
-/// The grid used to be 32 x 20 with four points per cell, which missed small
-/// changes such as a few typed characters or a label update. ScreenCaptureKit
-/// then stops delivering frames for the idle screen, so the brain planned and
-/// verified on a frame from before the action until something else moved.
+/// A coarser grid (32 x 20 with four points per cell) misses small changes
+/// such as a few typed characters or a label update. ScreenCaptureKit stops
+/// delivering frames for an idle screen, so after a miss the brain plans and
+/// verifies on a frame from before the action until something else moves.
 public struct FrameGate {
     public static let cols = 256, rows = 160
     public var threshold: Int

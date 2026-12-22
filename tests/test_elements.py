@@ -193,8 +193,8 @@ def test_gate_sees_what_an_element_is():
         g = SafetyGate(None, platform="macos")
         await g.check(parse_line("hold shift"), None, "")
         for line in ("focus #1", "press #2", 'type #1 "x"'):
-            assert (await verdict(line, g)).action == "allow"  # held input alone no longer asks
-        assert (await verdict("press #3", g)).action == "confirm"  # a send still does
+            assert (await verdict(line, g)).action == "allow"  # held input alone does not ask
+        assert (await verdict("press #3", g)).action == "confirm"  # a send does
         # With an element the offline check knows the target: pressing Search
         # in a send task runs, pressing Send asks.
         send_task = "Task: send the email to Bob"
@@ -331,7 +331,7 @@ def test_direct_pixel_click_on_send_asks_with_the_local_decider():
             await send(ws, "ax.elements", **payload(FIELD, SEARCH, SEND))
             await asyncio.sleep(0.05)
             await _refused(ws, asyncio.create_task(s.call("act", lines=["click 19 68"])), "click 19 68")
-            # A harmless target still runs without asking.
+            # A harmless target runs without asking.
             work = asyncio.create_task(s.call("act", lines=["click 105 18"]))
             c = (await until(ws, "computer.commands"))["cmds"][0]
             assert c["line"] == "click 105 18"
@@ -343,7 +343,7 @@ def test_direct_pixel_click_on_send_asks_with_the_local_decider():
 
 def test_direct_click_waits_for_the_table_of_its_frame():
     # The client sends the table just after the frame. A direct click judged
-    # against the older table (no Send in it) ran without asking.
+    # against the older table (no Send in it) would run without asking.
     async def run():
         async with client() as (ws, s):
             await send(ws, "ax.elements", **payload(FIELD, SEARCH, table="t0", seq=16))

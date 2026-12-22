@@ -4,9 +4,9 @@ import Testing
 @testable import ParaglideClient
 @testable import ParaglideCore
 
-/// Private mode follows the shared app to another display (public #844).
-/// Synthetic windows, displays and a fake filter switch: no real capture,
-/// display, window or permission is used.
+/// Private mode follows the shared app to another display. Synthetic windows,
+/// displays and a fake filter switch: no real capture, display, window or
+/// permission is used.
 @Suite struct DisplayMoveTests {
     typealias Window = (x: Double, y: Double, w: Double, h: Double)
     /// Two 80x60 pt displays at scale 2, so both give 160x120 frames: the

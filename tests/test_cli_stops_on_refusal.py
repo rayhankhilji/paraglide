@@ -1,9 +1,8 @@
 """The CLI planner stops when an action fails or the user declines it.
 
-Ports public #296 (Theskr142). A declined or failed line inside `point`
-already stops the run (#92); this covers every mutating line. The app's
-brain (SessionBrain) stops or recovers on each line itself and is
-unchanged.
+A declined or failed line inside `point` stops the run, and so does every
+other mutating line. The app's brain (SessionBrain) stops or recovers on each
+line itself.
 """
 
 import asyncio
@@ -86,7 +85,7 @@ def test_esc_twice_during_typing_still_stops_the_run_with_its_own_reason():
 
 
 def approved_type_line_with_a_key_after_the_prompt(keycode, delay_s, pace_s=0.03):
-    """
+    """Run a 45-character `type` line the user approves at the terminal (y,
     Return). The monitor's callback for one more key runs delay_s after the
     prompt returned, on the tap thread as on a real Mac, while the backend
     types 20 characters per chunk, pace_s apart (the event loop is blocked
@@ -145,11 +144,11 @@ def test_the_brain_reads_the_return_keys_of_its_own_os():
 @pytest.mark.parametrize("delay_s", [0.01, 0.02, 0.03])
 @pytest.mark.parametrize(("host", "keycode"), [(h, k) for h, keys in RETURN_KEYS.items() for k in keys])
 def test_a_late_return_after_the_prompt_does_not_cut_the_approved_line(host, keycode, delay_s, clock, monkeypatch):
-    # The reviewer's probe: with the raw monitor count this typed 20 or 40
-    # of 45 characters and stopped with "typing interrupted by user input".
-    # The brain reads the late key as `host` does, so a Windows Return is
-    # checked on every runner; "windows" also ticks the clock in 15.6 ms
-    # steps, as on the Windows runner.
+    # Were the raw monitor count used, this would type 20 or 40 of 45
+    # characters and stop with "typing interrupted by user input". The brain
+    # reads the late key as `host` does, so a Windows Return is checked on
+    # every runner; "windows" also ticks the clock in 15.6 ms steps, as on the
+    # Windows runner.
     monkeypatch.setattr(loop, "RETURN_KEYCODES", frozenset(RETURN_KEYS[host]))
     if clock == "windows":
         as_windows_clock(monkeypatch)
@@ -286,8 +285,8 @@ def lets_go_where_it_went_down(posted):
 
 
 def test_a_declined_line_mid_drag_stops_the_run_and_lets_go_where_the_mouse_went_down():
-    # The stop used to come before the let-go, so the executor refused the
-    # move back and the button went up where the drag had got to.
+    # The let-go comes before the stop: after it, the executor would refuse the
+    # move back and the button would go up where the drag had got to.
     async def decline(cmd, verdict):
         return False
 
@@ -325,7 +324,7 @@ def test_release_all_after_a_stop_still_moves_back_first():
     async def go():
         for line in ("move 10 72", "hold mouse", "move 70 74"):
             await ex.execute(parse_line(line, width=frame.width, height=frame.height), frame)
-        brain.killswitch.trigger("screen capture failed")  # #337 calls release_all at once
+        brain.killswitch.trigger("screen capture failed")  # a lost screen calls release_all at once
         return ex.release_all()
 
     released = asyncio.run(go())
@@ -343,9 +342,8 @@ def test_a_release_all_line_still_lets_go_where_the_pointer_is():
 
 
 def test_takeover_while_the_gate_decides_skips_the_typing_line():
-    # From dev #202 (Platform): the user takes over while the safety gate is
-    # still judging a `type` line. Fake input and a fake decider only;
-    # nothing reaches the OS.
+    # The user takes over while the safety gate is still judging a `type` line.
+    # Fake input and a fake decider only; nothing reaches the OS.
     class TakeoverDuringRisk(FakeDecider):
         brain = None
 

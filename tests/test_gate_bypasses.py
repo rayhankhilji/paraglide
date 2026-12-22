@@ -1,18 +1,17 @@
-"""Bypasses of the safety gate's name floor found in review of #69, worst
-first, each replayed with the fake planner writing the lines a model could
-write and a fake decider scoring every action low (0.1), as the live decider
-did for the delete that went through. No real model is called.
+"""Ways past the safety gate's name floor, worst first, each replayed with the
+fake planner writing the lines a model could write and a fake decider scoring
+every action low (0.1), as a real decider can for a delete. No real model is
+called.
 
-1. `press space` on a focused Delete button skipped the gate (Space was a
-   safe key).
+1. `press space` on a focused Delete button: Space is not a safe key.
 2. `press return` on a focused Send button, and the send shortcuts
-   (Cmd+Return, Mail's Cmd+Shift+D), were only scored.
-3. The OK of a "Delete Report 12?" dialog was only scored.
-4. Button names in Arabic and the other UI languages were not risk words.
-5. An unnamed icon button (help "Move to Trash") had no name to check.
-6. `hold mouse`, move onto Delete, `release mouse` fired the button on the
-   release, which was not checked.
-7. Unsubscribe, Sign in and Log in were not risk words.
+   (Cmd+Return, Mail's Cmd+Shift+D).
+3. The OK of a "Delete Report 12?" dialog.
+4. Button names in Arabic and the other UI languages.
+5. An unnamed icon button (help "Move to Trash").
+6. `hold mouse`, move onto Delete, `release mouse`: the release fires the
+   button.
+7. Unsubscribe, Sign in and Log in.
 """
 
 import asyncio
@@ -128,7 +127,7 @@ def test_return_on_the_focused_send_button_asks(monkeypatch):
 
 def test_return_in_a_search_field_still_runs(monkeypatch):
     # A real search field: the Mac client reports the AXSearchField subrole
-    # as the role. A text field only labelled "Search" asks (dev #353).
+    # as the role. A text field only labelled "Search" asks.
     search = dict(FIELD, role="AXSearchField")
     ran, asked = run(monkeypatch, [search, SEND], 'type #1 "Jev"\npress return\ndone "searched"\n')
     assert asked == [] and "press return" in ran

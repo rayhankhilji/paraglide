@@ -1,8 +1,8 @@
 """A provider or decider spec that names nothing is a config error, not a crash.
 
 `--provider openrouter:` (no model), `--provider nonsense`, and the same strings
-in the config, used to end in a ValueError traceback: the registries raised a
-plain ValueError and only ConfigError is reported as `error: ...`.
+in the config, must raise ConfigError: only that is reported as `error: ...`,
+and a plain ValueError from the registries ends in a traceback.
 """
 
 import pytest

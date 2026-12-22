@@ -1,11 +1,11 @@
 """The Windows MSI bundles the python.org embeddable Python, signed by the PSF.
 
-Public #810: on Windows 11 with Smart App Control (only signed or reputable
-code runs), the unsigned _asyncio.pyd and _overlapped.pyd of the
-python-build-standalone CPython were blocked, so the brain could not start.
-The build script now pins the python.org embed-amd64 zip by version and
-SHA-256, checks every python.org binary's Authenticode signature, and the CI
-and release jobs provide a host Python of the same minor version for pip.
+Windows 11 with Smart App Control runs only signed or reputable code: it blocks
+the unsigned _asyncio.pyd and _overlapped.pyd of a python-build-standalone
+CPython, and the brain cannot start. The build script pins the python.org
+embed-amd64 zip by version and SHA-256 and checks every python.org binary's
+Authenticode signature, and the CI and release jobs provide a host Python of
+the same minor version for pip.
 These checks read the files only; the MSI itself is built on Windows in CI.
 """
 
@@ -66,7 +66,7 @@ def test_every_python_org_binary_needs_its_exact_signer():
     thumbs = re.findall(r'"([0-9A-F]+)"', psf) + list(ms)
     assert len(thumbs) == 5 and all(re.fullmatch(r"[0-9A-F]{40}", t) for t in thumbs)
     # The runtime DLLs' own signature, and the Windows system catalog's that a
-    # Windows runner reported for vcruntime140_1.dll (public msi job, 49a36d7).
+    # Windows runner reports for vcruntime140_1.dll.
     assert ms == {
         "2650247AC56048BC7928663C02733D25898A1D6E": "Microsoft Windows Software Compatibility Publisher",
         "AD714D3C4B2B794A95441375C954130E9109EF4C": "Microsoft Windows",
@@ -93,7 +93,7 @@ def test_dependencies_install_from_the_windows_hash_lock():
     assert "& $Pip @Common @Locked --target $SitePackages --report $Report" in SCRIPT
     assert "check-report --target windows --report $Report" in SCRIPT
     assert "--no-build-isolation --no-index $Root" in SCRIPT
-    # Nothing installs from an unhashed resolution any more.
+    # Nothing installs from an unhashed resolution.
     assert "--only-binary=:all: $Root" not in SCRIPT
 
 
@@ -135,7 +135,7 @@ def test_the_windows_lock_matches_the_pins_with_pywin32_and_without_mac_packages
     lock = dmg.parse_lock(dmg.WINDOWS_LOCK.read_text())
     assert set(lock) == set(pins) and lock["pywin32"][0] == "312" and "setuptools" in lock
     assert not any(n.startswith("pyobjc") for n in lock) and "onnxruntime" not in lock
-    # The macOS lock is unchanged: pywin32 only applies on win32.
+    # The macOS lock has no pywin32: it only applies on win32.
     assert "pywin32" not in dmg.parse_lock(dmg.LOCK.read_text())
     dmg.check_target_lock("macos")
 

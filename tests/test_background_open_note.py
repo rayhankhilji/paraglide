@@ -1,11 +1,10 @@
-"""Background `open` tells the model the app stays behind (public benchmark:
-"switch to safari" repeated for 23 s).
+"""Background `open` tells the model the app stays behind.
 
 In Background mode `open "Safari"` opens the app without bringing it to the
 front: that is the mode's promise to the user. A model that reads the screen
-sees the old app still in front, and nothing told it why, so it opened the
-app again until the repeat guard stopped the run. Now the next turn says the
-app is open behind the window in front and keys go to it.
+sees the old app still in front and would open the app again until the repeat
+guard stops the run, so the next turn says the app is open behind the window
+in front and keys go to it.
 """
 
 from __future__ import annotations
@@ -113,7 +112,7 @@ def test_background_open_says_the_app_stays_behind_and_keys_go_to_it(monkeypatch
     assert NOTE not in told[0]
     assert 'open "Safari" ran. In Background mode the app opens but stays behind the window in front' in told[1]
     assert NOTE in told[1] and "Do not open it again" in told[1]
-    # The mode hint no longer promises that open switches apps.
+    # The mode hint does not promise that open switches apps.
     assert "never comes to the front" in told[0] and "switch apps with open" not in told[0]
 
 
@@ -123,7 +122,7 @@ def test_background_open_says_the_app_stays_behind_and_keys_go_to_it(monkeypatch
         ("drive", {"via": "workspace", "open": "app", "opened_app": "Safari"}),  # Drive brings it forward
         ("background", {"via": "workspace", "open": "folder"}),  # a folder names no app for keys
         ("background", {"via": "workspace", "open": "url"}),
-        ("background", {"via": "workspace"}),  # an older client that does not say what it opened
+        ("background", {"via": "workspace"}),  # a client that does not say what it opened
     ],
 )
 def test_no_note_when_the_open_does_not_leave_an_app_behind(monkeypatch, mode, observed):

@@ -2,7 +2,7 @@
 
 `_http.client()` pools one AsyncClient per base URL for the whole process.
 The CLI runs several `asyncio.run()` blocks (doctor --ping, bench --provider),
-so a client created in one loop used to be handed to the next loop, where
+so a client created in one loop must not be handed to the next loop, where
 httpx fails with "Event loop is closed" before sending anything.
 """
 

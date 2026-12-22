@@ -151,8 +151,8 @@ def test_longest_extra_secret_wins_over_its_prefix():
 @pytest.mark.parametrize("scheme", ["CustomScheme", "Foo", "x"])
 def test_unknown_authorization_scheme_never_leaves_its_token(scheme):
     # A scheme the scrubber does not know cannot be told apart from the token,
-    # so nothing of the value may survive (a long scheme used to be eaten
-    # itself, leaving the token plain).
+    # so nothing of the value may survive (were only a long scheme eaten, the
+    # token would stay plain).
     token = "abcdef" + "1234567890" + "secret"  # synthetic, built at runtime
     out = redact(f"upstream said Authorization: {scheme} {token} (401)")
     assert token not in out
@@ -209,7 +209,7 @@ def test_redact_scans_only_the_first_64_kb():
 
 
 def test_ollama_api_key_is_scrubbed_from_provider_errors(mock, monkeypatch):
-    # public #1276, #1283: a gateway that echoes the Ollama key back.
+    # A gateway that echoes the Ollama key back.
     odd_ollama = "-".join(["zz9ollama", "synthetic", "777"])
     monkeypatch.setenv("OLLAMA_API_KEY", odd_ollama)
     mock(lambda r: httpx.Response(401, json={"error": {"message": f"bad key {odd_ollama}"}}))

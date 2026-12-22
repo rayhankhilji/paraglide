@@ -1,4 +1,4 @@
-"""Rules of this repo that used to be sentences in CONTRIBUTING.md.
+"""Repo rules that a test can check.
 
 No vendor or telemetry SDKs: ruff's banned-api list (pyproject.toml).
 Exact pins, workflow policy, docs: scripts/ci/gate.py. Offline tests: conftest.py.
