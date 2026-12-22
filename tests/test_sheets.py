@@ -156,6 +156,8 @@ DRAWS = {**MAC, "capabilities": [*MAC["capabilities"], "sheets"]}
 class Desk:
     """The Mac and the desktop app in one: runs lines, and keeps what it is told to draw."""
 
+    hangs = None  # the line it never answers
+
     def __init__(self, ws):
         self.ws, self.lines, self.drawn, self.said, self.tasks = ws, [], [], [], []
 
@@ -167,6 +169,8 @@ class Desk:
                 match event["type"]:
                     case "computer.commands":
                         self.lines.append(d["cmds"][0]["line"])
+                        if self.lines[-1] == self.hangs:
+                            continue
                         ok = dict(
                             cmd_id=d["cmds"][0]["cmd_id"], at=1, ok=True, observed={"via": "script", "answer": ""}
                         )
@@ -217,5 +221,61 @@ def test_a_panel_from_request_to_press(monkeypatch):
             async with asyncio.timeout(3):
                 while s.sheets.open:
                     await asyncio.sleep(0.01)
+
+    asyncio.run(run())
+
+
+def test_a_figure_that_counts_with_nothing_is_put_right(monkeypatch):
+    async def run():
+        first = [
+            'show bill "Split the bill"',
+            'part {"number":"=bill/n","before":"£"}',
+            'part {"slider":"n","min":1,"max":9,"value":4}',
+            'done "There you go."',
+        ]
+        fix = ['part {"slider":"bill","min":0,"max":500,"value":184}', 'done "There you go."']
+        plan = lambda text: fix if "count with bill" in text else first  # noqa: E731
+        async with session(monkeypatch, plan, DRAWS) as (ws, s, asked):
+            await begin(ws, el(1, "Play"))
+            desk = Desk(ws)
+            await desk.until(lambda: "done" in desk.tasks)
+            assert len(asked) == 2 and s.sheets.open["bill"].loose() == []
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_a_button_pressed_before_the_turn_ends_waits_for_it(monkeypatch, stopped):
+    async def run():
+        lines = [
+            'show reply "To Sam"',
+            'part {"field":"draft","value":"Hi"}',
+            "part " + json.dumps({"id": "go", **SEND}),
+        ]
+        async with session(monkeypatch, lambda _: [*lines, "press f5" if stopped else "wait 0.3"], DRAWS) as (ws, s, _):
+            s.confirmations = False
+            await begin(ws, el(1, "Play"))
+            desk = Desk(ws)
+            desk.hangs = "press f5" if stopped else None
+            await desk.until(lambda: len(desk.drawn) == 3)
+            await hand(ws, id="reply", kind="press", part="go", n=0)
+            if stopped:
+                await asyncio.sleep(0.1)
+                await ws.send(json.dumps({"type": "stop", "data": {}}))
+            await desk.until(lambda: desk.drawn[-1]["op"] == "pressed")
+            assert desk.drawn[-1]["ok"] is not stopped
+            assert any("Mail" in line for line in desk.lines) is not stopped  # never sent after a stop
+
+    asyncio.run(run())
+
+
+def test_opening_an_app_first_does_not_make_the_screen_the_judge(monkeypatch):
+    async def run():
+        lines = ['open "Mail"', 'show reply "To Sam"', 'part {"text":"He asks about Friday."}', 'done "Drafted."']
+        async with session(monkeypatch, lambda _: lines, DRAWS) as (ws, s, asked):
+            await begin(ws, el(1, "Play"))
+            desk = Desk(ws)
+            await desk.until(lambda: "done" in desk.tasks)
+            assert len(asked) == 1
 
     asyncio.run(run())

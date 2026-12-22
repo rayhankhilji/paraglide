@@ -117,7 +117,7 @@ const MAKE = {
     const out = el("output");
     const show = () => {
       const v = Number(input.value);
-      out.textContent = joined(p.before, plain(v, digits), p.after);
+      out.textContent = joined(p.before, plain(v, Number.isInteger(v) && digits < 2 ? 0 : digits), p.after);
       input.style.setProperty("--at", clamp((v - p.min) / (p.max - p.min)));
     };
     show();

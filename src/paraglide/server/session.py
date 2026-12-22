@@ -50,6 +50,7 @@ HEADER = struct.Struct(">BdI")
 OVERLAY_CHARS = 40  # the app's overlay label (CompanionNotice.limit)
 ACTION_TIMES_KEPT = 200
 DONE_TASKS_KEPT = 200  # a session can stay open for weeks: older finished tasks are forgotten
+PRESS_WAITS_S = 6.0  # for the turn to end, before a panel's button gives up
 MODES = {"dry-run", "background", "drive", "guide"}
 GUIDE_HISTORY = 6  # earlier question/answer pairs a Guide follow-up sees
 # Planners with a local process to start before the first request (Codex's
@@ -402,6 +403,7 @@ class Session:
         self.guide_history = []  # Guide mode: (question, what was said and shown), oldest first
         self.planning = None  # the Brain of the running task, for draw.event feedback
         self.pressed_job = None
+        self.waiting_press = None  # a button pressed while the turn was still ending
         self.slid = None  # the newest press of a slider that came while the one before it ran
         self.draw_notes = []  # draw.event feedback that arrived between tasks (next task's hints)
         self.guard_refresh = None
@@ -1000,6 +1002,8 @@ class Session:
         if kind == "values":
             return
         part, n = d.get("part"), d.get("n", 0)
+        if isinstance(part, str) and part not in sheet.parts:
+            return  # taken off the panel while the press was on its way
         action = sheet.action(part, n) if isinstance(part, str) else None
         if action is None:
             raise ValueError("no such button")
@@ -1013,11 +1017,29 @@ class Session:
         if self.pressing():
             self.slid = press  # a hand still on the slider: only where it ends up counts
             return
-        if self.turn_busy():
-            await self.emit("sheet.update", op="pressed", id=sheet.id, part={"id": part}, n=n, ok=False)
-            return
         self.validate_mode(self.mode)
-        self.job = self.pressed_job = asyncio.create_task(self.run_press(press))
+        if self.waiting_press is not None and not self.waiting_press.done():
+            await self.emit("sheet.update", op="pressed", id=sheet.id, part={"id": part}, n=n, ok=False)
+        elif self.turn_busy():
+            self.waiting_press = asyncio.create_task(self.press_after(press))
+        else:
+            self.job = self.pressed_job = asyncio.create_task(self.run_press(press))
+
+    async def press_after(self, press):
+        """A turn writes its last lines when its buttons are already there to press."""
+        begun = False
+        try:
+            async with asyncio.timeout(PRESS_WAITS_S):
+                while self.turn_busy():
+                    await asyncio.sleep(0.03)
+            self.job = self.pressed_job = asyncio.create_task(self.run_press(press))
+            begun = True
+        except TimeoutError:
+            pass
+        finally:
+            if not begun:
+                sheet, part, n, *_ = press
+                await self.emit("sheet.update", op="pressed", id=sheet.id, part={"id": part}, n=n, ok=False)
 
     def pressing(self):
         return self.pressed_job is not None and self.job is self.pressed_job and not self.job.done()
@@ -2036,7 +2058,7 @@ class Session:
                 tools = self.live.cancel_tools()
             self.fresh_after = self.clock.now()
             self.drop_draft()
-            for job in (self.transcription, self.job):
+            for job in (self.waiting_press, self.transcription, self.job):
                 if job and not job.done() and job != asyncio.current_task():
                     job.cancel()
                     cancelled.append(job)

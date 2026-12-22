@@ -33,6 +33,9 @@ _URL = re.compile(r"https?://[^\s\"<>\\]{3,1900}$")
 # What a button may run without the model: one app order, music, or a page.
 DIRECT = ("tell ", "play ", "open ")
 # "number" and "text" can also describe another part, so they are looked for last.
+_WORD = re.compile(r"[A-Za-z_]\w*")
+# What desktop/ui/formula.js knows by itself.
+KNOWN = set("x pi e min max round floor ceil abs sqrt log log10 exp pow sin cos tan if".split())
 KINDS = (
     "row",
     "check",
@@ -270,6 +273,13 @@ def _json_ok(text: str) -> bool:
         return False
 
 
+def _expressions(value) -> list[str]:
+    if isinstance(value, str):
+        return [value] if value.startswith("=") else []
+    inside = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return [t for v in inside for t in _expressions(v)]
+
+
 @dataclass
 class Sheet:
     id: str
@@ -281,6 +291,11 @@ class Sheet:
 
     def controls(self) -> dict[str, dict]:
         return {p[p["kind"]]: p for p in self.parts.values() if p["kind"] in ("slider", "choice", "field")}
+
+    def loose(self) -> list[str]:
+        """Names a figure or chart counts with that no slider or choice here has."""
+        used = [t for p in self.parts.values() for t in _expressions(p)]
+        return sorted({w for t in used for w in _WORD.findall(t)} - KNOWN - set(self.controls()))
 
     def value(self, name: str):
         part = self.controls().get(name)

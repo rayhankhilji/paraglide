@@ -474,6 +474,7 @@ class Brain:
         self._sheeted = False  # this run put something on a panel
         self._unfilled: str | None = None  # a panel opened and still empty
         self._sheet_last = False  # the last thing this turn did was fill one
+        self._told_loose: set[str] = set()  # names a figure lacks, said once
         self._lookups: list[tuple[str, asyncio.Task]] = []
         self._learned: list[tuple[int, str]] = []  # (turn, what an app or the web said): kept for the whole run
         self._turn_no = 0
@@ -564,6 +565,7 @@ class Brain:
         self._playing = False  # inside _plays
         self._misses: dict[str, int] = {}  # controls that never came up, by name, and how often
         self._untold = False  # an app answered a question, and the user has not heard it yet
+        self._opened_any = False  # opened an app or a page: a step the panel can make beside the point
         self._on_screen = False  # a step was more than an app's own doing: only the screen shows it
         self._launched = False  # the app the last `open` named was not running before
         self._handed_over = False  # stuck only in that a stronger planner should try
@@ -1667,6 +1669,8 @@ class Brain:
                 self._steps.append(named)
                 if cmd.verb == "tell":
                     self._answered(cmd, res.answer or "")
+                elif cmd.verb == "open":
+                    self._opened_any = True
                 elif not self._playing:
                     self._on_screen = True
                 key = self._sending(cmd)
@@ -1847,7 +1851,7 @@ class Brain:
 
     def _shows(self) -> bool:
         """The done check needs the screen: not when the apps did it all and said so."""
-        return self._on_screen or not self._answers
+        return self._on_screen or self._opened_any or not self._answers
 
     def _app_answers(self) -> str:
         """For step_done: what the apps themselves said (untrusted text)."""
@@ -3070,6 +3074,22 @@ class Brain:
             return None
         return f'"{self._opened}" is not in front (the frontmost app is "{front}")'
 
+    def _sheet_gap(self) -> str | None:
+        """What a panel still lacks when the planner stops there."""
+        if self._unfilled is not None:
+            if self._done_summary is None:
+                return None  # it is still looking things up for it
+            return f"The panel {self._unfilled} is open and empty: fill it with part lines, or hide it, then done."
+        for sheet in self.sheets.open.values():
+            new = [n for n in sheet.loose() if f"{sheet.id}.{n}" not in self._told_loose]
+            if new:
+                self._told_loose.update(f"{sheet.id}.{n}" for n in new)
+                return (
+                    f"On the panel {sheet.id} the figures count with {', '.join(new)}, which no slider or choice there "
+                    "is called, so they show nothing. Write only the part lines that put it right, then done."
+                )
+        return None
+
     def _may_be_done(self) -> bool:
         """Whether step_done is asked about the last turn's work, before the
         next turn acts. It holds that turn back for as long as the answer takes
@@ -3425,6 +3445,10 @@ class Brain:
                 result.status = "done"
                 result.summary = self._done_summary or " ".join(self.said[-2:]) or "answered"
                 break
+            if self._sheeted and not self._on_screen and turn < self.cfg.max_turns and (gap := self._sheet_gap()):
+                self._done_summary = None
+                self.feedback.append(gap)
+                continue
             if self._done_summary is None and self._sheet_last and not self._refused_turn and not self.feedback:
                 # It ended on a filled panel: the user has it now.
                 result.status, result.summary = "done", f"Showed {', '.join(self.sheets.titles())}"
@@ -3443,14 +3467,8 @@ class Brain:
                 answered = self.said and not self._steps and self.sheets.open  # from what a panel shows
                 if (self._sheeted or answered) and not self._on_screen:
                     # What the user asked for is on the panel; the screen has nothing to add.
-                    if self._unfilled is None or turn >= self.cfg.max_turns:
-                        result.status, result.summary = "done", summary
-                        break
-                    self._done_summary = None
-                    self.feedback.append(
-                        f"The panel {self._unfilled} is open and empty: fill it with part lines, or hide it, then done."
-                    )
-                    continue
+                    result.status, result.summary = "done", summary
+                    break
                 acted = self._last_mutating_cmd is not None
                 if (self.cfg.verify_done or acted) and await self._settle():
                     # The done turn's own action changed nothing on screen: that
