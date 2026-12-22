@@ -1,87 +1,79 @@
-<h1 align="center">
-  <img src="app/Resources/Globe.png" alt="" width="88"><br>
-  Paraglide
-</h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
+  <img src="docs/media/hero.png" alt="Paraglide adding a dentist appointment to a calendar" width="100%">
+</picture>
 
-Say what you want done and Paraglide does it on your screen. It works with any model, runs on macOS 14+ (Apple silicon), and has Windows and Linux previews (their drive modes and the Wayland portals have only been tested with fakes).
+# Paraglide
 
-## EcoGPT for the desktop
+Paraglide is the part of EcoGPT that uses your computer. Press **⌃Space**, say or type what you want, and it does it in the apps you already have open.
 
-`desktop/` is an Electron app: ecogpt.com in its own window, with Paraglide on **⌃Space** from anywhere and **⌃⇧Space** hands-free. Speed, confirmations, background work and the rest are under the sliders button.
+**[Download EcoGPT for Mac](../../releases/latest)** (Apple silicon, macOS 14 or later) · [Watch the film](docs/media/launch.mp4), 51 seconds
 
-```bash
-make ecogpt  # macOS: builds, signs, installs and opens EcoGPT.app
-```
+[<img src="docs/media/launch.gif" alt="Paraglide finding a lamp in a shop and adding it to the basket" width="100%">](docs/media/launch.mp4)
 
-It opens apps and sites by name itself, with no model. For the rest it takes an Anthropic, OpenAI or OpenRouter key and drives your real mouse. Speech to text runs on the Mac; an OpenAI key adds live conversation. On Windows and Linux it only shows what it would do:
+## What you can ask
 
-```bash
-make venv && cargo build --release --manifest-path clients/Cargo.toml
-cd desktop && npm ci && npm start
-```
+- "Reply to Sam that Friday works for me."
+- "Put dentist on Thursday at 3."
+- "Play my work playlist on Spotify."
+- "Where do I turn on dark mode?" It points at the switch.
 
-## Install
+<img src="docs/media/calendar.gif" alt="Paraglide filling in a new calendar event from one request" width="100%">
 
-Needs the Xcode Command Line Tools (`xcode-select --install`) and Python 3.11+ or [uv](https://docs.astral.sh/uv/).
+<sub>The clips replay recorded runs on demo pages. This one is at the speed it ran; the one above is shortened.</sub>
 
-```bash
-make app && open app/build/Paraglide.app
-```
+Follow-ups work: "now the other one" carries on from the last task. For hands-free, press **⌃⇧Space** and talk; say "goodbye" when you're finished.
 
-The app asks for permissions, a model and its key, says what it will send and to whom, then shows a dry run. No key yet? Pick **Demo**. Hold **⌃Space** and talk, or type in the menu bar.
+## Staying in charge
 
-```bash
-make demo      # scripted dry run in the terminal, no key
-make doctor    # what is missing, and how to fix it
-```
+<img src="docs/media/question.png" alt="Paraglide asking before it presses Send" width="100%">
 
-Intel Macs are not supported: `cryptography` ships no wheel for them.
+**Esc twice stops everything**, from any app. Moving your mouse takes it back.
 
-## Modes
+| Setting | Choices |
+|---|---|
+| Speed | Fast is cheapest and makes more mistakes. Balanced is the default. Thorough is the most careful and the slowest. |
+| Before it acts | Ask before sending, deleting or paying, or always allow. |
+| Where it works | With your pointer, or in the background while you keep working. Some apps ignore background clicks. |
 
-| Mode | What it does | Your pointer |
-|---|---|---|
-| Dry-run (CLI default) | Shows where it would act, posts nothing | untouched |
-| Background (app default) | Works inside the target app through Accessibility | never moves |
-| Drive (opt-in in Settings) | Uses the real mouse and keyboard; touch them to take over | moves |
-| Guide | Explains, points and draws; never acts | never moves |
+<img src="docs/media/settings.png" alt="The Paraglide settings in EcoGPT" width="100%">
 
-**Esc twice stops everything.** Sending, deleting, paying and entering credentials ask first.
+## Set up
 
-## What is fast
+<img src="docs/media/main.png" alt="The EcoGPT window, with the Paraglide button at the top right" width="100%">
 
-- "Scroll down", "next tab", "press cmd+t", "open Safari": no model call.
-- "Click the Search button", "type Jev into the search field, then press Search": no model call when exactly one visible element has that name.
-- Anything else goes to the planner, which acts on each line as it streams.
+1. Open the DMG and drag EcoGPT to Applications.
+2. Paste an Anthropic, OpenAI or OpenRouter key. You pay that company for what you use; there is no Paraglide account.
+3. Allow Screen Recording and Accessibility. macOS asks once for each.
 
-`make bench-speed` measures all three offline.
+The [release page](../../releases/latest) says what to click if macOS stops a build it doesn't know.
 
-## What leaves your computer
-
-| Who gets it | What | When |
-|---|---|---|
-| Your model | Newest frame, task, accessibility text, your notes for the app in use | Each planning turn |
-| The safety checker (`--decider`) | The action and a frame | Per click or typed text |
-| Speech-to-text (`--stt`) | Your push-to-talk audio, when you let go of the keys (`stt_early = "on"` sends it at each pause: faster, but Esc no longer holds it back) | Per request |
-| Live model | Voice and screen | While Live is on |
-
-Private mode shares one app instead of the whole screen. Password field values are never read. No telemetry. A local model and local speech keep everything on your computer. Limits: [SECURITY.md](SECURITY.md).
-
-## Models
-
-`--provider vendor:model`, with the key in the environment (`.env.example`) or the app's Settings:
-
-`openai` `anthropic` `gemini` `openrouter` `deepseek` `vercel` `chatgpt` (your ChatGPT plan through the Codex CLI) `ollama` `lmstudio` `vllm` `openai-compatible` `openai-realtime` `gemini-live` `gemini-computer-use`
+From source, with the Xcode Command Line Tools, Node and [uv](https://docs.astral.sh/uv/):
 
 ```bash
-paraglide run --dry-run --text "search for Jev" --provider openrouter:anthropic/claude-haiku-5.5
-paraglide run --live --text "search for Jev"     # acts, after you confirm
-paraglide speech-model install parakeet:v3       # speech-to-text on this computer
+make ecogpt    # build, sign, install and open EcoGPT.app
 ```
 
-Settings live in `~/.config/paraglide/config.toml`; every field is in `src/paraglide/config.py`.
+## Where your data goes
 
-## Voice that stays on your Mac
+From when you begin to ask until the task ends, the company whose key you use receives your request, a picture of the screen, and the names of the buttons and fields on it. There is no telemetry. Speech becomes text on your Mac unless you use an OpenAI key. Values in password fields are never read.
+
+**Detailed log** keeps your last 20 sessions on your Mac, with screenshots, for finding out what went wrong. It is off until you turn it on. The known gaps are in [SECURITY.md](SECURITY.md).
+
+## The engine by itself
+
+It runs from the terminal too, with more providers, local models and an MCP server:
+
+```bash
+make venv && source .venv/bin/activate
+paraglide run --dry-run --text "search for Jev" --provider openrouter:anthropic/claude-sonnet-5.6
+paraglide doctor     # what is missing, and how to fix it
+paraglide mcp        # its tools, for any MCP client
+```
+
+Settings are in `~/.config/paraglide/config.toml`; `src/paraglide/config.py` explains each one. Keys come from the environment, as listed in `.env.example`. The Windows and Linux clients are previews, and EcoGPT on those systems only shows what it would do.
+
+### Voice that stays on your Mac
 
 `--stt whisper-local` sends audio only to a [whisper.cpp](https://github.com/ggml-org/whisper.cpp) server on this computer:
 
@@ -90,24 +82,22 @@ whisper-server --host 127.0.0.1 --port 8178 --inference-path /v1/audio/transcrip
 paraglide doctor --stt whisper-local
 ```
 
-Use a multilingual model (not `.en`) for other languages. `--stt-language es` names yours.
+### Live mode
 
-## Live mode (preview)
+A preview. One realtime model hears you, watches the screen and acts while you talk, behind the same safety checks. Set `live_provider` to `gemini-live:<model>` or `openai-realtime:<model>`.
 
-One realtime model hears you, watches the screen and acts while you talk, through the same safety gate. Turn on **Live** in the app. `live_provider` picks the model: `gemini-live:<model>` or `openai-realtime:<model>`.
+### Pointer lane
 
-## Use it from other agents (MCP)
+`PARAGLIDE_POINTER=dexter` with `PARAGLIDE_DEXTER_URL` hands pointing to a [Dexter-1](https://github.com/Steelman-Labs/dexter) server you run. It gets frames of the target app; use `wss://` for a remote one.
 
-```bash
-claude mcp add paraglide -- paraglide mcp
-```
+## Working on it
 
-Over HTTP: set `PARAGLIDE_MCP_TOKEN` to a random secret, run `paraglide mcp --http 127.0.0.1:8766`, and send it as a bearer token to `/mcp`.
+| Folder | What is in it |
+|---|---|
+| `desktop/` | EcoGPT, the Electron app |
+| `src/paraglide/` | The engine: planning, safety checks, providers |
+| `app/` | The Mac client that sees the screen and clicks |
+| `clients/` | The Windows and Linux clients |
+| `protocol/` | The messages between them |
 
-## Pointer lane (optional)
-
-`PARAGLIDE_POINTER=dexter` with `PARAGLIDE_DEXTER_URL` hands pointing to a [Dexter-1](https://github.com/Steelman-Labs/dexter) server you run (Apache 2.0, not bundled). It gets frames of the target app; use `wss://` for a remote one.
-
-## Contributing
-
-[CONTRIBUTING.md](CONTRIBUTING.md). `make test-clients` tests the Windows and Linux clients on any OS. [MIT](LICENSE).
+House rules and checks are in [CONTRIBUTING.md](CONTRIBUTING.md). MIT [licence](LICENSE).
