@@ -62,6 +62,8 @@ import Testing
             guard let swift = def["x-swift"] as? String else { continue }
             let decode = try #require(Self.decoders[swift], "no Swift decoder registered for \(swift) (\(name))")
             for example in def["examples"] as? [Any] ?? [] {
+                // The EcoGPT window opens its own session and controls nothing: this client never sends that one.
+                if name == "SessionCreate", (example as? [String: Any])?["input_backend"] == nil { continue }
                 try decode(JSONSerialization.data(withJSONObject: example))
                 decoded += 1
             }

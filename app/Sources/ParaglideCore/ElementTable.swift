@@ -107,12 +107,24 @@ public struct ElementTableStore<Ref> {
     public mutating func add(_ entries: [ElementEntry<Ref>]) -> String {
         counter += 1
         let id = "e\(counter)"
-        var byN: [Int: ElementEntry<Ref>] = [:]
-        for e in entries { if let n = e.info.n { byN[n] = e } }
-        tables[id] = byN
+        tables[id] = Self.numbered(entries)
         order.append(id)
         while order.count > capacity { tables[order.removeFirst()] = nil }
         return id
+    }
+
+    /// The same table read again: its numbers now point at the elements on
+    /// screen. A page that draws a row again makes a new element for it, and
+    /// the old one never answers.
+    public mutating func refresh(_ id: String, _ entries: [ElementEntry<Ref>]) {
+        guard tables[id] != nil else { return }
+        tables[id] = Self.numbered(entries)
+    }
+
+    static func numbered(_ entries: [ElementEntry<Ref>]) -> [Int: ElementEntry<Ref>] {
+        var byN: [Int: ElementEntry<Ref>] = [:]
+        for e in entries { if let n = e.info.n { byN[n] = e } }
+        return byN
     }
 
     public var latest: String? { order.last }

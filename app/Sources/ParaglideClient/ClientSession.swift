@@ -777,6 +777,8 @@ public final class ClientSession {
         guard connection.isOpen else { return }
         let size = [mapping.shotW, mapping.shotH]
         if let last = lastTable, last.size == size, ElementOrdering.sameTable(last.entries, entries) {
+            tables.refresh(last.id, entries)
+            lastTable = (last.id, entries, size)
             send(EventType.axElements, AXElements(table: last.id, frameSeq: seq, frame: size, elements: nil, unchanged: true))
             return
         }

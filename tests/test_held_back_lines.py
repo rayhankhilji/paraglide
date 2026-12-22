@@ -93,6 +93,23 @@ def test_a_line_that_ends_in_return_sends_too(monkeypatch, text, held):
     asyncio.run(run())
 
 
+def test_choosing_the_same_file_again_is_no_second_send(monkeypatch):
+    plan = ['type "Budget"', "press #1", 'type "Budget"', "press #1"]
+
+    async def run():
+        async with session(monkeypatch, by_turn(t1=plan, t2=['done "x"']), CAPS) as (ws, s, asked):
+            s.confirmations = False
+            row = el(1, "notes", "AXRow")
+            await begin(ws, row, el(2, "Name", "AXTextField"))
+            for i, line in enumerate(plan):
+                await take(ws, line)
+                await shows(
+                    ws, 19 + i, row, el(2, "Name", "AXTextField", value=f"v{i}"), color="gray" if i % 2 else "black"
+                )
+
+    asyncio.run(run())
+
+
 def test_an_app_that_was_just_opened_gets_time_to_show(monkeypatch):
     monkeypatch.setattr("paraglide.brain.loop.REACTS_WITHIN_S", 0.2)
 

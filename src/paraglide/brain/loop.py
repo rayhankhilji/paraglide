@@ -99,6 +99,7 @@ SENDS = re.compile(
 )
 LEADS_ON = {"click", "double", "drag", "el_press", "press"}  # what brings up another screen
 TICKS = {"AXStaticText", "AXSlider", "AXIncrementor", "text", "slider"}  # change by themselves while something plays
+PICKED = ("row", "cell", "tab", "image", "statictext", "listitem", "checkbox", "radio")  # chosen, not sent with
 
 
 def same_controls(a, b) -> bool:
@@ -788,9 +789,13 @@ class Brain:
 
     def _not_run(self, cmd: Command) -> None:
         """A line that did not run (refused, skipped, denied or failed) was
-        planned at stream time as if it would: drop the focus it planned."""
+        planned at stream time as if it would: drop the focus it planned, and
+        the place it would have left the pointer (a later `hold mouse` would
+        press somewhere else than the one checked)."""
         if moves_focus(cmd):
             self._focus = None
+        if cmd.verb in ("move", "click", "double", "drag", "scroll"):
+            self._pointer_at = None
 
     def _refuse(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> None:
         self._not_run(cmd)
@@ -1451,6 +1456,11 @@ class Brain:
             self.confirmed.append(f"{cmd.as_written} (skipped: the same action already ran in the last two turns)")
             self.print(f"  SKIPPED {cmd.raw}: repeated")
             self._log("repeat_skipped", line=cmd.raw)
+            if cmd.verb == "hold" and cmd.args.get("key") == "mouse":
+                # The button stays up: the moves and the release after it would drag nothing.
+                self._hold_points.pop(id(cmd), None)
+                self._planned_held.discard("mouse")
+                self._refused_turn = True
             self._finish_timing(timing)
             return
         last = self._last_mutating_cmd if self._turn_mutated and self.elements is not None else None
@@ -1518,6 +1528,7 @@ class Brain:
             # where the button went down: refuse the hold instead.
             assessment.cancel()
             verdict = Verdict("deny", "hold mouse needs a move or click first, so a refused release can let go safely")
+            timing.extra["needs_move"] = True  # the planner can put this right: no reason to end the task
             self.feedback.append(
                 f"{cmd.as_written} refused: move the pointer to the start point first (move X Y), then hold mouse."
             )
@@ -1749,7 +1760,9 @@ class Brain:
 
     def _sending(self, cmd: Command) -> tuple[str, str] | None:
         """What sends which text, for _sent_before."""
-        if cmd.verb == "el_press" and cmd.args["element"]["role"] not in TEXT_ROLES:
+        if cmd.verb == "el_press" and (role := cmd.args["element"]["role"]) not in TEXT_ROLES:
+            if any(kind in role.lower() for kind in PICKED):
+                return None  # choosing a file again sends nothing
             name = element_name(cmd.args["element"])
             return (name.casefold(), self._typed_text) if name else None
         text = None
@@ -1866,6 +1879,8 @@ class Brain:
         why = f'no {kind} called "{name}" came up within {time.monotonic() - begun:.0f} s'
         if text is None and parse_combo(name):
             why += f" (for the key write press {name.lower()})"
+        elif text is None:
+            why += ". If it is in a menu, or only comes up on a right click, open that first"
         return frame, None, "", why
 
     def _settles_in(self, last: Command, name: str) -> float | None:

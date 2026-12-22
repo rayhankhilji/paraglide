@@ -682,6 +682,8 @@ class SessionBrain(Brain):
                     self._turn_actions.pop()
                 if not await s.ring.wait_for(lambda f: f.seq > frame.seq, 5):
                     self.killswitch.trigger("no fresh frame")
+            elif timing.extra.get("needs_move") and self._recoveries < MAX_RECOVERIES:
+                self._recoveries += 1  # the brain has told the planner to move first
             elif (hint := recoverable(error, s.mode)) and self._recoveries < MAX_RECOVERIES:
                 # The client refused the line and posted nothing: tell the
                 # planner why and let it try another way on the next turn.
