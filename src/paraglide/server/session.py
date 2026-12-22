@@ -180,6 +180,15 @@ def log(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
 
 
+# What the planner loop prints that says why a task went the way it did.
+REASONS = ("step_done", "early step_done", "not done", "done ", "stuck", "model call failed", "model reply", "stopped:")
+
+
+def log_reason(line: str) -> None:
+    if line.startswith(REASONS):
+        log(f"planner: {line}")
+
+
 def slow_local_hint(cfg, platform) -> str:
     """What helps when a model on this computer timed out (public #1225): it is
     usually slow on a large screenshot. "" for a hosted model."""
@@ -1054,7 +1063,7 @@ class Session:
             clock=self.clock,
             tasks=self.tasks,
             gate=WireGate(self, decision),
-            printer=lambda _: None,
+            printer=log_reason,
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
             elements=self.elements if self.reads_elements else None,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
@@ -1403,6 +1412,7 @@ class Session:
         candidate = None
         try:
             await self.publish_tasks()
+            log(f"task {t.id} planner {getattr(getattr(b, 'provider', None), 'name', '')}")
             await self.label("Thinking")
             async with asyncio.timeout(self.cfg.max_seconds):
                 await self.fresh(allow_held=True)
@@ -1433,6 +1443,8 @@ class Session:
                 result.status, result.summary = "asked", DECLINED
                 b.dialogue += [("you", f"May I do this: {b.declined}?"), ("user", "No."), ("you", DECLINED)]
                 await self.emit("say", text=DECLINED)
+            if result.status == "asked" and isinstance(getattr(b, "executor", None), WireSink):
+                await b.executor.speak()
             if b.cfg.guide:
                 shown = "; ".join(b.confirmed)
                 self.guide_history.append((t.title[:300], shown[:600] or "(nothing)"))

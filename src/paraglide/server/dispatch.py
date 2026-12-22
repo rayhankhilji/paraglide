@@ -289,6 +289,12 @@ class WireSink(Executor):
         # last await before a line is posted.
         self.stopping = lambda: False
         self.releasing = lambda: False
+        self.unsaid: list[str] = []  # say lines the user has not got yet
+
+    async def speak(self):
+        for text in dict.fromkeys(self.unsaid):
+            await self.s.emit("say", text=text)
+        self.unsaid.clear()
 
     async def execute(self, cmd, frame):
         s = self.s
@@ -298,7 +304,13 @@ class WireSink(Executor):
             # The brain refuses these first; this holds even if a caller skips it.
             return ExecResult(cmd, error="guide_mode: Guide never acts")
         if cmd.verb == "say":
-            await s.emit("say", text=cmd.args["text"])
+            self.unsaid.append(cmd.args["text"])
+            if not s.joins or s.mode == "guide":
+                await self.speak()
+        elif cmd.verb == "done":
+            await self.speak()
+        elif cmd.verb in MUTATING or cmd.verb in ("inspect", "wait"):
+            self.unsaid.clear()  # it only announced this step, and the app shows the step
         if cmd.verb == "task":
             await s.publish_tasks()
         if s.local:

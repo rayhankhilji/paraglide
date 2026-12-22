@@ -153,24 +153,35 @@ public final class SecureFieldMask: @unchecked Sendable {
 
     /// Focus is somewhere in this page and the page would not say where. Held
     /// unless a check of the page under `pageTTL` old found no password field;
-    /// a page check is started when none is under `pageRefresh` old. Held on
-    /// the first frames of a page, while a check fails or times out, and
+    /// a page check is started when none is under `pageRefresh` old, and
+    /// waited for (at most `focusWait`) when none counts any more. Held while a check fails or times out, and
     /// with its own reason when even the page check stops at its limit.
     private func pageHold(_ page: Int) -> Hold? {
         lock.lock()
-        let cached = pageChecks[page]
-        let age = cached.map { now() - $0.at } ?? .infinity
+        var cached = pageChecks[page]
+        var age = cached.map { now() - $0.at } ?? .infinity
         let due = !pageChecking.contains(page) && age >= pageRefresh
         if due { pageChecking.insert(page) }
         lock.unlock()
         if due {
+            let checked = DispatchSemaphore(value: 0)
             background { [self] in
+                defer { checked.signal() }
                 let result = checkPage(page)
                 lock.lock()
                 let t = now()
                 pageChecks = pageChecks.filter { t - $0.value.at < 10 }
                 pageChecks[page] = (t, result)
                 pageChecking.remove(page)
+                lock.unlock()
+            }
+            // A still page sends about one frame per `pageTTL`, so its last
+            // check has just run out each time: wait for the new one instead
+            // of holding that frame and taking another.
+            if age >= pageTTL, checked.wait(timeout: .now() + Self.focusWait) == .success {
+                lock.lock()
+                cached = pageChecks[page]
+                age = cached.map { now() - $0.at } ?? .infinity
                 lock.unlock()
             }
         }

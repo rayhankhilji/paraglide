@@ -512,6 +512,19 @@ import ParaglideCore
         #expect(late.verdict(.app(42)) == .hold(.webFieldUnknown))
     }
 
+    @Test func aStillPageIsCheckedAgainInsteadOfHeld() {
+        let (m, c) = mask()
+        m.background = { $0() }  // the check answers at once
+        for t in [0.0, 1.1, 2.2] {
+            c.t = t
+            guard case .mask = m.verdict(.app(42)) else { Issue.record("held at \(t)"); return }
+        }
+        #expect(c.checked == [2, 2, 2])
+        c.t = 3.3
+        c.result = .found
+        #expect(m.verdict(.app(42)) == .hold(.webFieldUnknown))
+    }
+
     @Test func eachPageCheckOutcomeHolds() {
         let cases: [(SecureFieldMask.PageCheck, SecureFieldMask.Hold)] = [
             (.found, .webFieldUnknown), (.failed, .webFieldUnknown), (.capped, .webPageTooLarge),

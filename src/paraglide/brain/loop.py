@@ -68,6 +68,7 @@ from .stream_guard import StreamGuard
 # request goes out, and is dropped if the screen reacts after all.
 HEAD_START_AFTER_S = 0.3
 QUESTION_MARKS = "?？؟"
+MAX_LOOKS = 3  # turns in a row that only look, talk or wait before a stronger planner takes over
 CARET_WIDE = 4  # a blinking caret is this wide at most, a checkbox is not
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
 # How long a run or batch that ends on an error, a cancel or a closed
@@ -488,6 +489,9 @@ class Brain:
         self._turn_task: asyncio.Task | None = None
         self._redirected = False  # the turn was dropped for what the user just said
         self._told = False  # the last turns only said something, and it was no question
+        self._looks = 0  # turns in a row that did nothing on the computer
+        self._steps: list[str] = []  # what this run did on the computer
+        self._handed_over = False  # stuck only in that a stronger planner should try
         # A stronger planner for a task this one is stuck on: () -> Provider.
         self.rescue: Callable[[], Provider] | None = None
         self.hints: list[str] = []
@@ -1536,6 +1540,7 @@ class Brain:
             self._last_dispatch_client_t = res.posted_client_t
             if res.error is None:
                 self._last_mutating_cmd, self._changes_at_mutation = cmd, changes0
+                self._steps.append(cmd.as_written)
                 self._seq_at_mutation = seq0
                 self._last_posted_client_t = res.posted_client_t
         status = "ok" if res.error is None else f"error: {res.error}"
@@ -2472,6 +2477,34 @@ class Brain:
         self.print(f"early step_done p={answers[0].probability:.2f} ({answers[0].latency_ms:.0f} ms)")
         return answers[0].probability
 
+    def _did(self) -> str:
+        """For the done check: a claim alone must not pass for the work."""
+        did = "; ".join(self._steps[-12:]) or "nothing on the computer"
+        said = " ".join(self.said[-2:])
+        return did + (f". It told the user: {said[:600]!r}" if said else "")
+
+    def _hand_over(self, result: RunResult, why: str) -> bool:
+        """End this planner's part so the stronger one takes over, if there is one."""
+        if self.rescue is None or self.cfg.dry_run:
+            return False
+        self._handed_over = True
+        result.status, result.error = "stuck", why
+        return True
+
+    def _only_looks(self, result: RunResult) -> bool:
+        """After a turn that goes on: True ends the run for a stronger planner."""
+        if self._turn_mutated or self._refused_turn or self._stale_turn:
+            self._looks = 0
+            return False
+        self._looks += 1
+        if (self._told or self._looks >= MAX_LOOKS) and self._hand_over(result, "it talked and looked but did nothing"):
+            return True
+        if self._looks == MAX_LOOKS - 1 and not self.cfg.guide:
+            self.feedback.append(
+                "Your last turns did nothing on the computer. Take the next step now, on what you already see."
+            )
+        return False
+
     async def _verify_done(self, summary: str) -> float | None:
         # The caller settled: the done turn may have acted, judge the frame that shows it.
         if why := self._app_check():
@@ -2495,7 +2528,8 @@ class Brain:
             return None
         answers = await self._decide(
             [dq.step_done()],
-            text=f"Task: {self.asked_for}\nExpected effect: {summary}" + await self._app_state(frame),
+            text=f"Task: {self.asked_for}\nExpected effect: everything the task asks for is complete.\n"
+            f"The agent claims: {summary}\nWhat it did: {self._did()}" + await self._app_state(frame),
             images=[frame],
         )
         if not answers or answers[0].probability is None:
@@ -2541,12 +2575,20 @@ class Brain:
     async def _rescued(self, task: str, stuck: RunResult) -> RunResult:
         """The rest of the task with the stronger planner, once."""
         rescue, self.rescue = self.rescue, None
+        before = self.provider, self.space
+        handed_over, self._handed_over = self._handed_over, False
+        self.drop_head_start()  # the other planner's
+
+        async def without() -> RunResult:
+            self.provider, self.space = before
+            return await self._run(task) if handed_over else stuck
+
         try:
             self.provider = rescue()
             self.space = coordinate_space(self.provider, self.cfg.coordinate_space)
         except Exception as exc:
             self._log("rescue", error=error_text(exc, limit=200))
-            return stuck
+            return await without()
         self.print(f"stuck: {self.provider.name} goes on")
         self._log("rescue", provider=self.provider.name)
         self._prev_actions = []
@@ -2555,12 +2597,14 @@ class Brain:
         )
         result = await self._run(task)
         # Not on this key, or busy: what stopped the task is still the reason.
-        return stuck if result.status == "error" and self._model_failed and not result.commands else result
+        failed = result.status == "error" and self._model_failed and not result.commands
+        return await without() if failed else result
 
     async def _run(self, task: str) -> RunResult:
         self.task = task
         self._done_summary = None
-        self._repeat_streak = self._refused_streak = 0
+        self._repeat_streak = self._refused_streak = self._looks = 0
+        self._told = False
         start = self.clock.now()
         if self.tasks.active() is None:
             if self.note_task_id is None:
@@ -2764,6 +2808,8 @@ class Brain:
                     )
                     break
                 if p is not None and p < self.cfg.done_threshold:
+                    if self._hand_over(result, "it said done, but the screen does not show it"):
+                        break
                     # Verification already waited for the screen. Count this
                     # attempt before a retry, including a skipped last turn.
                     if not self.cfg.dry_run and self._after_repeat(changes0, result):
@@ -2784,6 +2830,8 @@ class Brain:
                     )
                     break
                 result.status, result.summary = "done", summary
+                break
+            if self._only_looks(result):
                 break
             # Let the screen react before the next observation.
             await self._settle(then=turn + 1 if turn < self.cfg.max_turns else None)

@@ -290,3 +290,69 @@ def test_a_new_task_does_not_report_the_one_before_again(monkeypatch):
             assert (await until(ws, "task.updated"))["title"] == "write a poem"
 
     asyncio.run(run())
+
+
+def lazy(*lines, better, works=True, decider=None):
+    """A planner that only ever writes `lines`, with a stronger one behind it."""
+    from paraglide.decide.fake import FakeDecider
+    from paraglide.providers.fake import FakeProvider
+    from test_brain import make
+
+    brain, weak, *_ = make(
+        ["\n".join(lines) + "\n"] * 9,
+        decider=decider or FakeDecider({"risk": 0, "step_done": 0.9}),
+        dry_run=False,
+        app_response_timeout_s=0.01,
+        max_turns=6,
+    )
+
+    class Refused(FakeProvider):
+        async def stream(self, *a, **kw):
+            raise RuntimeError("no such model")
+            yield ""
+
+    strong = FakeProvider([better]) if works else Refused()
+    brain.rescue = lambda: strong
+    return brain, weak, strong
+
+
+@pytest.mark.parametrize("lines, turns", [(['say "Reading"', "inspect 0 0 50 50"], 3), (['say "Opening Gmail"'], 1)])
+def test_a_planner_that_only_talks_and_looks_is_replaced(lines, turns):
+    brain, weak, strong = lazy(*lines, better='done "ok"\n')
+    assert asyncio.run(Brain.run(brain, "reply to my emails")).status == "done"
+    assert len(weak.calls) == turns and len(strong.calls) == 1
+
+
+def test_when_the_stronger_one_is_not_there_the_first_goes_on():
+    brain, weak, _ = lazy('say "Reading"', "inspect 0 0 50 50", better="", works=False)
+    result = asyncio.run(Brain.run(brain, "reply to my emails"))
+    assert result.status == "max_turns" and brain.provider is weak and len(weak.calls) == 3 + 6
+
+
+def test_done_is_judged_on_what_was_done_not_on_the_claim():
+    from paraglide.decide.fake import FakeDecider
+
+    decider = FakeDecider({"risk": 0, "step_done": 0.1})
+    brain, weak, strong = lazy(
+        'say "All answered"', 'done "Replied to all emails"', better='done "ok"\n', decider=decider
+    )
+    asyncio.run(Brain.run(brain, "reply to my emails"))
+    asked = next(c["text"] for c in decider.calls if c["questions"] == ["step_done"])
+    assert "everything the task asks for" in asked and "What it did: nothing on the computer" in asked
+    assert len(weak.calls) == 1 and strong.calls
+
+
+def test_only_what_the_user_needs_to_hear_is_said(monkeypatch):
+    """`say` before a step only announces it: the bar would open and close a card for each."""
+    replies = planner(
+        (["press escape (ok)"], ['say "Answered both"', 'done "ok"']), ([], ['say "Let me see"', "press escape"])
+    )
+
+    async def run():
+        async with session(monkeypatch, replies) as (ws, s, asked):
+            await send(ws, "input.text.append", text=MAIL, join=True)
+            for line in ('say "Let me see"', "press escape", 'say "Answered both"'):
+                await take(ws, line)
+            assert (await until(ws, "say"))["text"] == "Answered both"
+
+    asyncio.run(run())
