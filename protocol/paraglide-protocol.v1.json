@@ -175,9 +175,10 @@
         "text": {"type": "string"},
         "routine_only": {"type": "boolean", "description": "Explicit Run button. Reject if the named routine is absent. Never treat the name as a new planner prompt."},
         "replay": {"type": "boolean", "description": "true: a History replay. The title may be model text, so the task starts with origin model and is never remembered. Absent or false: typed by the user."},
+        "draft": {"type": "boolean", "description": "true: what the user has said so far. The brain may ask its planner about it early, but starts no task, shows nothing and runs nothing. The next draft or stop replaces it; the same text without draft starts the task. Never with another flag."},
         "spoken": {"type": "boolean", "description": "true: the app transcribed a push to talk on device after the brain answered error speech_fallback. Handled like the brain's own transcript: noise tags dropped, a stop word stops, the pointer from input.audio.end is kept. Never with replay or routine_only."}
       },
-      "examples": [{"text": "show me a dry run"}, {"text": "show me a dry run", "replay": true}, {"text": "run weekly report", "routine_only": true}, {"text": "open safari", "spoken": true}]
+      "examples": [{"text": "show me a dry run"}, {"text": "show me a dry run", "replay": true}, {"text": "run weekly report", "routine_only": true}, {"text": "open safari", "spoken": true}, {"text": "find a flight to", "draft": true}]
     },
     "RoutineStep": {
       "description": "Resolve a role and label in the live table. A type step uses a one-based word in the original request, never an arbitrary command or a field value. A plan step hands off to the normal planner.",
@@ -218,8 +219,9 @@
       "x-events": ["memory.set"], "x-direction": "client-to-brain",
       "description": "The user's local memory (recent tasks, stated preferences) as planner context. The brain keeps it in the session only, adds it to the planner prompt, and leaves it out of run logs. Empty clears it.",
       "type": "object", "required": ["text"], "additionalProperties": false,
-      "properties": {"text": {"type": "string", "maxLength": 2000}},
-      "examples": [{"text": "Stated preferences: I use Arc"}, {"text": ""}]
+      "properties": {"text": {"type": "string", "maxLength": 2000},
+        "aloud": {"type": "boolean", "description": "The user is hands-free: they talk, and hear every say line. The planner then answers and reports in one short spoken sentence. Absent: false."}},
+      "examples": [{"text": "Stated preferences: I use Arc"}, {"text": ""}, {"text": "", "aloud": true}]
     },
     "AnswerInsert": {
       "x-events": ["answer.insert"], "x-direction": "client-to-brain",

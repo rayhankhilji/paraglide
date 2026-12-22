@@ -922,6 +922,14 @@ public final class ClientSession {
                 // is waiting for the user to click or type.
                 let wasPlanning = planning
                 planning = l.label == "Thinking" || l.label == "Working"
+                if l.label == "Waiting for you" {
+                    askedOver = executor.frontmostPID()
+                } else if planning, !wasPlanning {
+                    // Answering a question is not using another app: going
+                    // there meanwhile is, and then no key may follow.
+                    if askedOver == nil || askedOver == executor.frontmostPID() { resumedAt = clock.now() }
+                    askedOver = nil
+                }
                 if planning, !wasPlanning, config.motionGrace > 0 { tap?.ignoreMotion(for: config.motionGrace) }
                 if l.label == "Paused" || l.label == "Listening" {
                     takeoverPending = false
@@ -1235,12 +1243,79 @@ public final class ClientSession {
 
     // MARK: - Commands
 
+    static let handsRest = 0.35, yieldLimit = 20.0, openWait = 3.0
+    private var waitingSince: Double?
+    private var recheck: DispatchWorkItem?
+    /// When the task began, or went on after a question: what the user did
+    /// before that (typing the request, clicking Allow) is part of it.
+    private(set) var resumedAt = 0.0
+    private var askedOver: pid_t?  // the app in front when the question came up
+
+    enum Turn: Equatable { case go, later(Double), refused(String) }
+
+    /// Whether the next line may run now. In Drive the user and the agent
+    /// share one pointer and keyboard, and a task goes on while the user does
+    /// something else: the line waits for their hands to rest, and keys never
+    /// go where the model did not see the focus. A refused line posted
+    /// nothing, and the model looks again. Main queue, and it never blocks it,
+    /// so a stop always gets through; the brain waits 30 s for a line.
+    func turn(for cmd: WireCommand, _ command: Command) -> Turn {
+        guard config.mode == .drive, cmd.mode == InputMode.drive.rawValue, !insertPending,
+              ["move", "click", "double", "drag", "type", "press", "hold", "scroll", "focus", "open"].contains(command.verb)
+        else { return .go }
+        var keys = false
+        switch command {
+        case .type, .press, .hold: keys = true
+        default: break
+        }
+        let now = clock.now()
+        let seen = cmd.frame_seq.flatMap { seq in history.entries.last { $0.seq == seq }?.ts }
+        if !config.interruptsOnInput, let arbiter = tap?.arbiter {
+            let idle = arbiter.handsIdleFor(now: now)
+            if idle < Self.handsRest, executor.held.isEmpty {
+                let since = waitingSince ?? now
+                waitingSince = since
+                return now - since < Self.yieldLimit ? .later(Self.handsRest - idle) : .refused("stale_target")
+            }
+            if keys, let acted = arbiter.lastAct, acted > max(seen ?? 0, resumedAt) { return .refused("stale_target") }
+        }
+        guard let opened = executor.comingForward else { return .go }
+        guard keys, !executor.isInFront(opened.path), (seen ?? 0) <= opened.at else {
+            if keys || command.point != nil || command.element != nil { executor.comingForward = nil }
+            return .go
+        }
+        if now - opened.at < Self.openWait { return .later(0.03) }
+        executor.comingForward = nil
+        return .refused("open_not_front")
+    }
+
     /// Run queued commands one at a time; acknowledge each.
     func pump() {
-        guard inFlight == nil, !queue.isEmpty else { return }
+        guard inFlight == nil, let next = queue.first else { return }
+        let size = next.frame_seq.flatMap { frames[$0] } ?? latest
+        let turn = CommandParser.parse(next.line, width: size?.shotW, height: size?.shotH)?.command.map { self.turn(for: next, $0) } ?? .go
+        recheck?.cancel()
+        if case .later(let seconds) = turn {
+            let again = DispatchWorkItem { [weak self] in self?.pump() }
+            recheck = again
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: again)
+            return
+        }
+        waitingSince = nil
         let cmd = queue.removeFirst()
         inFlight = cmd
         busy = true
+        if case .refused(let why) = turn {
+            let ticket = generation
+            work.async { [weak self] in
+                self?.executor.releaseAll()  // keys an earlier `hold` line left down
+                DispatchQueue.main.async {
+                    guard let self, self.generation == ticket else { return }
+                    self.finish(cmd, ExecOutcome(ok: false, error: why, via: "none"))
+                }
+            }
+            return
+        }
         // An Insert's `type` line, checked before any backend is picked.
         if insertPending, case .type? = CommandParser.parse(cmd.line)?.command {
             insertPending = false
@@ -1409,7 +1484,10 @@ public final class ClientSession {
         inFlight = nil
         busy = false
         generation = UUID()
+        recheck?.cancel()
+        waitingSince = nil
         let released = work.sync {
+            executor.comingForward = nil
             simulation.releaseAll()
             return executor.releaseAll()
         }

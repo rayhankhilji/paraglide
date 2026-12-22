@@ -581,7 +581,7 @@ class DrawBudget:
             return None
         self.times = [t for t in self.times if now - t < self.window_s]
         if self.turn_count >= self.per_turn:
-            return f"too many drawings this turn (at most {self.per_turn}); clear or erase first"
+            return f"too many drawings this turn (at most {self.per_turn}); draw the rest next turn"
         if len(self.times) >= self.per_window:
             return f"drawing too fast (at most {self.per_window} in {self.window_s:.0f} s)"
         if verb == "answer" and self.turn_answers >= self.answers_per_turn:

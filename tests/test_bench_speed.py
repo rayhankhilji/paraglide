@@ -59,6 +59,8 @@ def args(tmp_path, **kw):
         codex_start_ms=0,
         busy_screen=False,
         busy_ms=250,
+        app_pause_ms=0,
+        draft_ms=0,
     )
     base.update(kw)
     return SimpleNamespace(**base)

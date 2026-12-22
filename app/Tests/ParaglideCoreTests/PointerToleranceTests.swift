@@ -120,6 +120,19 @@ import Testing
         }
     }
 
+    @Test func onlyAHandThatGetsSomewhereIsAtWork() {
+        var a = InputArbiter()
+        for i in 0..<50 { _ = a.observe(.init(kind: .mouseMove, time: Double(i) * 0.02, x: 100 + Double(i % 3), y: 100), agentBusy: false) }
+        #expect(a.handsIdleFor(now: 1) == .infinity && a.lastAct == nil)  // jitter
+        _ = a.observe(.init(kind: .mouseMove, userData: Paraglide.eventTag, time: 1, x: 600, y: 400), agentBusy: true)
+        _ = a.observe(.init(kind: .mouseMove, time: 1.1, x: 602, y: 400), agentBusy: true)
+        #expect(a.lastHands == nil)  // the agent moved the pointer, not the user
+        _ = a.observe(.init(kind: .mouseMove, time: 2, x: 640, y: 400), agentBusy: true)
+        #expect(a.lastHands == 2 && a.lastAct == nil)
+        _ = a.observe(.init(kind: .keyDown, keyCode: 0, time: 3), agentBusy: true)
+        #expect(a.lastHands == 3 && a.lastAct == 3)
+    }
+
     /// The hand leaving the Allow button is not a takeover; a click still is.
     @Test func motionRightAfterAnApprovalIsNotATakeover() {
         for t in PointerTolerance.allCases {

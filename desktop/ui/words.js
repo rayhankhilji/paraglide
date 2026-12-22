@@ -18,6 +18,12 @@ export function order(text) {
   return LEAVE.test(t) ? "leave" : STOP.test(t) ? "stop" : YES.test(t) ? "yes" : NO.test(t) ? "no" : null;
 }
 
+const OPEN_END = /(?:^|\s)(?:and|or|but|then|to|the|a|my|your|because|if|um+|uh+|er+)[.…]*$|,$/i;
+
+/** More is coming: nobody ends a request on "and". Not "in", "on" or "for":
+ * "log in", "turn it on" and "what is this for" are whole. */
+export const unfinished = (text) => OPEN_END.test(text.trim());
+
 /** The microphone picked up Paraglide's own voice. */
 export function isEcho(heard, spoken) {
   const words = say(heard).split(" ").filter(Boolean);

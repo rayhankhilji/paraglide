@@ -54,8 +54,8 @@ MAX_LINES_PER_CALL = 24
 MAX_LINE_CHARS = 2000
 
 TOOL_DESCRIPTION = (
-    "Hand Paraglide the next command lines to run on the user's Mac. Each string is one command in the "
-    'Paraglide grammar from your instructions (for example: press cmd+t, click 412 230, type "hello", '
+    "Hand Paraglide the next command lines to run on the user's computer. Each string is one command in the "
+    'Paraglide grammar from your instructions (for example: press return, click 412 230, type "hello", '
     'done "summary"). Paraglide checks every line with its safety gate before anything happens.'
 )
 TOOL_SPEC: dict[str, Any] = {
@@ -70,7 +70,10 @@ TOOL_SPEC: dict[str, Any] = {
                 "items": {"type": "string"},
                 "minItems": 1,
                 "maxItems": MAX_LINES_PER_CALL,
-                "description": "Command lines, in order, one command per string.",
+                "description": (
+                    f"Command lines, in order, one command per string, at most {MAX_LINES_PER_CALL}. Later lines are "
+                    "dropped, so finish a longer drawing next turn and release the mouse within the limit."
+                ),
             }
         },
         "required": ["lines"],
@@ -836,7 +839,13 @@ class ChatGPTProvider:
             turn_params: dict[str, Any] = {"threadId": thread_id, "input": items}
             if self.effort:
                 turn_params["effort"] = self.effort
-            turn = await client.request("turn/start", turn_params)
+            starting = asyncio.ensure_future(client.request("turn/start", turn_params))
+            try:
+                turn = await asyncio.shield(starting)
+            except asyncio.CancelledError:
+                # Dropped before Codex named the turn: stop it once it has.
+                starting.add_done_callback(lambda t: self._interrupt_started(client, thread_id, t))
+                raise
             turn_id = str(((turn or {}).get("turn") or {}).get("id") or "")
             self.timing.mark_headers()
             # A deadline per read, never around the yields below: those would
@@ -940,6 +949,16 @@ class ChatGPTProvider:
                 except RuntimeError:
                     pass  # the event loop is already shutting down
             self.timing.mark_done()
+
+    @staticmethod
+    def _interrupt_started(client: CodexClient, thread_id: str, started: asyncio.Future) -> None:
+        if started.cancelled() or started.exception() is not None or client.closed:
+            return
+        turn_id = str(((started.result() or {}).get("turn") or {}).get("id") or "")
+        if turn_id:
+            params = {"threadId": thread_id, "turnId": turn_id}
+            task = asyncio.ensure_future(client.request("turn/interrupt", params, timeout=5))
+            task.add_done_callback(lambda t: t.cancelled() or t.exception())
 
     @staticmethod
     async def _deny(client: CodexClient, msg: dict) -> None:

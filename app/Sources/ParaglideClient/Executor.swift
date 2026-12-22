@@ -807,6 +807,8 @@ public final class Executor {
         }
         let t = clock.now()
         if let err = performOpen(target, mode == .drive) { return fail(err) }
+        comingForward = nil
+        if mode == .drive, targetApp == nil, case .app(let path) = target { comingForward = (path, t) }
         // Background opens without bringing the app forward, so nothing says
         // where the next keys go: a `press cmd+l` straight after `open
         // "Safari"` came back as no_target_app, or went to the app used before.
@@ -1049,6 +1051,21 @@ public final class Executor {
         if let window = app.element(at: p)?.node(kAXWindowAttribute) { window.perform(kAXRaiseAction) }
         guard app.set(kAXFrontmostAttribute, kCFBooleanTrue) else { return }
         _ = waitFrontmost(pid)
+    }
+
+    /// The app a Drive `open` is bringing forward (bundle path, and when):
+    /// keys sent at once would reach the app before it, so the session holds
+    /// them (`ClientSession.pump`). Used on the executor's queue, or while
+    /// nothing runs there.
+    var comingForward: (path: String, at: Double)?
+
+    /// The app of this bundle is in front. By bundle id too: Safari runs from
+    /// another path than the one in Applications. Replaceable in tests.
+    public var isInFront: (String) -> Bool = { path in
+        guard let front = Apps.frontmost else { return false }
+        if front.bundleURL?.standardizedFileURL == URL(fileURLWithPath: path).standardizedFileURL { return true }
+        guard let id = Bundle(path: path)?.bundleIdentifier else { return false }
+        return front.bundleIdentifier == id
     }
 
     func waitFrontmost(_ pid: pid_t) -> Bool {

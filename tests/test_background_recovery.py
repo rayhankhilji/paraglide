@@ -20,7 +20,7 @@ import pytest
 from paraglide.brain.prompt import BACKGROUND_HINT, system_prompt
 from paraglide.decide.fake import FakeDecider
 from paraglide.providers.fake import FakeProvider
-from paraglide.server.dispatch import CLIPBOARD_NOTICE, MAX_RECOVERIES, RECOVERY_HINTS, recoverable
+from paraglide.server.dispatch import CLIPBOARD_NOTICE, MAX_RECOVERIES, RECOVERY_HINTS, recoverable, why_it_stopped
 from paraglide.server.session import HISTORY_END, HISTORY_START, HISTORY_TTL_S, history_hint
 from brain_host import as_brain_host
 from test_server import ack, client, frame, send, until
@@ -193,6 +193,69 @@ def test_everything_else_still_stops_the_task(monkeypatch, mode, error):
     assert len(seen) == 1
 
 
+def test_an_app_that_does_not_exist_is_feedback_in_drive_too(monkeypatch):
+    as_brain_host(monkeypatch, "macos")
+    seen = []
+    planner(monkeypatch, [['open "Safary"'], ['done "nothing to open"']], seen)
+
+    async def run():
+        async with client("drive", drive_consent=True) as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            await send(ws, "input.text.append", text="open Safary and look for kites")
+            first = (await until(ws, "computer.commands"))["cmds"][0]
+            await refuse(ws, first, "open_not_found")
+            last = (await until(ws, "computer.commands"))["cmds"][0]
+            assert last["line"] == 'done "nothing to open"' and not s.stopped
+
+    asyncio.run(run())
+    assert RECOVERY_HINTS["open_not_found"] in seen[1][1]
+
+
+def test_a_failed_step_says_why_without_the_details_it_came_with(monkeypatch):
+    as_brain_host(monkeypatch, "macos")
+    planner(monkeypatch, [["click 10 10"]], [])
+
+    async def run():
+        async with client("drive", drive_consent=True) as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            await send(ws, "input.text.append", text="pick the blue one")
+            await refuse(ws, (await until(ws, "computer.commands"))["cmds"][0], "secure_field: my secret")
+            said = (await until(ws, "error"))["message"]
+            assert "the click step failed: that is a password field" in said and "my secret" not in said
+            await until(ws, "task.updated", state="stopped")
+
+    asyncio.run(run())
+
+
+def test_a_user_who_is_busy_never_makes_the_task_stuck(monkeypatch):
+    """The client refuses the same keys as stale, turn after turn, while the
+    user works on another display and the shared one stays as it is."""
+    as_brain_host(monkeypatch, "macos")
+    seen = []
+    planner(monkeypatch, [["press escape"]] * 5 + [['done "ok"']], seen)
+
+    async def run():
+        async with client("drive", drive_consent=True) as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            await send(ws, "input.text.append", text="put the note away")
+            for seq in range(18, 23):
+                c = (await until(ws, "computer.commands"))["cmds"][0]
+                assert c["line"] == "press escape"
+                await refuse(ws, c, "stale_target")
+                await ws.send(frame(seq))
+                await send(ws, "media.frame.meta", seq=seq, display=7, changed_rect=[])
+            assert (await until(ws, "computer.commands"))["cmds"][0]["line"] == 'done "ok"'
+
+    asyncio.run(run())
+
+
+def test_the_user_is_told_what_was_protected():
+    assert why_it_stopped(parse_line('type "x"'), "bad_command: secure text fields are never read").endswith(
+        "password field"
+    )
+    assert "bad_command" not in why_it_stopped(parse_line("press cmd+q"), "bad_command: system chord (lock")
+
+
 def test_recoverable_table_and_prompts():
     assert recoverable("no_target_app", "background") == RECOVERY_HINTS["no_target_app"]
     assert recoverable("off_target_app", "background") and recoverable("open_not_found", "dry-run")
@@ -201,7 +264,16 @@ def test_recoverable_table_and_prompts():
         recoverable("background_focus: focusing would steal the foreground", "background")
         == (RECOVERY_HINTS["background_focus"])
     )
-    assert recoverable("background_focus: x", "drive") is None  # never in Drive: fail closed
+    assert recoverable("background_focus: x", "drive") is None  # Drive: only what says nothing about where input goes
+    for error in (
+        "open_not_found",
+        "open_not_front",
+        "element_disabled: Save",
+        "bad_command: element has no press action",
+    ):
+        assert recoverable(error, "drive") and recoverable(error, "guide") is None
+    for why in ("system chord (lock, log out", "secure text fields are never", "no free keycode for this character"):
+        assert recoverable(f"bad_command: {why}", "drive") is recoverable(f"bad_command: {why}", "background") is None
     for mode in ("drive", "guide"):
         assert recoverable("no_target_app", mode) is None
     for error in ("stale_target", "open_failed", "", None, "deny"):

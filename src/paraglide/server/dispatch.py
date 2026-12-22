@@ -381,8 +381,9 @@ class WireSink(Executor):
 
 # Client refusals the planner can work around. Nothing was posted for any of
 # them, so another turn is safe. A safety denial, a failed post or anything
-# unknown still stops the task, and so does every refusal in Drive mode, where
-# the real pointer and keyboard are in play.
+# unknown still stops the task. In Drive mode, where the real pointer and
+# keyboard are in play, only the refusals of DRIVE_RECOVERS are safe to answer
+# with another line: they say nothing about where input would have gone.
 # What a client's `observed.open` may say an `open` opened.
 OPEN_KINDS = frozenset({"app", "folder", "url", "draft"})
 
@@ -399,6 +400,28 @@ RECOVERY_HINTS = {
     "does. Click it by its position, or type into it with type #N; if it really needs focus, say so with say "
     "and ask the user to switch to Drive mode.",
 }
+RECOVERY_HINTS["open_not_front"] = (
+    "the app you opened has not come to the front yet, so nothing was typed. Look at the screenshot and go on from there."
+)
+RECOVERY_HINTS["bad_command"] = (
+    "this computer refused that line for the reason given. Fix what the reason names, or reach the same thing "
+    "another way."
+)
+# Only these: checked before anything is posted, and not there to protect the
+# user (as the refusals of password fields, lock and Force Quit are).
+MENDABLE = (
+    "system shortcut (",
+    "shortcuts with modifiers need",
+    "background mode on Linux acts on elements only",
+    "the user holds a modifier key",
+    "release Shift",
+    "element has no press action",
+    "the element has no",
+    "element takes no text",
+    "the field is read-only",
+    "this client cannot open",
+)
+DRIVE_RECOVERS = frozenset({"open_not_found", "open_not_front", "element_disabled", "bad_command"})
 MAX_RECOVERIES = 2  # refusals in a row before the task stops
 FOCUS_REPORT_LAG_S = 1.2  # a client.state this long after a focus move reflects it
 
@@ -412,9 +435,37 @@ def _cmd_serial(cmd_id) -> int:
 
 def recoverable(error, mode):
     """The planner hint for a client refusal it may recover from, else None."""
-    if not isinstance(error, str) or mode not in ("background", "dry-run"):
+    if not isinstance(error, str) or mode not in ("background", "dry-run", "drive"):
         return None
-    return RECOVERY_HINTS.get(error.split(":")[0].strip())
+    why, _, detail = (part.strip() for part in error.partition(":"))
+    if why == "bad_command" and not detail.startswith(MENDABLE):
+        return None
+    return RECOVERY_HINTS.get(why) if mode != "drive" or why in DRIVE_RECOVERS else None
+
+
+REASONS = {
+    "held": "your screen was hidden from me for a moment",
+    "secure_field": "that is a password field",
+    "no_target_app": "no app was ready for it",
+    "no_frame_mapping": "the screen had just changed",
+    "mode_unavailable": "acting on this computer is switched off",
+    "off_target_app": "it would have left the app you shared",
+    "off_target_window": "another window was in the way",
+    "target_changed": "another app came to the front",
+    "denied": "that is not allowed",
+    "bad_command": "this computer can't do that",
+}
+PROTECTS = {"secure": "that is a password field", "system chord": "I never lock, log out or force quit"}
+
+
+def why_it_stopped(cmd, error) -> str:
+    """For the user: which step, and the client's reason without the line
+    itself, which can hold text the model typed."""
+    step = cmd.verb.removeprefix("el_")
+    code, _, detail = (part.strip() for part in (error or "").partition(":"))
+    code = code[:60]
+    kept = next((why for start, why in PROTECTS.items() if code == "bad_command" and detail.startswith(start)), None)
+    return f"the {step} step failed: {kept or REASONS.get(code, code)}" if code else f"the {step} step was not allowed"
 
 
 def client_to_session(at, frame):
@@ -577,15 +628,20 @@ class SessionBrain(Brain):
             self._refused_turn = True
             self.interrupt("command rejected")
             if error == "stale_target":
+                # Not tried and failed: the screen, or the user's hands, moved.
+                self._stale_turn = True
+                if self._turn_actions:
+                    self._turn_actions.pop()
                 if not await s.ring.wait_for(lambda f: f.seq > frame.seq, 5):
                     self.killswitch.trigger("no fresh frame")
             elif (hint := recoverable(error, s.mode)) and self._recoveries < MAX_RECOVERIES:
                 # The client refused the line and posted nothing: tell the
                 # planner why and let it try another way on the next turn.
                 self._recoveries += 1
-                self.feedback.append(f"{cmd.raw} did not run ({error.split(':')[0]}): {hint}")
+                reason = error[:200] if error.startswith("bad_command") else error.split(":")[0]
+                self.feedback.append(f"{cmd.raw} did not run ({reason}): {hint}")
             else:
-                self.killswitch.trigger("command failed or denied")
+                self.killswitch.trigger(why_it_stopped(cmd, error))
         elif cmd.verb == "note":
             await s.publish_tasks()
         elif cmd.verb in MUTATING:
@@ -624,7 +680,7 @@ class SessionBrain(Brain):
             self._recoveries += 1
             self.feedback.append(why)
         else:
-            self.killswitch.trigger("command failed or denied")
+            self.killswitch.trigger("the text was too long to type, three times in a row")
         return True
 
     async def report(self, timing):

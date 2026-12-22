@@ -18,7 +18,8 @@ const TITLE_BAR = 44;
 const WELCOME_VERSION = 3; // a higher one shows the first run again after an update
 const WELCOME = { width: 960, height: 660 };
 const BAR = { width: 760, height: 640 };
-const CLICK_LANDS_MS = 450;
+const CLICK_LANDS_MS = 25_000; // at most: until the client says it has clicked
+const HAND_RESTS_MS = 310; // just less than the client waits for, before it clicks
 const POINTER_MS = 16;
 const READY_WAIT_MS = 30_000;
 const page = (name) => join(ROOT, "ui", `${name}.html`);
@@ -43,7 +44,8 @@ let allowed = null; // what macOS lets Paraglide do, once it is everything
 let asked = 0; // goes up with every request and every stop
 let busy = false;
 let trouble = null; // why the engine last stopped
-let aside = 0; // until then the bar lets every click through
+let landing = null; // our own click, on its way to something under the bar
+let hand = { x: 0, y: 0, at: 0 }; // where the pointer is, and when the user last moved it there
 let quitting = false;
 
 const tell = (win, name, data) => win && !win.isDestroyed() && win.webContents.send(`eco:${name}`, data);
@@ -155,14 +157,21 @@ const setUp = () => {
 function letGo() {
   if (MAC) bar.setFocusable(false);
   bar.blur();
-  stepAside(0);
+  mouse(false);
 }
 
-/** Paraglide clicks with the same pointer the user has: for the moment that
- * takes, its own bar must not be what it hits. */
-function stepAside(ms) {
-  aside = Date.now() + ms;
-  mouse(false);
+/** Paraglide clicks with the same pointer the user has, once their hand is
+ * still: its own bar must not be what it hits then. A hand that moves keeps
+ * the bar, and the Stop button on it. */
+function stepAside(spots) {
+  landing = { spots, until: Date.now() + CLICK_LANDS_MS };
+  if (letsThrough()) mouse(false);
+}
+const letsThrough = () => landing !== null && Date.now() < landing.until && Date.now() - hand.at > HAND_RESTS_MS;
+function track({ x, y }) {
+  if (x === hand.x && y === hand.y) return;
+  const ours = landing?.spots.some((s) => Math.hypot(x - s.x, y - s.y) < 4);
+  hand = { x, y, at: ours ? hand.at : Date.now() };
 }
 const onGlass = ({ x, y }) => {
   if (!glass || !bar.isVisible()) return false;
@@ -185,7 +194,9 @@ function watchPointer() {
   clearInterval(watching);
   watching = setInterval(() => {
     if (!bar.isVisible()) return clearInterval(watching), mouse(false);
-    const over = Date.now() >= aside && onGlass(screen.getCursorScreenPoint());
+    const at = screen.getCursorScreenPoint();
+    track(at);
+    const over = !letsThrough() && onGlass(at);
     if (over !== taking) mouse(over);
   }, POINTER_MS);
 }
@@ -240,6 +251,7 @@ function wireEngine() {
   engine.on("message", (type, data) => {
     if (type === "task.updated") {
       busy = data.state === "active" || data.state === "queued";
+      if (!busy) landing = null;
       if (dropped && !busy) return void (dropped = false);
     }
     if (type === "live.state") live = data.on;
@@ -249,7 +261,8 @@ function wireEngine() {
       return busy && data.code !== "client" ? tell(bar, "note", text) : tell(bar, "problem", { text });
     }
     // Before the client has it: the relay passes a message on after this.
-    if (type === "computer.commands" && data.cmds.some(({ at }) => at && onGlass(at))) stepAside(CLICK_LANDS_MS);
+    const under = type === "computer.commands" ? data.cmds.flatMap(({ at }) => (at && onGlass(at) ? [at] : [])) : [];
+    if (under.length) stepAside(under);
     if (type === "computer.commands") data = { steps: data.cmds.map(({ line, at, draws }) => ({ line, draws, at: at && here(at) })) };
     tell(bar, "event", { type, data });
     tell(sky, "event", { type, data });
@@ -261,6 +274,7 @@ function wireEngine() {
     tell(sky, "rest");
     tell(bar, "problem", { text: "Your Mac blocked that click.", fix: "permissions" });
   });
+  engine.on("landed", () => (landing = null));
   engine.on("voice", (pcm) => tell(bar, "voice", pcm));
   engine.on("move", (at) => tell(sky, "move", here(at)));
   engine.on("draw", (d) => {
@@ -269,15 +283,14 @@ function wireEngine() {
     tell(sky, "draw", { ...d, at: d.at && here(d.at), points: d.points?.map(here) });
   });
   // Escape twice, from any app.
-  engine.on("escaped", () => tell(bar, "leave"));
+  engine.on("escaped", () => ((landing = null), tell(bar, "leave")));
 }
 
 /** What the model should know about this person and this moment. It is also
  * what lets it remember the last few tasks: "now the other one". */
 function remember() {
-  engine.send("memory.set", { text: [
+  engine.send("memory.set", { aloud: handsFree, text: [
     "I use Paraglide in the EcoGPT desktop app.",
-    handsFree && "I am hands-free right now: I talk, and I hear what you say aloud. Tell me the answer, or what you did, in one short spoken sentence. When you explain something on my screen, point at it or draw on it while you say it.",
     settings.get("about") && `About me: ${settings.get("about")}`,
   ].filter(Boolean).join("\n") });
 }
@@ -472,7 +485,7 @@ function wirePages() {
     inked = Number(left) || 0;
     if (!inked && !bar.isVisible()) sky.hide();
   });
-  on("stop", theBar, () => (asked++, engine.halt(), tell(sky, "wipe", true)));
+  on("stop", theBar, () => (asked++, (landing = null), engine.halt(), tell(sky, "wipe", true)));
   on("free", theBar, (yes) => ((handsFree = yes === true), handsFree && letGo(), remember()));
   on("focus", theBar, takeKeys);
   on("confirm", theBar, ({ confirm_id, approved }) => (engine.send("confirm.reply", { confirm_id, approved: approved === true }), letGo()));
@@ -486,6 +499,7 @@ function wirePages() {
   answer("listen", theBar, listen);
   on("audio", theBar, (pcm) => (ear ? ear.hear(pcm) : (live || !HEARS) && engine.audio(pcm)));
   // Live answers by itself; what the brain heard comes back as an ordinary task.
+  on("draft", theBar, (text) => busy || engine.draft(String(text).slice(0, 4000)));
   on("listened", theBar, () => {
     letGo();
     if (!ear) return engine.send("input.audio.end");

@@ -227,6 +227,15 @@ def test_early_step_done_ends_task_before_the_next_turn_acts():
     assert [t.command for t in result.timings] == ["click 10 10"]
 
 
+def test_done_is_judged_after_the_last_action_not_before_it():
+    decider = FakeDecider({"risk": 0, "step_done": 0.6})
+    brain, _, _, _ = make(["click 10 10\n", 'type "x"\ndone "typed x"\n'], decider=decider, app_response_timeout_s=0.05)
+    brain.cfg.dry_run = False
+    asyncio.run(brain.run("t"))
+    asked = [c["questions"] for c in decider.calls if c["questions"] == ["step_done"]]
+    assert len(asked) == 2  # one after the click, one after the typing
+
+
 def test_early_step_done_below_threshold_lets_the_turn_act():
     scripts = ["click 10 10\n", 'click 20 20\ndone "x"\n']
     decider = FakeDecider({"risk": 0, "step_done": 0.6}, delay_s=0.05)

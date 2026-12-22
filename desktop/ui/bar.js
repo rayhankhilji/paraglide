@@ -3,7 +3,7 @@
 // small, and everything goes by voice.
 import { Spring, animator, clamp, swapText } from "./motion.js";
 import { Mic, Speaker, chime } from "./speech.js";
-import { describe, isEcho, isQuiet, order, question } from "./words.js";
+import { describe, isEcho, isQuiet, order, question, unfinished } from "./words.js";
 
 const $ = (id) => document.getElementById(id);
 const glass = $("glass");
@@ -13,10 +13,12 @@ const DOCK_Y = 10; // where it works, out of the way
 const HEAD = { ask: 60, run: 46 };
 const GLOBE = { ask: [14, 14, 32], run: [11, 11, 24], listen: [14, 14, 32], confirm: [14, 14, 32] };
 const DOT = 6.5;
-const DONE_STAYS_MS = 900;
+const DONE_STAYS_MS = 1800;
 const REPLY_STAYS_MS = 14_000;
 const SPOKE = 0.035; // louder than a quiet room
-const PAUSE_MS = 700; // this much silence ends a sentence
+const PAUSE_MS = 550; // this much silence ends a sentence
+const MORE_MS = 1200; // or this, when it can't have been all
+const DRAFT_MS = 280; // words that stand this long already go to the model
 const WHOLE_MS = 320; // or this, when there is nothing left to say
 const NOBODY_MS = 9000;
 const FRESH_MS = 45_000; // a recognizer that heard nothing for this long is replaced
@@ -32,6 +34,7 @@ let live = ""; // hear, busy, say, done
 let shown = false;
 let docked = false;
 let more = null; // hits, reply
+let why = ""; // the last thing that went wrong in this task
 let confirm = null;
 let hits = [];
 let chosen = 0;
@@ -386,12 +389,19 @@ function hear({ pcm, peak }) {
     hearing.loud = now;
     if (!speaking) hearing.spoke = true;
   }
-  const pause = hearing.whole ? WHOLE_MS : PAUSE_MS;
+  const { text } = hearing;
+  const unsaid = unfinished(text);
+  if (now - hearing.said > DRAFT_MS && !unsaid && mayDraft(text)) eco.send("draft", (hearing.drafted = text));
+  const pause = hearing.whole ? WHOLE_MS : unsaid ? MORE_MS : PAUSE_MS;
   if (hearing.spoke && now - hearing.loud > pause && now - hearing.said > pause * 0.8) heardAll();
   else if (hearing.spoke || now - hearing.since < (talking ? FRESH_MS : NOBODY_MS)) return;
   else if (talking) attend();
   else hide();
 }
+
+/** Worth asking the model about already: a new request, and not for the bar. */
+const mayDraft = (text) =>
+  text && text !== hearing.drafted && !hearing.whole && !working && !confirm && !speaking && !order(text) && !(spoken && isEcho(text, spoken));
 
 /** The sentence is over. Its words are there already; only without any does
  * the recognizer get to say its last. */
@@ -541,6 +551,7 @@ eco.on("voice", (pcm) => {
   if (realtime) level.to(clamp(speaker.play(pcm) * 1.6));
 });
 eco.on("note", (text) => {
+  why = text; // if the task ends on it
   if (!shown || confirm) return;
   if (talking && !realtime) return speak(text);
   reply(text);
@@ -597,6 +608,7 @@ eco.on("event", ({ type, data }) => {
   // Answered some other way, or the task ended under it: the question goes.
   const ended = type === "task.updated" && isOver(data);
   if (ended) working = false;
+  if (type === "task.updated" && !ended) why = "";
   if (confirm && (ended || (type === "computer.safety.finished" && data.withdrawn))) {
     confirm = null;
     run("busy", "Working");
@@ -609,8 +621,9 @@ eco.on("event", ({ type, data }) => {
   } else if (type === "computer.label.updated" && data.label === "Thinking" && state === "run" && live !== "done") {
     if ($("status").dataset.text === "On it") run("busy", "Looking");
   } else if (ended && state === "run") {
-    if (talking && !speaking && data.state === "done") chime(true);
-    run("done", data.state === "done" ? "Done" : "Stopped");
+    if (data.state !== "done" && why && !talking) reply(why);
+    if (!speaking && data.state === "done") chime(true); // whoever handed it over may be looking elsewhere
+    run("done", data.state === "done" ? "Done" : why ? "Not finished" : "Stopped");
     finish();
   }
 });

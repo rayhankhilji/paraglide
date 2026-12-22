@@ -205,7 +205,7 @@ class Config:
     # file, PARAGLIDE_MAX_TURNS or --max-turns, is used in every mode.
     max_turns: int = 0
     max_seconds: float = 120.0
-    max_tokens: int = 600
+    max_tokens: int = 1500  # ten lines and a written answer fit
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
     coordinate_space: str = "auto"  # how the planner writes X Y: auto (per provider) | pixels | norm1000
@@ -222,6 +222,10 @@ class Config:
     # Open the connection to a hosted planner when a client connects, not at
     # the first request. The desktop app sets PARAGLIDE_CONNECT_EARLY.
     connect_early: bool = False
+    # Ask the planner early: while the user finishes a sentence (a client's
+    # `draft`) and while the screen settles. A few more requests, each dropped
+    # unless the turn would have asked the same (brain/head_start.py).
+    head_start: bool = False
     # Ask before irreversible, high-risk actions (send, delete, pay,
     # credentials). False: ask only before quit and close shortcuts; deny
     # rules still apply. Only the app

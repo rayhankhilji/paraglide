@@ -642,6 +642,8 @@ class GeminiLiveProvider:
         self.base_url = (base_url or DEFAULT_BASE_URL).rstrip("/")
         self.config = config or LiveSessionConfig()
         self.persist_resumption = persist_resumption
+        # Streams that share one conversation can't overlap, nor be dropped.
+        self.side_by_side = not persist_resumption
         self.on_audio = on_audio
         self.on_input_transcription = on_input_transcription
         self.on_interrupt = on_interrupt

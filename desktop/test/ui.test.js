@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describe, isClick, isEcho, order, question } from "../ui/words.js";
+import { describe, isClick, isEcho, order, question, unfinished } from "../ui/words.js";
 
 globalThis.matchMedia = () => ({ matches: false });
 const { Spring } = await import("../ui/motion.js");
@@ -41,4 +41,9 @@ test("its own voice in the microphone is not a request", () => {
   const spoken = "It's the blue button at the top right.";
   assert.ok(isEcho("the blue button at the top", spoken));
   assert.ok(!isEcho("no I meant the other one", spoken));
+});
+
+test("nobody ends a request on \"and\"", () => {
+  for (const said of ["Open my mail and", "find a flight to", "write it, um", "first the notes,", "open my mail and."]) assert.ok(unfinished(said), said);
+  for (const said of ["Open my mail", "find a flight to Rome", "what is this?", "turn on the island", "log in", "turn it on", "what is it for", "mach das Licht an"]) assert.ok(!unfinished(said), said);
 });

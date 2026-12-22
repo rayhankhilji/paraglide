@@ -24,7 +24,7 @@ from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
 from ..brain.loop import REFUSED_STUCK
-from ..brain.prompt import BACKGROUND_HINT
+from ..brain.prompt import ALOUD_HINT, BACKGROUND_HINT
 from ..commands import PIXELS
 from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
@@ -322,6 +322,8 @@ class Session:
         # (audio/early.py); one per recording, handed to listen() at the end.
         # It only transcribes: nothing is planned or run before the release.
         self.early = None
+        self.draft = None  # a brain already asking about what is being said (begin)
+        self.drafting = None
         self.warming = None  # the chosen provider getting ready (warm_provider)
         self.display = 0
         self.live = None
@@ -388,6 +390,7 @@ class Session:
         # the app with memory.set. Held in this session only, never written
         # here; it reaches only the planner prompt.
         self.memory = ""
+        self.aloud = False  # the user hears the replies (memory.set)
         self.user_tasks = set()  # task ids the user started in the app (origin "user")
         self.routines = {}  # supplied by this client only, never read from another session
         self.displays = {}  # display id -> session.create display info (origin, size in points)
@@ -809,6 +812,12 @@ class Session:
                 replay = d.get("replay", False)
                 if not isinstance(replay, bool):
                     raise ValueError("invalid replay flag")
+                draft = d.get("draft", False)
+                if not isinstance(draft, bool) or (draft and len(d) > 2):
+                    raise ValueError("invalid draft flag")
+                if draft:
+                    self.begin(d["text"])
+                    return
                 spoken = d.get("spoken", False)
                 if not isinstance(spoken, bool) or (spoken and replay):
                     raise ValueError("invalid spoken flag")
@@ -869,6 +878,9 @@ class Session:
                 text = d.get("text")
                 if not isinstance(text, str) or len(text) > MAX_MEMORY_CHARS:
                     raise ValueError("invalid memory")
+                if not isinstance(d.get("aloud", False), bool):
+                    raise ValueError("invalid memory")
+                self.aloud = d.get("aloud", False)
                 self.memory = text.strip()
                 if not self.memory:  # Memory turned off or cleared: forget the earlier tasks too
                     self._history.clear()
@@ -1037,6 +1049,7 @@ class Session:
                 frames_per_turn=cfg.frames_per_turn,
                 app_response_timeout_s=cfg.app_response_timeout_s,
                 coordinate_space=cfg.coordinate_space,
+                head_start=cfg.head_start,
                 language=cfg.stt_language,
                 guide=guide,
                 platform=self.platform,
@@ -1051,6 +1064,8 @@ class Session:
         )
         if planning and not self.local and self.mode == "background" and resolve_platform(self.platform) == "macos":
             b.hints.append(BACKGROUND_HINT)
+        if planning and self.aloud:
+            b.hints.append(ALOUD_HINT)
         if planning and self.draw_notes:
             b.hints.extend(self.draw_notes)
             self.draw_notes = []
@@ -1124,6 +1139,17 @@ class Session:
         re-activated user task): their origin is "user" and the app may
         remember them. Live delegation, MCP clients and model-added tasks are not."""
         self.idle()
+        early, self.draft = self.draft, None
+        if self.drafting is not None and not self.drafting.done():
+            # Its request is a moment from going out: this one goes instead.
+            self.drafting.cancel()
+        try:
+            return await self._start(text, key, mode, provider, decider, user, early)
+        finally:
+            if early is not None:
+                early.drop_head_start()
+
+    async def _start(self, text, key, mode, provider, decider, user, early):
         if not text.strip():
             raise ValueError("empty task")
         self.validate_mode(mode or self.mode)
@@ -1161,6 +1187,8 @@ class Session:
         except Exception:
             self.mode = previous
             raise
+        if early is not None and key is None and provider is None and routine is None:
+            b.head_start, early.head_start = early.head_start, None
         t = self.tasks.activate(key) if key else self.tasks.add(text, activate=True)
         if self.telemetry:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode)
@@ -1172,7 +1200,41 @@ class Session:
         if not routine and user:
             self.record(b, t)
         self.job = asyncio.create_task(self.plan(b, t, routine))
+        self.job.add_done_callback(lambda _: b.drop_head_start())  # also when it is stopped before it begins
         return self.describe(t)
+
+    def drop_draft(self):
+        if self.drafting is not None:
+            self.drafting.cancel()
+        if self.draft is not None:
+            self.draft.drop_head_start()
+        self.draft = self.drafting = None
+
+    def begin(self, text):
+        """The user may be done talking: ask the planner now, and use the
+        answer if `text` is what they end up saying. Until then nothing is
+        checked, shown or run, and nothing here is an error."""
+        self.drop_draft()
+        if not self.cfg.head_start or self.turn_busy() or not text.strip():
+            return
+        front = self.state.get("frontmost_app")
+        app = self.target_app or (front if isinstance(front, str) else None)
+        if (
+            routines.match(self.routines, text)
+            or instant.match(text, last_scroll=self.last_scroll, now=self.clock.now(), platform=self.platform, app=app)
+            or self.named_lines(text)
+            or scripted(self.cfg.provider)
+        ):
+            return  # no planner in these
+        notes = self.draw_notes
+        try:
+            self.require_key(self.cfg.provider)
+            self.draft = self.brain(planning=True)
+        except Exception:
+            return  # the request itself will say why
+        finally:
+            self.draw_notes = notes
+        self.drafting = asyncio.create_task(self.draft.begin(1, [], task=text))
 
     def record(self, b, t):
         """Keep this task's steps, to offer them as a routine when it is done."""
@@ -1762,6 +1824,7 @@ class Session:
                 # Live `task stop` tool runs this and must finish it).
                 tools = self.live.cancel_tools()
             self.fresh_after = self.clock.now()
+            self.drop_draft()
             for job in (self.transcription, self.job):
                 if job and not job.done() and job != asyncio.current_task():
                     job.cancel()

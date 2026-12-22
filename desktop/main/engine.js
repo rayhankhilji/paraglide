@@ -13,6 +13,9 @@ const CLIENT = { darwin: "paraglide-client", linux: "paraglide-linux", win32: "p
 const START_WAIT_MS = 60_000;
 const ESCAPE_SETTLES_MS = 400;
 const LEAVES_MS = 1500;
+// A task ends when it is done, or goes round in circles: these only catch one
+// that would go on for good.
+const LIMITS = { PARAGLIDE_MAX_TURNS: "80", PARAGLIDE_MAX_SECONDS: "1800" };
 
 /** The brain's Python and the client: bundled, or this checkout's builds. */
 export function locate(resources, checkout) {
@@ -34,8 +37,10 @@ export const STAYS = process.platform === "darwin";
 
 export function clientArgs(url, { mode, confirmations = true }, text, stays = STAYS) {
   if (stays) {
-    // Our own cursor and bar must not end up in what the model sees.
-    return ["connect", "--brain", url, "--mode", mode, "--host-pid", String(process.pid), "--fps", "10", "--pointer-tolerance", "assistive",
+    // Our own cursor and bar must not end up in what the model sees. A task
+    // is handed over: using the computer meanwhile makes it wait its turn, and
+    // only the Stop button, "stop" or Escape twice end it.
+    return ["connect", "--brain", url, "--mode", mode, "--host-pid", String(process.pid), "--fps", "10", "--interrupt-on-input", "no",
       ...(mode === "drive" ? ["--drive-consent"] : []), ...(confirmations ? [] : ["--confirmations", "off"])];
   }
   // --yes: the user agreed to the recipients in the app, before this.
@@ -98,7 +103,7 @@ export class Engine extends EventEmitter {
         // Named, or the brain keeps these on its offline fallbacks.
         ...(options.decider ? ["--decider", options.decider] : []), ...(options.stt ? ["--stt", options.stt] : [])],
       // The brain exits when its stdin closes, so it never outlives the app.
-      { ...process.env, PYTHONPATH: "", PYTHONHOME: undefined, PYTHONDONTWRITEBYTECODE: this.paths.sealed ? "1" : undefined, ...options.keys, PARAGLIDE_OWNER_TOKEN: brain.token, PARAGLIDE_CONNECT_EARLY: "1", PARAGLIDE_EXIT_WITH_APP: "1" });
+      { ...process.env, PYTHONPATH: "", PYTHONHOME: undefined, PYTHONDONTWRITEBYTECODE: this.paths.sealed ? "1" : undefined, ...options.keys, PARAGLIDE_OWNER_TOKEN: brain.token, PARAGLIDE_CONNECT_EARLY: "1", PARAGLIDE_HEAD_START: "1", ...LIMITS, PARAGLIDE_EXIT_WITH_APP: "1" });
     for (const until = Date.now() + START_WAIT_MS; !(await answers(brain.port)); ) {
       if (brain !== this.brain) return false;
       if (child.exitCode !== null || Date.now() > until) return this.#fail(brain, "failed", child.said.at(-1));
@@ -116,7 +121,7 @@ export class Engine extends EventEmitter {
     const brain = (run.brain = this.brain);
     const relay = (run.relay = new Relay({ brainUrl: `ws://127.0.0.1:${brain.port}/v1/session`, ownerToken: brain.token, draws: STAYS }));
     relay.on("message", (type, data) => this.emit("message", type, data));
-    for (const name of ["move", "draw", "voice", "blocked", "escaped"]) relay.on(name, (d) => this.emit(name, d));
+    for (const name of ["move", "draw", "voice", "blocked", "escaped", "landed"]) relay.on(name, (d) => this.emit(name, d));
     if (STAYS) {
       relay.on("open", () => this.#say("ready"));
       relay.on("closed", () => run === this.run && this.rest("failed", run.client?.said.at(-1)));
@@ -140,6 +145,11 @@ export class Engine extends EventEmitter {
       if (run === this.run && code) this.emit("message", "error", { code: "client", message: said });
     });
     return true;
+  }
+
+  /** What was said so far: the model can start on it, nothing happens yet. */
+  draft(text) {
+    if (STAYS) this.send("input.text.append", { text, draft: true });
   }
 
   #spawn(brain, command, args, env, done) {

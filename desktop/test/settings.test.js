@@ -11,6 +11,11 @@ test("always allow and the background reach the Mac client", () => {
   assert.ok(!clientArgs("ws://x", { mode: "drive" }, "", true).includes("--confirmations"));
 });
 
+test("using the computer does not end a task that was handed over", () => {
+  const args = clientArgs("ws://x", { mode: "drive" }, "", true);
+  assert.equal(args[args.indexOf("--interrupt-on-input") + 1], "no");
+});
+
 test("the newest model the key can use", async (t) => {
   const server = createServer((_q, r) => r.end(JSON.stringify({ data: [{ id: "small-5-20260101" }, { id: "big-4" }] })));
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));

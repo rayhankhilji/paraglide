@@ -108,6 +108,13 @@ public struct InputArbiter: Sendable {
     public var motionIgnoredUntil = 0.0
     private var moves: [(time: Double, x: Double?, y: Double?)] = []
     public private(set) var lastUserInput: Double?
+    /// The user's hands at work: a key, click, scroll or drag, or motion that
+    /// gets somewhere. A jittery or drifting pointer at rest is not that.
+    public private(set) var lastHands: Double?
+    /// The last key or click: what has the keyboard focus may differ since.
+    public private(set) var lastAct: Double?
+    static let handTravel = 24.0
+    private var restedAt: (x: Double, y: Double)?
     /// Modifier state from the last untagged `flagsChanged` event that
     /// carried one; nothing held at start.
     public private(set) var lastFlags: UInt64 = 0
@@ -128,12 +135,16 @@ public struct InputArbiter: Sendable {
     }
 
     public mutating func observe(_ e: ObservedInput, agentBusy: Bool) -> Decision {
-        if e.isOurs { return .ignore }
+        if e.isOurs {
+            if let x = e.x, let y = e.y { restedAt = (x, y) }
+            return .ignore
+        }
         if e.kind == .flagsChanged, let f = e.flags {
             let unchanged = f == lastFlags
             lastFlags = f
             if unchanged { return .ignore }
         }
+        notice(e)
         if e.kind == .keyDown, e.keyCode == Keys.escapeKeyCode {
             lastUserInput = e.time
             if killSwitch.onEscape(at: e.time) { return .killAll }
@@ -157,7 +168,21 @@ public struct InputArbiter: Sendable {
         }
     }
 
+    private mutating func notice(_ e: ObservedInput) {
+        if e.kind == .keyDown || e.kind == .mouseDown { lastAct = e.time }
+        if e.kind == .mouseMove, let x = e.x, let y = e.y {
+            let from = restedAt ?? (x, y)
+            guard hypot(x - from.x, y - from.y) >= Self.handTravel else {
+                restedAt = from
+                return
+            }
+        }
+        if let x = e.x, let y = e.y { restedAt = (x, y) }
+        lastHands = e.time
+    }
+
     public func idleFor(now: Double) -> Double { lastUserInput.map { now - $0 } ?? .infinity }
+    public func handsIdleFor(now: Double) -> Double { lastHands.map { now - $0 } ?? .infinity }
 }
 
 /// How much pointer motion counts as "you took control" (Settings > Safety).

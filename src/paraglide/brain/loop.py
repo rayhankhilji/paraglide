@@ -58,11 +58,16 @@ from ..safety.acting import acting
 from ..safety.killswitch import KillSwitch
 from ..tasks import TaskStore
 from ..telemetry import Telemetry
+from .head_start import HeadStart
 from ..types import Frame
 from ..platforms import resolve_platform
 from .prompt import build_context, system_prompt
 from .stream_guard import StreamGuard
 
+# A screen that has not reacted for this long often never will: the next
+# request goes out, and is dropped if the screen reacts after all.
+HEAD_START_AFTER_S = 0.3
+CARET_WIDE = 4  # a blinking caret is this wide at most, a checkbox is not
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
 # How long a run or batch that ends on an error, a cancel or a closed
 # connection waits for the move back and release that let go of the mouse.
@@ -186,6 +191,9 @@ class BrainConfig:
     # ends verified and that turn's commands never run. None disables it.
     early_done_threshold: float | None = 0.8
     replan_check: bool | None = None  # default: on in live mode only
+    # Ask the planner early where the next question is already known
+    # (brain/head_start.py). Costs the requests that turn out not to fit.
+    head_start: bool = False
     replan_min_area: float = 0.02  # changes smaller than this share of the frame never trigger needs_replan
     show_events: bool = True
     # How the planner writes X Y: "auto" (the provider's convention), "pixels"
@@ -436,6 +444,10 @@ class Brain:
         # None = no tables here, coordinates only.
         self.elements = elements
         self.table = None  # the table shown to the model this turn
+        self.head_start: HeadStart | None = None
+        self._stale_turn = False  # a line of this turn was refused because the screen moved on
+        self._judging: tuple[int, asyncio.Task] | None = None  # (screen changes counted, _early_done)
+        self._judged: tuple[int, float] | None = None  # (screen changes counted, step_done then)
         # Where the pointer and keyboard focus will be once the lines assessed
         # so far have run (safety gate targets, `_plan`), and where the
         # held mouse button went down.
@@ -736,7 +748,7 @@ class Brain:
                     else "Work inside the app you are given, or click inside one of its windows."
                 )
                 self.feedback.append(
-                    f"{cmd.as_written} refused: in Background mode keys reach only the app in front, so system "
+                    f"{cmd.as_written} refused: in Background mode keys go only to the app in use, so system "
                     f"shortcuts (app search, the app switcher) do nothing. {how} The rest of that turn was skipped."
                 )
                 self.print(f"  REFUSED {cmd.raw}: background mode")
@@ -1483,6 +1495,7 @@ class Brain:
         elif cmd.verb == "release" and cmd.args.get("key") == "all" and res.error is None:
             self._held_at = None
         if cmd.verb in MUTATING:
+            self._judged = None  # that was before this line
             # The settle wait is for the last line sent, failed or not; the
             # no-change check is for the last line that succeeded (#263): its
             # post time, seq and change count always describe that one line.
@@ -1721,40 +1734,22 @@ class Brain:
             or (self.frame_ready and frame is not None and not self.frame_ready(frame))
         )
 
-    async def _turn(self, turn: int) -> tuple[int, bool]:
-        """Run one planner turn. Returns (#commands, stopped_early)."""
-        frames = self.ring.latest(self.cfg.frames_per_turn)
+    async def _table_for(self, frame: Frame):
+        return await self.elements.wait_for(frame.seq, frame.width, frame.height) if self.elements else None
+
+    def _question(self, turn: int, frames: list[Frame], table, feedback: list[str]):
+        """What a turn sends: (messages, images, the context as logged). Changes nothing."""
         frame = frames[-1]
-        self.draw_budget.new_turn()
-        # The element table read for this frame (the client sends it just
-        # after the frame); none when the client sends no tables or its newest
-        # one is for another frame size.
-        self.table = await self.elements.wait_for(frame.seq, frame.width, frame.height) if self.elements else None
-        # A new turn: lines that move focus have run, and client_focus() reads
-        # their time against the client's reports instead.
-        self._client_stale = False
-        self._planned_held = set(self.gate.held)
-        self._plan_app = await self.front_bundle()
-        table = self.table
-        request_t = self.clock.now()
-        obs_t = max(frame.t, frame.meta.get("verified_t", frame.t))
-        # feedback clock: this request includes the frames that showed earlier effects
-        for t in self.timings:
-            if (
-                t.app_response_t is not None
-                and t.feedback_t is None
-                and t.extra.get("app_frame_seq", 1 << 30) <= frame.seq
-            ):
-                t.feedback_t = request_t
         if self.extra_images:
             # The number of full screenshots is only known on this turn.
             zooms = ". ".join(
                 f"Image {i} shows {crop.label}" for i, crop in enumerate(self.extra_images, len(frames) + 1)
             )
-            self.feedback.append(
+            feedback = [
+                *feedback,
                 f"Use image {len(frames)} for screen coordinates. "
-                f"Zooms from the previous turn use pixel bounds (left, top, right, bottom). {zooms}."
-            )
+                f"Zooms from the previous turn use pixel bounds (left, top, right, bottom). {zooms}.",
+            ]
         cursor_px = self._cursor_px(frame)
         a = self.tasks.get(self.note_task_id) if self.note_task_id is not None else self.tasks.active()
         parts = dict(
@@ -1764,7 +1759,7 @@ class Brain:
             max_turns=self.cfg.max_turns,
             held=self.executor.held.describe(),
             confirmed=self.confirmed,
-            feedback=self.feedback,
+            feedback=feedback,
             tasks_summary=self.tasks.summary(),
             notes=self.tasks.notes(a.id) if a and a.status != "done" else [],  # notes(None) includes every task
             transcript=self.transcript,
@@ -1782,9 +1777,7 @@ class Brain:
         logged = build_context(
             **{**parts, "hints": [h for h in self.hints if h not in self.private_hints], "app_notes": None}
         )
-        self.feedback = []
-        images = list(frames) + self.extra_images
-        self.extra_images = []
+        images = [*frames, *self.extra_images]
         prompt = system_prompt(
             self.space,
             pointer=self.pointer is not None and not self.cfg.guide,
@@ -1796,7 +1789,106 @@ class Brain:
             draw=self.cfg.draw,
             draw_visible=self.cfg.draw_visible,
         )
-        messages = [Message("system", prompt), Message("user", context)]
+        return [Message("system", prompt), Message("user", context)], images, logged
+
+    async def begin(self, turn: int, feedback: list[str], task: str | None = None) -> None:
+        """Send `turn`'s request now, for `_turn` to take if it still fits."""
+        self.drop_head_start()
+        changes = getattr(self.ring, "changes", None)
+        frame = self.ring.newest()
+        if changes is None or frame is None or self.extra_images or self.cfg.frames_per_turn != 1:
+            return
+        if not getattr(self.provider, "side_by_side", True):
+            return
+        if self._frames_held_now():
+            return
+        if task is not None:
+            self.task = task
+        table = await self._table_for(frame)
+        messages, images, _ = self._question(turn, [frame], table, feedback)
+        self.head_start = HeadStart(self.provider, messages, images, self.cfg.max_tokens, table=table, changes=changes)
+
+    def drop_head_start(self) -> None:
+        head, self.head_start = self.head_start, None
+        if head is not None:
+            head.drop()
+            self._log("head_start", used=False)
+
+    async def _take_head_start(self, turn: int) -> HeadStart | None:
+        """The request already under way, when this turn would ask the same on
+        the same screen."""
+        if self.head_start is None:
+            return None
+        newest = self.ring.newest()
+        # The safety gate judges a click by this table: it has to be today's.
+        table = await self._table_for(newest) if newest is not None else None
+        head, self.head_start = self.head_start, None
+        if head is None:
+            return None
+        if (
+            newest is not None
+            and not self._frames_held_now()
+            and (self.frame_ready is None or self.frame_ready(head.frame))
+            and not self.extra_images
+            and getattr(table, "elements", None) == getattr(head.table, "elements", None)
+            and self._same_screen(head, small_changes=turn == 1)
+            and head.asked(self._question(turn, [head.frame], head.table, self.feedback)[0])
+        ):
+            head.table = table  # the same elements, under the id the client knows them by now
+            self.provider = head.provider  # its clocks are the ones this turn reads
+            self._log("head_start", used=True, turn=turn, frame_seq=head.frame.seq)
+            return head
+        head.drop()
+        self._log("head_start", used=False, turn=turn)
+        return None
+
+    def _same_screen(self, head: HeadStart, small_changes: bool) -> bool:
+        """Nothing changed since. `small_changes`: a blinking caret may have
+        (before the first turn: after an action any change can be its effect)."""
+        since = getattr(self.ring, "changes", 0) - head.changes
+        if since == 0:
+            return True
+        new = [f for f in self.ring.latest(1 << 16) if f.changed and f.seq > head.frame.seq]
+        return small_changes and len(new) >= since and all(self._caret_only(f, head.frame) for f in new)
+
+    @staticmethod
+    def _caret_only(frame: Frame, base: Frame) -> bool:
+        rect = frame.meta.get("changed_rect")
+        same_size = (frame.width, frame.height) == (base.width, base.height)
+        return same_size and isinstance(rect, list) and len(rect) == 4 and rect[2] <= CARET_WIDE
+
+    async def _turn(self, turn: int) -> tuple[int, bool]:
+        """Run one planner turn. Returns (#commands, stopped_early)."""
+        head = await self._take_head_start(turn)
+        if head is not None:
+            frame, frames, self.table = head.frame, [head.frame], head.table
+        else:
+            frames = self.ring.latest(self.cfg.frames_per_turn)
+            frame = frames[-1]
+            # The element table read for this frame (the client sends it just
+            # after the frame); none when the client sends no tables or its
+            # newest one is for another frame size.
+            self.table = await self._table_for(frame)
+        self.draw_budget.new_turn()
+        # A new turn: lines that move focus have run, and client_focus() reads
+        # their time against the client's reports instead.
+        self._client_stale = False
+        self._planned_held = set(self.gate.held)
+        self._plan_app = await self.front_bundle()
+        table = self.table
+        request_t = self.clock.now()
+        obs_t = max(frame.t, frame.meta.get("verified_t", frame.t))
+        # feedback clock: this request includes the frames that showed earlier effects
+        for t in self.timings:
+            if (
+                t.app_response_t is not None
+                and t.feedback_t is None
+                and t.extra.get("app_frame_seq", 1 << 30) <= frame.seq
+            ):
+                t.feedback_t = request_t
+        messages, images, logged = self._question(turn, frames, table, self.feedback)
+        self.feedback = []
+        self.extra_images = []
         self.print(
             f"turn {turn}: frame #{frame.seq} age {1000 * (request_t - obs_t):.0f} ms, "
             f"{frame.width}x{frame.height}, {len(frame.jpeg) // 1024} KB -> {self.provider.name}"
@@ -1840,7 +1932,11 @@ class Brain:
         replan = self.cfg.replan_check if self.cfg.replan_check is not None else not self.cfg.dry_run
         if replan and not self.cfg.guide:
             replan_task = asyncio.create_task(self._replan_watch(request_t))
-        stream = self.provider.stream(messages, images=images, max_tokens=self.cfg.max_tokens)
+        stream = (
+            head.stream()
+            if head is not None
+            else self.provider.stream(messages, images=images, max_tokens=self.cfg.max_tokens)
+        )
         line_start: float | None = None
         stopped = False
         text_parts: list[str] = []
@@ -2032,7 +2128,7 @@ class Brain:
             # A refused line is never recorded as an action, so a planner that
             # keeps writing one (`press win+r` in Background mode) used to burn
             # every turn and end as max_turns with nothing sent (public #1226).
-            if self._refused_turn and not self.cfg.guide:
+            if self._refused_turn and not self._stale_turn and not self.cfg.guide:
                 self._refused_streak += 1
                 if self._refused_streak >= REFUSED_TURNS_LIMIT:
                     result.status = "stuck"
@@ -2149,38 +2245,56 @@ class Brain:
             return False
         return rect[2] * rect[3] < self.cfg.replan_min_area * f.width * f.height
 
-    async def _settle(self) -> bool:
+    def _nothing_moved(self) -> str | None:
+        """What to tell the model when its last action changed nothing on screen."""
+        cmd = self._last_mutating_cmd
+        if cmd is None:
+            return None
+        if cmd.verb == "press" and "return" in cmd.args.get("keys", []):
+            return (
+                f"No visible screen change after {cmd.as_written}. "
+                "In web browsers or background mode, Return may not submit the form: "
+                "try clicking the Search or Submit button or focusing the field first."
+            )
+        if cmd.verb in ("click", "double", "el_press"):
+            return (
+                f"No visible screen change after {cmd.as_written}. "
+                "Verify the target position or try a different control."
+            )
+        return None
+
+    async def _settle(self, then: int | None = None) -> bool:
         """Wait (bounded) until the screen shows a reaction to our last action.
         True when a click or a Return since the last settle changed nothing on
         screen (public #624): the model is told, and a done written after it
-        is not taken as done.
+        is not taken as done. `then`: the turn that follows. Its request goes
+        out while a still screen is given the rest of its time to react.
 
         A client's frame can reach the brain before the action's
         acknowledgement; when the client says when it posted the input and
         when each frame was captured, that frame counts (ring.shows_after)."""
         no_change = False
         if not self.cfg.dry_run and self._last_dispatch_t is not None:
-            changed = await self.ring.wait_change_after(
-                self._last_dispatch_t, self.cfg.app_response_timeout_s, client_t=self._last_dispatch_client_t
-            )
+            left = self.cfg.app_response_timeout_s
+            changed = None
+            if then is not None and self.cfg.head_start and left > HEAD_START_AFTER_S:
+                changed = await self._change(HEAD_START_AFTER_S)
+                left -= HEAD_START_AFTER_S
+                if changed is None and not self._stopping():
+                    why = self._nothing_moved()
+                    await self.begin(then, [*self.feedback, *([why] if why else [])])
+                    if self._may_be_done():
+                        self._judging = (getattr(self.ring, "changes", 0), asyncio.create_task(self._early_done()))
+            changed = changed or await self._change(left)
             moved = self._moved_since_mutation(self._last_posted_client_t)
-            if changed is None and not moved and self._last_mutating_cmd is not None:
-                cmd = self._last_mutating_cmd
-                if cmd.verb == "press" and "return" in cmd.args.get("keys", []):
-                    no_change = True
-                    self.feedback.append(
-                        f"No visible screen change after {cmd.as_written}. "
-                        "In web browsers or background mode, Return may not submit the form: "
-                        "try clicking the Search or Submit button or focusing the field first."
-                    )
-                elif cmd.verb in ("click", "double", "el_press"):
-                    no_change = True
-                    self.feedback.append(
-                        f"No visible screen change after {cmd.as_written}. "
-                        "Verify the target position or try a different control."
-                    )
+            if changed is None and not moved and (why := self._nothing_moved()):
+                no_change = True
+                self.feedback.append(why)
             self._last_mutating_cmd = None
         return no_change
+
+    async def _change(self, timeout: float) -> Frame | None:
+        return await self.ring.wait_change_after(self._last_dispatch_t, timeout, client_t=self._last_dispatch_client_t)
 
     async def screen_moved(self) -> bool | None:
         """After the last action line that ran: True when a changed frame
@@ -2278,6 +2392,17 @@ class Brain:
             return None
         return f'"{self._opened}" is not in front (the frontmost app is "{front}")'
 
+    def _may_be_done(self) -> bool:
+        """Whether step_done is asked about the last turn's work."""
+        return (
+            self._turn_mutated
+            and not self._refused_turn  # let the planner act on the refusal before judging completion
+            and not self._stroke_capped  # a drawing cut at the stroke limit is not finished
+            and self.cfg.early_done_threshold is not None
+            and self.decider is not None
+            and not self.cfg.dry_run
+        )
+
     async def _early_done(self) -> float | None:
         """step_done about the whole task on the settled frame."""
         if self._frames_held_now():
@@ -2287,6 +2412,7 @@ class Brain:
             return None
         if self._app_check():
             return 0.0
+        changes = getattr(self.ring, "changes", 0)
         answers = await self._decide(
             [dq.step_done()],
             text=f"Task: {self.task}\nExpected effect: everything the task asks for is complete."
@@ -2295,6 +2421,7 @@ class Brain:
         )
         if not answers or answers[0].probability is None:
             return None
+        self._judged = (changes, answers[0].probability)
         self.print(f"early step_done p={answers[0].probability:.2f} ({answers[0].latency_ms:.0f} ms)")
         return answers[0].probability
 
@@ -2310,6 +2437,12 @@ class Brain:
             self.print(f"done not judged: the app is holding screen frames ({why})")
             self._verify_held = why
             return None
+        if (
+            self._judged
+            and self._judged[0] == getattr(self.ring, "changes", 0)
+            and self._judged[1] >= self.cfg.done_threshold
+        ):
+            return self._judged[1]  # this very screen was already judged, against the whole task
         frame = self.ring.newest()
         if frame is None:
             return None
@@ -2341,6 +2474,10 @@ class Brain:
                 if released:
                     self.print(f"released held input: {' '.join(e.describe() for e in released)}")
                 raise
+            finally:
+                self.drop_head_start()
+                if self._judging is not None:
+                    self._judging[1].cancel()
 
     def acting(self):
         """The acting lock when this brain posts real input (not Dry-run or
@@ -2385,27 +2522,27 @@ class Brain:
                 while self.user_idle and self.user_idle() < 1.5 and not self.killswitch.stopped:
                     await asyncio.sleep(0.1)
                 self.interrupted.clear()
-                self.feedback.append("The user interrupted; re-check the screen before acting.")
+                self.feedback.append(
+                    "The last turn stopped early, so its remaining lines did not run. "
+                    "Look at the new screenshot before acting."
+                )
             if (why := await self._wait_frames()) is not None:
                 result.status, result.error = "error", f"the app stopped sending the screen: {why}"
                 self.print(f"stopped: {result.error}")
                 break
             turn += 1
             early = None
-            if (
-                self._turn_mutated
-                and not self._refused_turn  # let the planner act on the refusal before judging completion
-                and not self._stroke_capped  # a drawing cut at the stroke limit is not finished
-                and self.cfg.early_done_threshold is not None
-                and self.decider is not None
-                and not self.cfg.dry_run
-            ):
+            judging, self._judging = self._judging, None
+            if judging is not None and judging[0] != getattr(self.ring, "changes", 0):
+                judging[1].cancel()  # of a screen that has changed since
+                judging = None
+            if self._may_be_done():
                 # Overlap: the planner starts on the same frame while step_done
                 # judges it; the planner's commands wait for the answer.
                 self._hold = asyncio.Event()
-                early = asyncio.create_task(self._early_done())
+                early = judging[1] if judging else asyncio.create_task(self._early_done())
             self._turn_mutated = False
-            self._inspected = self._showed = self._refused_turn = False
+            self._inspected = self._showed = self._refused_turn = self._stale_turn = False
             self._turn_strokes = self._stroke_points = 0
             self._stroke_capped = False
             self._turn_verbs = set()
@@ -2562,7 +2699,7 @@ class Brain:
                 result.status, result.summary = "done", summary
                 break
             # Let the screen react before the next observation.
-            await self._settle()
+            await self._settle(then=turn + 1 if turn < self.cfg.max_turns else None)
             if self._after_repeat(changes0, result):
                 break
         result.turns = turn

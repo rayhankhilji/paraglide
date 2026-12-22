@@ -40,7 +40,7 @@ Act with tools as soon as the request is clear, even mid-sentence; harmless step
 
 Tools:
 - act(lines): run Paraglide command lines in order, one per item:
-    click @"target"    double @"target"    move @"target"    scroll @"target" 0 5
+    click @"target"    double @"target"    move @"target"    scroll @"target" 0 400  (down 400 pixels)
     type "text"        press enter         press {"ctrl" if sys.platform == "win32" else "cmd"}+a       wait 300
   @"target" is a short description of a visible element ("search field", "Search button", "second result"); Paraglide locates it. A ref from find (@t1) also works. Never write pixel coordinates.
   To fill a field: click @"the field", then type "text", then press enter if it should submit.
@@ -101,7 +101,11 @@ TOOLS = [
         {
             "type": "object",
             "properties": {
-                "lines": {"type": "array", "items": {"type": "string"}, "description": "One draw line per item."}
+                "lines": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "One draw line per item, at most 12 per call; later lines are not drawn.",
+                }
             },
             "required": ["lines"],
         },

@@ -48,6 +48,7 @@ import json
 import os
 import platform
 import random
+import re
 import shutil
 import struct
 import subprocess
@@ -77,6 +78,9 @@ BANNER = (0, H - 96, W, H)  # --busy-screen: an animated banner, not in the acce
 MODEL_FRAMES = {"planner": 0, "decider": 0}
 
 
+ON_SCREEN = [lambda: True]  # whether the running scenario's work is done
+
+
 def count_model_frames():
     """Count images at the model calls of this process; returns the undo."""
     from paraglide.decide.fake import FakeDecider
@@ -88,6 +92,11 @@ def count_model_frames():
     for cls, _, orig in saved[:2]:
 
         def stream(self, messages, *, images=(), _orig=orig, **kw):
+            # A model answers the turn it is asked about, however often it was
+            # asked before: a request sent early and dropped uses up no reply.
+            asked = re.search(r"^Turn (\d+) of", messages[-1].content, re.M) if messages else None
+            if asked and isinstance(getattr(self, "calls", None), list):
+                self.calls[:] = [{}] * (int(asked[1]) - 1)
             MODEL_FRAMES["planner"] += len(images)
             return _orig(self, messages, images=images, **kw)
 
@@ -96,7 +105,11 @@ def count_model_frames():
 
     async def decide(self, questions, *, images=(), **kw):
         MODEL_FRAMES["decider"] += len(images)
-        return await orig_decide(self, questions, images=images, **kw)
+        answers = await orig_decide(self, questions, images=images, **kw)
+        for a in answers:
+            if a.name == "step_done" and not ON_SCREEN[0]():
+                a.probability = 0.05  # a checker that looks: not done before it is
+        return answers
 
     FakeDecider.decide = decide
 
@@ -153,6 +166,14 @@ SCENARIOS = {
             "What does the result label say?",
             'say "It says No search yet."\ndone "answered"\n',
             "answer",
+        ),
+        # One step a turn, and a press that changes nothing on screen first.
+        Scenario(
+            "steps",
+            "Look up Jev for me.",
+            'press escape\n---\ntype #1 "Jev"\n---\npress #2\n---\ndone "searched for Jev"\n',
+            "search",
+            voice="search",
         ),
         Scenario("scroll", "Scroll down.", 'done "nothing to do"\n', "scroll"),
         Scenario("find", "Open the find bar.", 'press cmd+f\n---\ndone "find bar open"\n', "find"),
@@ -422,6 +443,17 @@ async def one_run(port: int, sc: Scenario, pcm: bytes, speech_end_s: float, args
     final: dict = {}
     done = asyncio.Event()
 
+    def achieved() -> bool:
+        return {
+            "search": fx.result == "Results for Jev",
+            "answer": any("No search yet" in s for s in said),
+            "scroll": fx.scrolled > 0,
+            "find": fx.find_open,
+            "click": fx.result != "No search yet",
+        }[sc.expect]
+
+    ON_SCREEN[0] = achieved
+
     def mark(key: str) -> None:
         marks.setdefault(key, time.monotonic())
 
@@ -482,6 +514,18 @@ async def one_run(port: int, sc: Scenario, pcm: bytes, speech_end_s: float, args
         async def speak():
             """Stream the request in real time, then end it like the client would."""
             await asyncio.sleep(0.3)
+            if args.app_pause_ms:
+                # The desktop app: the Mac turns speech into words, and sends
+                # them once nobody has spoken for this long.
+                await asyncio.sleep(speech_end_s)
+                mark("speech_end")
+                if args.draft_ms:
+                    await asyncio.sleep(args.draft_ms / 1000)
+                    await event("input.text.append", text=sc.transcript, draft=True)
+                await asyncio.sleep(max(0, args.app_pause_ms - args.draft_ms) / 1000)
+                mark("endpoint")
+                await event("input.text.append", text=sc.transcript)
+                return
             step = int(RATE * CHUNK_S) * 2
             endpoint = make_endpointer(args.endpoint)
             release_s = speech_end_s + float(args.endpoint.split(":", 1)[1]) / 1000 if endpoint is None else None
@@ -583,16 +627,7 @@ async def one_run(port: int, sc: Scenario, pcm: bytes, speech_end_s: float, args
                 if task:
                     task.cancel()
 
-    ok = (
-        final.get("state") == "done"
-        and {
-            "search": fx.result == "Results for Jev",
-            "answer": any("No search yet" in s for s in said),
-            "scroll": fx.scrolled > 0,
-            "find": fx.find_open,
-            "click": fx.result != "No search yet",
-        }[sc.expect]
-    )
+    ok = final.get("state") == "done" and achieved()
     end = marks.get("speech_end")
 
     def since(key):
@@ -764,6 +799,10 @@ def main() -> int:
     ap.add_argument("--render-ms", type=float, default=150, help="simulated app reaction + capture delay")
     ap.add_argument("--ax-ms", type=float, default=100, help="simulated AX table read after each frame")
     ap.add_argument("--timeout", type=float, default=30)
+    ap.add_argument(
+        "--app-pause-ms", type=float, default=0, help="send words, like the desktop app, after this silence"
+    )
+    ap.add_argument("--draft-ms", type=float, default=0, help="with --app-pause-ms: also as a draft after this silence")
     ap.add_argument(
         "--busy-screen",
         action="store_true",

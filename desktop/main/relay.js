@@ -96,6 +96,7 @@ export class Relay extends EventEmitter {
       if (m.data.scope === "escape") this.emit("escaped");
     } else if (m.type === "computer.command.results") {
       if (m.data.results?.some((r) => r.error?.startsWith(BLOCKED))) this.emit("blocked");
+      this.emit("landed");
       for (const r of m.data.results ?? []) {
         const drawing = this.drawings.get(r.cmd_id);
         this.drawings.delete(r.cmd_id);

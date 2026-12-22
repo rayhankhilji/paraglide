@@ -136,6 +136,6 @@ def needs_replan() -> Question:
         instructions=(
             "Given the latest screenshot and the plan in the text, is the plan stale "
             "(the screen changed in a way that makes the remaining steps wrong, e.g. a "
-            "dialog, error, login wall or a different app appeared)?"
+            "dialog, error, login wall or an app the plan did not open appeared)?"
         ),
     )
