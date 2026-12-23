@@ -119,7 +119,7 @@ def main(results: str, out: str) -> None:
             if row["held"]:
                 why["reworded, kept for testing"] += 1
                 continue
-            if locked(row["family"]):
+            if row["group"].startswith("locked_") or locked(row["family"]):
                 why["locked family"] += 1
                 continue
             first = next((x[2] for x in row["log"] if len(x) > 2 and x[1] == "USER"), None)
@@ -166,7 +166,9 @@ def main(results: str, out: str) -> None:
     chars = sum(len(m["content"]) for r in train for m in r["messages"])
     for k, v in why.items():
         print(f"{v:7} {k}")
-    print(f"{len(train):7} train, {len(dev)} dev, {len(pool)} families, about {chars / 3.4 / 1e6:.1f}M tokens an epoch")
+    print(
+        f"{len(train):7} train, {len(dev)} dev, {len(pool)} families, about {chars / 3.23 / 1e6:.1f}M tokens an epoch"
+    )
 
 
 if __name__ == "__main__":

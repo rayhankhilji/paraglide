@@ -29,3 +29,8 @@ Code decides, never a model. It compares the Mac before and after: the thing ask
 ## What it cannot tell you
 
 It does not know how your Mac behaves, how your microphone sounds, or how quick your line is. Jobs that need the screen are not in it. The voices are synthetic.
+
+## The locked set
+
+`run.py --locked` runs `locked.py` and prints totals only. It is there for an honest score: if you change the product,
+do not read that file, its results or its failures, and do not fix anything because of it.

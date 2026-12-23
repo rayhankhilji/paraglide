@@ -3,7 +3,7 @@
     python training/train.py                          the price
     TINKER_API_KEY=... python training/train.py --go --max-usd 80
 
-Needs `pip install tinker`. Prices are from Tinker's price page as a web search
+Needs `pip install tinker jinja2`. Prices are from Tinker's price page as a web search
 showed it on 22 December 2026: look at the page before you start.
 """
 
@@ -18,7 +18,7 @@ import random
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL = "Qwen/Qwen3.8-27B"
 USD_PER_M = 4.103  # training, 64K context
-CHARS_PER_TOKEN = 3.4  # measured on the arena's own requests, see README
+CHARS_PER_TOKEN = 3.23  # counted once with the real tokenizer
 
 
 def load(name: str) -> list[dict]:
@@ -64,6 +64,7 @@ def main() -> None:
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--rate", type=float, default=1e-4)
     ap.add_argument("--name", default="paraglide-planner")
+    ap.add_argument("--tokenizer", default="", help="a folder with the model's vocab.json, merges.txt and configs")
     ap.add_argument("--go", action="store_true", help="really train, for money")
     ap.add_argument("--max-usd", type=float, default=0)
     a = ap.parse_args()
@@ -80,7 +81,12 @@ def main() -> None:
 
     client = tinker.ServiceClient().create_lora_training_client(base_model=MODEL, rank=a.rank, seed=1)
     client = client.result() if hasattr(client, "result") else client
-    tok = client.get_tokenizer()
+    if a.tokenizer:
+        from transformers import AutoTokenizer
+
+        tok = AutoTokenizer.from_pretrained(a.tokenizer)
+    else:
+        tok = client.get_tokenizer()
     held = [datum(types, tok, r["messages"]) for r in dev]
     exact = a.epochs * sum(len(example(tok, r["messages"])[0]) for r in train) / 1e6 * USD_PER_M
     print(f"counted with the real tokenizer: ${exact:.0f}")

@@ -482,7 +482,10 @@ async def main():
     )
     ap.add_argument("--asides", type=float, default=0.3, help="how often people talk to each other before a request")
     ap.add_argument("--over", type=float, default=0.3, help="how often the user talks over Paraglide")
+    ap.add_argument("--locked", action="store_true", help="only the locked test set, and only its totals (locked.py)")
     args = ap.parse_args()
+    if args.locked:
+        import locked  # noqa: F401
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that its brains go with it
     talk = json.loads(open(os.path.join(HERE, "overheard.json"), encoding="utf-8").read()) if args.fresh else None
     if args.voice:
@@ -494,7 +497,7 @@ async def main():
         (f, s, k)
         for s in range(int(a), int(b or a) + 1)
         for f, (g, weight, _) in tasks.FAMILIES.items()
-        if not want or f in want or g in want
+        if (not want or f in want or g in want) and (not args.locked or g.startswith("locked_"))
         for k in range(weight)
     ]
     random.Random(1).shuffle(jobs)
@@ -544,7 +547,7 @@ async def main():
             rows.append(row)
             out.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
             out.flush()
-            if why:
+            if why and not args.locked:
                 print(f"  [{len(rows)}/{len(jobs)}] {f} {seed}.{k}: {why[:210]}", flush=True)
                 if args.show:
                     for x in s.log:
@@ -554,8 +557,9 @@ async def main():
 
     await asyncio.gather(*(one(j) for j in jobs))
     rows.sort(key=lambda r: list(tasks.FAMILIES).index(r["family"]))
-    report(rows, "family")
-    print()
+    if not args.locked:
+        report(rows, "family")
+        print()
     report(rows)
     print(
         f"{len(rows)} runs in {time.monotonic() - started:.0f} s, {statistics.mean(r['ok'] for r in rows) * 100:.1f}% right"

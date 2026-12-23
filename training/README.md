@@ -20,15 +20,25 @@ What it lacks: most of it is what the model gets right already, and the hard sui
 By itself it can teach the model to keep to the format and to drop some rules from the prompt. For better judgement it
 needs new, harder requests, tried several times each, of which the right answers are kept.
 
-The families that are kept back were looked at while the prompt was written. For a fair verdict there has to be a set
-that nobody looks at. It is not written yet.
+The families that are kept back were looked at while the prompt was written. The verdict comes from `arena/locked.py`:
+40 kinds of request that were written apart from the product. Whoever works on the product or trains the model reads
+neither that file nor its results, only the totals that `arena/run.py --locked` prints. Seeds 1 to 3 were used to test
+its graders. Seeds 100 to 104 gave the score to beat, 23 December 2026:
+
+| | Asked plainly | Reworded |
+|---|---|---|
+| Single requests | 44 of 50 | 45 of 50 |
+| Work over several apps | 42 of 50 | 37 of 50 |
+| Conversations with changes of mind | 34 of 50 | 31 of 50 |
+| Panels | 41 of 50 | 42 of 50 |
+| All | 161 of 200, 80.5% | 155 of 200, 77.5% |
 
 ## The run
 
     python training/train.py                        # prints the price, spends nothing
     python training/train.py --go --max-usd 80      # trains, with TINKER_API_KEY set
 
-It has been checked against Tinker's own package with a stand-in tokenizer, never against the service.
+It has been checked with Tinker's own package and the model's own tokenizer, never against the service.
 
 ## What it costs
 
@@ -36,10 +46,10 @@ Tinker, $4.103 per million tokens trained, $0.50 read, $3.50 written (22 Decembe
 
 | Step | How much | About |
 |---|---|---|
-| 1. Pilot on the data here | 15.2M tokens, 2 epochs | $63 |
+| 1. Pilot on the data here | 16.0M tokens, 2 epochs, counted | $66 |
 | 2. Harder requests, tried and graded | 8,000 arena runs at $0.0085 | $68 |
-| 3. Fine-tune on 8,000 examples | 51M tokens, 2 epochs | $208 |
-| 4. Reinforcement learning, the arena's grade as the reward | 4,000 runs, 10,000 replies | $150 |
+| 3. Fine-tune on 8,000 examples | 53M tokens, 2 epochs | $218 |
+| 4. Reinforcement learning, the arena's grade as the reward | 4,000 runs, 10,000 replies | $156 |
 | 5. Comparing it with the model of today | 4,000 arena runs | $34 |
 
 Steps 2 to 4 are estimates. After each step the new model has to beat the old one, or it ends there.
