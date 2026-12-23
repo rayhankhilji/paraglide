@@ -75,8 +75,11 @@ We put it to work on made-up Macs with live models, and code checks what is left
 
 | | Runs | Right | Median | Slowest tenth |
 |---|---|---|---|---|
-| Typed | 1,092 | 99.2% | 1.0 s | 2.2 s |
-| Spoken, hands-free, with other people talking in the room | 819 | 97.9% | 1.8 s from the last word to the first sound | 3.0 s |
+| Typed, requests it was never adjusted to | 400 | 79% | 1.0 s | 2.7 s |
+| Typed, the kinds of request it was built with | 1,092 | 99.2% | 1.0 s | 2.2 s |
+| Spoken, those same kinds, hands-free, with other people talking in the room | 819 | 97.9% | 1.8 s from the last word to the first sound | 3.0 s |
+
+The first row is the one to go by. Single requests come out right about nine times in ten there, long conversations with changes of mind about two times in three.
 
 On 182 of the typed runs we also graded the version before this one. It took 6.7 s where this one takes 0.9 s, and got 92% right where this one gets 98%.
 
