@@ -553,6 +553,11 @@ class Orders:
         new = "<div><b>" + html.escape(title, quote=False) + "</b></div><div>" + body_html(text) + "</div>"
         now = set(text.split("\n"))
         old = [x.strip() for x in str(i.data.get("text") or "").split("\n")]
+        if i.data.get("text") is not None and title == i.data["title"]:
+            if [x for x in old if x and x != title] == [x.strip() for x in text.split("\n") if x.strip()]:
+                raise Wrong(
+                    f"{i.ref} says exactly that already: write its text with the change they asked for, or tell them why nothing changes"
+                )
         was = " / ".join(x for x in old if x and x not in now and x != i.data["title"])
         p = Plan(
             [("Notes", f"set body of {n} to {quoted(new)}")],

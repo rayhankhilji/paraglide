@@ -79,17 +79,13 @@ We put it to work on made-up Macs with live models, and code checks what is left
 
 | | Runs | Right | Median | Slowest tenth |
 |---|---|---|---|---|
-| Typed, requests it was never adjusted to | 400 | 79% | 1.0 s | 2.7 s |
-| Typed, the kinds of request it was built with | 1,092 | 99.2% | 1.0 s | 2.2 s |
-| Spoken, those same kinds, hands-free, with other people talking in the room | 819 | 97.9% | 1.8 s from the last word to the first sound | 3.0 s |
+| Typed, a sealed exam: requests nobody working on it has seen | 400 | 94.5% | 2.2 s | 4.0 s |
+| Typed, the kinds of request it was built with, in other words | 262 | 98.9% | 1.9 s | 4.4 s |
+| Spoken hands-free, while other people talk in the room | 109 conversations | 90% | 2.6 s from the last word to the first sound | 4.4 s |
 
-The first row is the one to go by. Single requests come out right about nine times in ten there, long conversations with changes of mind about two times in three.
+The first row is the one to go by. In the last one a single slip fails the whole conversation, and about half of the slips are words heard wrong: 18 for 80, an unusual name.
 
-On 182 of the typed runs we also graded the version before this one. It took 6.7 s where this one takes 0.9 s, and got 92% right where this one gets 98%.
-
-A whole day of requests in one go is the hardest: 11 of 12 typed, 4 of 9 spoken. One slip fails the day.
-
-What needs the screen is slower. Eleven everyday tasks on test pages finished 44 of 44 times, with a median of 8 seconds.
+What needs the screen is slower. In an earlier version, eleven everyday tasks on test pages finished 44 of 44 times, with a median of 8 seconds.
 
 The Macs were made up, the voices synthetic and the apps simulated, so expect lower numbers on yours. [`arena/`](arena/README.md) has the tasks, and runs them again.
 

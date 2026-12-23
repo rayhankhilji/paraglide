@@ -184,6 +184,9 @@ def test_a_note_written_again_says_what_it_said():
     k.put("notes", "n-1", dict(title="Party", text="Party\nChairs: 24\nPlates: 65"))
     p = do(k, o, "note", {"id": "n1", "text": "Chairs: 30\nPlates: 65"})
     assert p.says == "n1 rewritten: note 'Party' (it said before: Chairs: 24)"
+    # The same words again are no change, and must not pass for one.
+    with pytest.raises(Wrong, match="says exactly that already"):
+        do(k, o, "note", {"id": "n1", "text": "Party\nChairs: 30\nPlates: 65"})
 
 
 def test_what_is_done_at_set_times_is_written_changed_and_taken_back(tmp_path):
