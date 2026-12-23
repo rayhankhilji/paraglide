@@ -1,11 +1,12 @@
 # Training the planner
 
-Paraglide's fast lane asks one small open model, Qwen3.8 27B, what to do. This folder prepares a fine-tune of it.
-Nothing has been trained yet.
+On Fast, Paraglide asks one small open model, Qwen3.8 27B, what to do. This folder prepares a fine-tune of it.
+Nothing has been trained yet. Balanced asks a larger model instead, which gets 358 of the 400 below right in 1.8 s
+where the small one gets 316 in 1.0 s. A trained small model is worth having only if it closes that gap.
 
 ## The data
 
-`data/train.jsonl.gz` has 2,401 examples from 69 kinds of request, `data/dev.jsonl.gz` another 102. Each is one reply:
+`data/train.jsonl.gz` has 2,400 examples from 69 kinds of request, `data/dev.jsonl.gz` another 102. Each is one reply:
 what the planner was told about a made-up Mac, and the lines it wrote. They come from 14,641 runs of the arena.
 `build.py` keeps a reply only if
 

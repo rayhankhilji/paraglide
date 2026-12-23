@@ -3,7 +3,8 @@ e.g. openrouter:google/gemini-3.1-flash-lite or openrouter:qwen/qwen2.5-vl-72b-i
 
 `model@Host` asks for that host first (`openrouter:qwen/qwen3.8-27b@Cerebras`): the
 same model answers ten times faster on one than on another. When it is down or
-full OpenRouter goes on to the next.
+full OpenRouter goes on to the next. `model~low` (after the host, if there is one) lets it
+think before it answers: low, medium or high.
 
 Reasoning is off by default for latency. Some models cannot turn it off
 (OpenRouter lists them with `reasoning.mandatory`: gemini-3.5-flash-lite,
@@ -43,6 +44,7 @@ class OpenRouterProvider(OpenAICompatibleProvider):
     reasoning_required = False
 
     def __init__(self, model: str, *args, **kwargs):
+        model, _, self.effort = model.partition("~")
         model, _, self.host = model.partition("@")
         super().__init__(model, *args, **kwargs)
         self.reasoning_required = bool(_THINKS.match(model))
@@ -55,9 +57,9 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         return h
 
     def payload(self, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
-        if self.reasoning_required:
+        if self.reasoning_required or self.effort:
             p = super().payload(messages, images, max_tokens + REASONING_HEADROOM)
-            p["reasoning"] = dict(MANDATORY_REASONING)
+            p["reasoning"] = {**MANDATORY_REASONING, **({"effort": self.effort} if self.effort else {})}
         else:
             p = super().payload(messages, images, max_tokens)
             # Keep latency low: no reasoning tokens unless the model requires them.

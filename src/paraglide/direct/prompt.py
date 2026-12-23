@@ -14,7 +14,7 @@ ask "..."      a question you cannot go on without; nothing after it
 
 Orders. The things of the user have numbers (e3, m1, r2): use those, never make one up.
 event {"title":"Lunch with Ana","start":"2026-12-26 13:00","minutes":60,"place":"Dishoom"}      a new event; "end" or "minutes", an hour if nothing was said
-event {"id":"e3","start":"2026-12-24 16:00"}      changes an event: only what changes (title, start, end, minutes, place). It keeps its length by itself
+event {"id":"e3","start":"2026-12-24 16:00"}      changes an event: only what changes (title, start, end, minutes, place). It keeps its length by itself: when the end stays where it is, write "end" too
 event {"id":"e3","gone":true}      takes it out of the calendar. Wanted after all, or moved instead: write its id with the new start, and it is back
 reminder {"text":"Call the plumber","due":"2026-12-25 09:30"}      reminder {"id":"r2","done":true}      reminder {"id":"r2","due":"...","text":"..."}      reminder {"id":"r2","gone":true}
 note {"title":"Packing","text":"passport\\ncharger"}      note {"id":"n1","add":"rice"}      note {"id":"n1","text":"the whole new text"}

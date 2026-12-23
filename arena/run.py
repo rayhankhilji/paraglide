@@ -43,6 +43,7 @@ time.tzset()
 import websockets  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
+import practice  # noqa: E402, F401
 import tasks  # noqa: E402
 import uses  # noqa: E402, F401
 import wide  # noqa: E402, F401
@@ -395,9 +396,9 @@ async def brain(args, port, runs):
             args.rescue or "openrouter:anthropic/claude-sonnet-5.6"
         )  # as desktop/main/settings.js
     if args.direct:
-        env["PARAGLIDE_DIRECT_PROVIDER"] = ",".join(
-            d if ":" in d.split("/")[0] else "openrouter:" + d for d in args.direct.split(",")
-        )
+        full = lambda spec: ",".join(d if ":" in d.split("/")[0] else "openrouter:" + d for d in spec.split(","))  # noqa: E731
+        env["PARAGLIDE_DIRECT_PROVIDER"] = full(args.direct)
+        env["PARAGLIDE_JUDGE_PROVIDER"] = full(args.judge)
     env |= dict(kv.split("=", 1) for kv in args.env)
     spec = args.plan if ":" in args.plan.split("/")[0] else "openrouter:" + args.plan
     with contextlib.suppress(OSError):
@@ -465,6 +466,11 @@ async def main():
     ap.add_argument("--decider", default="structured:openrouter:anthropic/claude-haiku-5.5")
     ap.add_argument("--rescue", default="")
     ap.add_argument("--direct", default="", help="the planner of the direct lane")
+    ap.add_argument(
+        "--judge",
+        default="qwen/qwen3.8-27b@Cerebras,anthropic/claude-haiku-5.5",
+        help="who tells whether spoken words were meant for Paraglide",
+    )
     ap.add_argument("--seeds", default="0-0")
     ap.add_argument("--held", action="store_true", help="the wordings nothing was tuned on")
     ap.add_argument("--only", default="", help="families or groups, comma separated")

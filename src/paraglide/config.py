@@ -105,6 +105,7 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         "provider",
         "rescue_provider",
         "direct_provider",
+        "judge_provider",
         "keep_conversation",
         "ask_pointer",
         "log_frames",
@@ -243,6 +244,9 @@ class Config:
     # files, messages, music, questions. "" = everything goes to `provider`.
     # "a,b": b is asked too when a is late with its first word, or down.
     direct_provider: str = ""
+    # Hands-free: who tells whether words were meant for us, two quick ones that
+    # have to agree ("a,b"). "" = the direct_provider.
+    judge_provider: str = ""
     # Ask before irreversible, high-risk actions (send, delete, pay,
     # credentials). False: ask only before quit and close shortcuts; deny
     # rules still apply. Only the app that started this brain can turn it off

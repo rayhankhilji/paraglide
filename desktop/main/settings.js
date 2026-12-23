@@ -9,17 +9,18 @@ const { net, safeStorage } = electron;
 // models: what plans, by speed, the newest first. The company's own list
 // says which of them a key can use. decider: what judges a click before it
 // happens; without one, the offline word list would ask about nearly every
-// click on screen. direct: who writes the orders that need no screen, the
-// quickest first, and who is asked as well when that one is late.
+// click on screen. careful: who writes the orders that need no screen, and
+// who is asked as well when that one is late. quick: who does it on Fast, and
+// who tells, hands-free, whether words were meant for Paraglide.
 export const MODELS = {
   anthropic: {
-    name: "Anthropic", decider: "structured:anthropic:claude-haiku-5-5", direct: "anthropic:claude-haiku-5-5", env: "ANTHROPIC_API_KEY",
+    name: "Anthropic", decider: "structured:anthropic:claude-haiku-5-5", quick: "anthropic:claude-haiku-5-5", careful: "anthropic:claude-sonnet-5-6", env: "ANTHROPIC_API_KEY",
     models: { fast: ["claude-haiku-5-5"], balanced: ["claude-sonnet-5-6", "claude-sonnet-5-5"], smart: ["claude-opus-5-6", "claude-opus-5-5"] },
     hint: "sk-ant-…", page: "https://platform.claude.com/settings/keys",
     check: "https://api.anthropic.com/v1/models?limit=1000", headers: (key) => ({ "x-api-key": key, "anthropic-version": "2023-06-01" }),
   },
   openai: {
-    name: "OpenAI", decider: "openai:gpt-6-luna", direct: "openai:gpt-6-luna", env: "OPENAI_API_KEY",
+    name: "OpenAI", decider: "openai:gpt-6-luna", quick: "openai:gpt-6-luna", careful: "openai:gpt-6.1-terra", env: "OPENAI_API_KEY",
     models: { fast: ["gpt-6-luna"], balanced: ["gpt-6.1-terra"], smart: ["gpt-6.1-sol", "gpt-6-sol"] },
     stt: "openai:gpt-4o-mini-transcribe", live: "openai-realtime:gpt-realtime-2.1",
     hint: "sk-…", page: "https://platform.openai.com/api-keys",
@@ -27,7 +28,8 @@ export const MODELS = {
   },
   openrouter: {
     name: "OpenRouter", decider: "structured:openrouter:anthropic/claude-haiku-5.5", env: "OPENROUTER_API_KEY",
-    direct: "openrouter:qwen/qwen3.8-27b@Cerebras,openrouter:anthropic/claude-haiku-5.5",
+    quick: "openrouter:qwen/qwen3.8-27b@Cerebras,openrouter:anthropic/claude-haiku-5.5",
+    careful: "openrouter:anthropic/claude-sonnet-5.6@google-vertex~low,openrouter:anthropic/claude-sonnet-5.6~low",
     models: { fast: ["anthropic/claude-haiku-5.5"], balanced: ["anthropic/claude-sonnet-5.6", "anthropic/claude-sonnet-5.5"], smart: ["anthropic/claude-opus-5.6", "anthropic/claude-opus-5.5"] },
     hint: "sk-or-…", page: "https://openrouter.ai/settings/keys",
     check: "https://openrouter.ai/api/v1/key", list: "https://openrouter.ai/api/v1/models", headers: (key) => ({ authorization: `Bearer ${key}` }),
@@ -155,13 +157,13 @@ export class Settings {
   }
   /** Throws when the system won't hand the key back. */
   engineOptions() {
-    const { models, env, decider, direct, stt } = this.model ?? MODELS.demo;
+    const { models, env, decider, quick, careful, stt } = this.model ?? MODELS.demo;
     const key = this.#key(this.data.model);
     return {
       provider: models ? `${this.data.model}:${this.uses}` : "fake:demo",
       // The fast one is quick but gives up sooner: then the next one takes over.
       rescue: models && this.uses === models.fast[0] ? `${this.data.model}:${models.balanced[0]}` : undefined,
-      direct, decider, stt: STAYS ? stt : undefined,
+      direct: this.get("speed") === "fast" ? quick : careful, judge: quick, decider, stt: STAYS ? stt : undefined,
       keys: env && key ? { [env]: key } : {},
       // Many apps ignore clicks sent to them in the background, so the real
       // pointer is the default. Touching the mouse takes it back.

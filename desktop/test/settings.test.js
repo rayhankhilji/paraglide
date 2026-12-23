@@ -89,3 +89,10 @@ test("the detailed log is off for a new install and stays on for one that had it
   assert.equal(new Settings(file({ model: "openrouter", record: false }), sealed).get("record"), false);
   assert.equal(new Settings(file({ step: "model" }), sealed).get("record"), false, "never got as far as a model");
 });
+
+test("only Fast lets the quick model plan; it always judges who was meant", () => {
+  const plans = (speed) => new Settings(file({ model: "openrouter", speed }), sealed).engineOptions();
+  assert.match(plans("fast").direct, /qwen/);
+  for (const speed of ["balanced", "smart"]) assert.match(plans(speed).direct, /sonnet/);
+  assert.match(plans("balanced").judge, /qwen/);
+});

@@ -1374,7 +1374,9 @@ class Session:
             return asyncio.create_task(
                 second_look(text, get_provider(stronger, self.cfg), order, before, self.just_before, since, log, shown)
             )
-        providers = [get_provider(s.strip(), self.cfg) for s in self.cfg.direct_provider.split(",")]
+        providers = [
+            get_provider(s.strip(), self.cfg) for s in (self.cfg.judge_provider or self.cfg.direct_provider).split(",")
+        ]
         return asyncio.create_task(
             meant(
                 text, providers, lambda: get_provider(stronger, self.cfg), before, self.just_before, since, log, shown

@@ -57,6 +57,10 @@ class Plan:
     made: str = ""  # how the later steps call what the first one makes; its id takes the place of this
 
 
+# "[Your Name]": a gap a model leaves in a letter.
+_BLANK = re.compile(r"\[(?:your|my|the|insert|name|date|time|sender|recipient)\b[^\]]{0,30}\]", re.I)
+
+
 def parse(line: str):
     """(verb, dict) for an order, else None. Raises Wrong for a broken one."""
     verb, _, rest = line.strip().partition(" ")
@@ -86,6 +90,8 @@ def parse(line: str):
     if not set(d) & FIELDS[verb]:
         raise Wrong(f"{verb} takes {', '.join(sorted(FIELDS[verb]))}")
     d = {k: v for k, v in d.items() if k in FIELDS[verb]}
+    if verb in ("mail", "text") and (blank := _BLANK.search(str(d.get("text") or ""))):
+        raise Wrong(f"{blank[0]} is still to be filled in. Write what belongs there, or leave it out")
     return verb, d
 
 

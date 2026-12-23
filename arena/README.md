@@ -4,7 +4,7 @@ It puts the whole of Paraglide to work on made-up Macs and grades what is left o
 
 ```bash
 export OPENROUTER_API_KEY=...
-.venv/bin/python arena/run.py --direct qwen/qwen3.8-27b@Cerebras,anthropic/claude-haiku-5.5 --seeds 0-3 --name try --show
+.venv/bin/python arena/run.py --direct anthropic/claude-sonnet-5.6@google-vertex~low,anthropic/claude-sonnet-5.6~low --seeds 0-3 --name try --show
 ```
 
 One seed is 91 runs. Typed it cost us about half a dollar, spoken about two. A seed always makes the same people, mail, calendar and wording, so a failure can be run again: `--seeds 3 --only move_event`.
@@ -29,6 +29,8 @@ Code decides, never a model. It compares the Mac before and after: the thing ask
 ## What it cannot tell you
 
 It does not know how your Mac behaves, how your microphone sounds, or how quick your line is. Jobs that need the screen are not in it. The voices are synthetic.
+
+`uses.py` and `wide.py` add what people use such assistants for, `practice.py` conversations with corrections and changes of mind, and work over several apps.
 
 ## The locked set
 
