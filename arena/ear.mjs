@@ -55,7 +55,7 @@ function onHeard(text, final, settled) {
   if (!text) return;
   out({ heard: text, settled });
   if (speaking) {
-    const m = meaning(text, spoken, true);
+    const m = meaning(text, spoken, true, false, settled);
     if (!m) return;
     hush();
     turn.theirs = true;

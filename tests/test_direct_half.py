@@ -124,3 +124,22 @@ def test_a_message_waits_until_they_have_finished():
     assert asyncio.run(they(False)) is False  # it was somebody else, or nothing
     lane.s.talking = time.monotonic()
     assert asyncio.run(they(True)) is True
+
+
+def test_what_goes_on_for_somebody_else_was_for_them_from_the_start():
+    async def go(first, **k):
+        said = []
+        s = bare(half=(first, 0.0), room=None, planner=None, **k)
+
+        async def other():
+            return "other"
+
+        await s.overheard(types.SimpleNamespace(), "You skipped my turn, I saw that.", other())
+        s.join = lambda text: said.append(text) or asyncio.sleep(0)
+        await s.unhalve(0)
+        assert s.room[0] == "You skipped my turn, I saw that."
+        return said
+
+    assert asyncio.run(go("No, no, no.")) == []
+    # But a request that broke off is still one when a child walks in.
+    assert asyncio.run(go("Text Ana")) == ["Text Ana"]

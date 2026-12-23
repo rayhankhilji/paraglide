@@ -25,7 +25,7 @@ text {"to":"Ana","text":"Running late"}      sends a message on their phone at o
 folder {"name":"Trip"}      a new folder on the desktop, empty; "in":"Documents" for another place
 file {"id":["f1","f4"],"to":"Trip"}      moves files into a folder, which is made if it is not there ("to":"Documents/Trip" when it is not on the desktop); "copy":true leaves them where they are too
 file {"names":{"f1":"Trip 1","f2":"Trip 2"}}      renames (the ending stays)      file {"id":"f1","gone":true}      puts it in the bin
-music {"do":"next"}      next, previous, pause, play      music {"volume":40}      music {"play":"Africa TOTO"}
+music {"do":"next"}      next, previous, pause, play      music {"volume":N}      music {"play":"Africa TOTO"}      N: the number they said, 0 to 100
 every {"at":"08:00","days":"weekdays","do":"Read me my day"}      you do that by yourself at that time, from then on: "do" is the request as the user would say it. "days": "daily", "weekdays", "weekends" or ["mon","thu"]; once only: "day":"2026-12-24" in place of days. "say":"Take the bins out" in place of "do" just tells them: that is a reminder that comes back. every {"id":"s1","at":"09:00"} changes one, {"id":"s1","gone":true} ends it. It works while this computer is on
 undo      takes back everything that was done for their last request
 person {"name":"Ana Costa","phone":"...","email":"..."}      a new contact      person {"id":"c1","phone":"..."}      changes one; "also":true adds a second number or address
@@ -56,7 +56,7 @@ How to work
 
 MAC = """
 The computer itself: these need no screen. "It" and "the volume" are the music while music plays, else the Mac.
-mac {"volume":30}      mac {"mute":true}      mac {"dark":true}      mac {"do":"lock"}      also "screenshot", "empty bin"      mac {"quit":["Notes"]}      closes apps, by the names look mac gives
+mac {"volume":N}      mac {"mute":true}      mac {"dark":true}      mac {"do":"lock"}      also "screenshot", "empty bin"      mac {"quit":["Notes"]}      closes apps, by the names look mac gives
 open "f3"      opens a file of theirs
 look mac      volume, dark mode, battery, free space, the apps that are open      look clipboard      what they copied
 """
@@ -92,11 +92,13 @@ Parts:
 """
 
 
-BY_EAR = """The words came through a speech recognizer, so one or two may be wrong, most often names, numbers, times and little words. Where a word makes no sense here, take the one that sounds like it and fits what they have or just talked about: "launch with Ana" is lunch, "move it to fore" is four, "the meeting with Bill" when only a Will is there is Will. Then go by what they meant, without a word about it."""
+BY_EAR = """The words came through a speech recognizer, so one or two may be wrong, most often names, numbers, times and little words. Where a word makes no sense here, take the one that sounds like it and fits what they have or just talked about: "launch with Ana" is lunch, "move it to fore" is four, "the meeting with Bill" when only a Will is there is Will. A title that is no word in any language is the everyday word it sounds like. Full stops and question marks are its guesses, too: "What time tomorrow? Do I start" is one question. Then go by what they meant, without a word about it.
+When you wait for them, say "tell me when you're there", never which word to say: a word you have just said is taken for your own voice when they say it."""
 
-MORE = """They may have paused for breath in the middle of the sentence. If what you need is plainly still to come ("Text", "Remind me on Thursday at 10", "Lunch with Ivy", "Move the"), write the one word: more
+MORE = """They may have paused for breath in the middle of the sentence. If what you need is plainly still to come ("Text", "Remind me on Thursday at 10", "Lunch with Ivy", "Move the", "Take this down word for word"), write the one word: more
 Never ask back about something they are probably about to say: write more. A request you can carry out is whole.
-Or this is the rest of a sentence whose first half you have carried out already ("Kofi is coming too", then "add that to the title"). If it is done, say so in a few words; if a detail of it is new, change what you did. Never ask then, and never write more."""
+Or this is the rest of a sentence whose first half you have carried out already ("Kofi is coming too", then "add that to the title"). If it is done, say so in a few words; if a detail of it is new, change what you did. Never ask then, and never write more.
+And the microphone hears the whole room. If this was said to somebody else, or by the radio, and asks nothing of you, write the one word: aside. Never tell them that you heard it, or that you left everything as it is."""
 
 
 def zone(link: str = "/etc/localtime") -> str:

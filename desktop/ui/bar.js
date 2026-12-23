@@ -695,7 +695,7 @@ eco.on("heard", ({ text, final, settled, whole }) => {
   if (text === hearing.text) return hearing.words(text, performance.now(), { whole, settled });
   if (speaking) {
     // Its own voice, or the user talking over it?
-    if (!meaning(text, spoken, true)) return;
+    if (!meaning(text, spoken, true, false, settled)) return;
     hush();
     hearing.theirs = true;
     more = null;

@@ -33,7 +33,7 @@ from ..clock import SessionClock
 from ..commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
 from ..direct.lane import SCREEN, DirectLane, takes_back, used_apps
-from ..direct.meant import meant, second_look
+from ..direct.meant import REQUEST, meant, second_look
 from ..direct.orders import is_order
 from ..providers import get_provider
 from ..providers._http import warm
@@ -1400,6 +1400,9 @@ class Session:
     async def overheard(self, b, text, verdict):
         if await verdict == "other":
             self.room = (text, time.monotonic())
+            b.others_spoke = True
+            if self.half is not None and not REQUEST.search(self.half[0]):
+                self.half = None  # its other half was for somebody else, so it was, too
         elif self.planner is b and self.turn_busy() and not self.stopping:
             b.hear(text)
             if self.confirming is not None:
@@ -1768,9 +1771,12 @@ class Session:
                 del self.guide_history[:-GUIDE_HISTORY]
             elif getattr(b, "aside", False):
                 self.asides.add(t.id)
-                if not getattr(b, "half", None):
+                half = getattr(b, "half", None)
+                if half and getattr(b, "others_spoke", False) and not REQUEST.search(half):
+                    half = None
+                if not half and not getattr(b, "others_spoke", False):
                     self.room = (b.task, time.monotonic())
-                if half := getattr(b, "half", None):
+                elif half:
                     self.half = (half, time.monotonic())
                     self.halving = asyncio.create_task(self.unhalve(HALF_WAIT_S))
             elif (

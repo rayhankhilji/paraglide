@@ -14,17 +14,19 @@ const WHOLE_MS = 320; // or this, when there is nothing left to say
 const NOBODY_MS = 9000;
 const VOICE_MS = [200, 4000]; // sound without a break this long is somebody speaking: shorter is a knock, longer a machine
 const TELL_MS = 300;
+const LISTENS = /^(?:m+-?h?m*|uh-?huh|ah+|oh+|hm+|wow|ok(?:ay)?|right|sure|good|great|cool|nice|thanks|you|so|and|the|i)\W*$/i; // said by who listens, or made of noise
 const FRESH_MS = 45_000; // a recognizer that heard nothing for this long is replaced
 
 /** What words mean that came in while hands-free: null, they are none of the
  * user's; an order to the bar (stop, leave, yes, no); or "words", for the model.
  * spoken: what Paraglide said just now. idle: it does nothing that could be
- * stopped, so "pause" is about the music. */
-export function meaning(text, spoken = "", speaking = false, idle = false) {
+ * stopped, so "pause" is about the music. settled: the recognizer is sure of
+ * it; one word over Paraglide's voice ("next") counts only then. */
+export function meaning(text, spoken = "", speaking = false, idle = false, settled = false) {
   const t = text.trim();
   if (!t || (spoken && isEcho(t, spoken))) return null;
   if (idle && /^(?:\w+,? )?pause\b/i.test(t)) return "words";
-  return order(t) ?? (speaking && t.split(/\s+/).length < 2 ? null : "words");
+  return order(t) ?? (speaking && t.split(/\s+/).length < 2 && !(settled && !LISTENS.test(t)) ? null : "words");
 }
 
 /** Without Paraglide's own last words, when the microphone still caught them. */

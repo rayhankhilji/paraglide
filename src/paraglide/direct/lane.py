@@ -20,7 +20,7 @@ from ..scripting import quoted
 from ..sheets import parse as parse_sheet
 from . import prompt
 from .formula import figures, formula
-from .meant import HALF, ME, OTHER
+from .meant import HALF, ME, OTHER, WAIT_S
 from .known import APPS, LETTER, SECTIONS, Known, about, _plain
 from .orders import VERBS as ORDERS, Orders, Which, Wrong, new_id, path_of, parse
 from .orders import line as order_line
@@ -41,7 +41,7 @@ SCREEN = re.compile(
 )
 
 
-_VERBS = "say|ask|event|reminder|note|mail|text|file|folder|music|person|mac|every|undo|show|part|hide|find|look|open|play|screen|more"
+_VERBS = "say|ask|event|reminder|note|mail|text|file|folder|music|person|mac|every|undo|show|part|hide|find|look|open|play|screen|more|aside"
 _START = re.compile(rf"(?:[-*•\d.)>\s]+|[A-Za-z ]{{1,20}}:\s+)?({_VERBS})\b\s*(?=[{{\"\[]|[@\w]|$)", re.I)
 _STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 _JSON = json.JSONDecoder(strict=False)
@@ -75,7 +75,7 @@ def pieces(line: str, filling=False):
                 else None
             )
         first, more = f"{verb} {rest[:end]}", rest[end:]
-    elif verb in ("screen", "undo", "more") and not rest:
+    elif verb in ("screen", "undo", "more", "aside") and not rest:
         return [verb]
     elif q := _STRING.search(rest):
         first, more = f"{verb} {rest[: q.end()]}", rest[q.end() :]
@@ -389,6 +389,11 @@ class DirectLane:
         self.b.hear(text)
         return True
 
+    async def settle(self) -> None:
+        """It was still being found out whether what they said meanwhile is for us."""
+        if (more := self.s.overhearing) is not None and not more.done():
+            await asyncio.wait({more}, timeout=WAIT_S)
+
     async def for_us(self, line: str = "") -> bool:
         """Before anything can be seen or heard of it: was that said to us?"""
         if self.verdict[1] is None:
@@ -451,7 +456,8 @@ class DirectLane:
                 _, messages, feed = early
             else:
                 self.drop()
-                verdict = text, self.s.judge(b.dialogue[-1][1] if b.dialogue else text, b.dialogue, b._log)
+                last = b.dialogue[-1][1] if b.dialogue else text  # with an answer to it, that is what was said
+                verdict = last, self.s.judge(last, b.dialogue, b._log)
             self.verdict = verdict
             if _UNDO.fullmatch(text) and self.k.undo and len(b.dialogue) < 2:
                 if feed:
@@ -478,6 +484,24 @@ class DirectLane:
                 if self.over:
                     b.confirmed += [f"{d} (ok)" for d in self.did]
                     return None
+                if self.aside or not (self.failed or self.learned):  # about to end
+                    await self.settle()
+                if self.aside and (ours := [t for who, t in b.dialogue[heard:] if who == "user"]):
+                    # Those were for somebody else, but what came meanwhile is for us.
+                    before = b.dialogue[:heard]
+                    if not self.half:
+                        self.s.room = before.pop()[1] if before else text, time.monotonic()
+                        text = text if before else ""
+                    if before:  # it goes on with what they had asked
+                        b.dialogue = [*before, *(("user", t) for t in ours)]
+                    else:
+                        b.dialogue, text = [], " ".join([text, *ours]).strip()
+                        b.task = text
+                    b._heard = heard = len(b.dialogue)
+                    b.interrupted.clear()
+                    self.aside = self.half = False
+                    messages = await self.prepare(text, [t for _, t in b.dialogue])
+                    continue
                 if self.aside:
                     b.aside = True
                     b.half = (
@@ -494,6 +518,8 @@ class DirectLane:
                 await self.found()
                 if self.again:  # named, and nothing to change on it
                     self.again = None
+                if wrote.strip() == "more" and not more:  # it cannot wait any longer: something is out already
+                    self.failed.append("more: that was all they said. Do now what it means for what you have begun.")
                 gap = self.gap() if not (self.failed or more or self.learned) else None
                 if gap and gap not in told:
                     told.add(gap)  # said twice, it would only go in circles
@@ -518,7 +544,7 @@ class DirectLane:
                     # Nothing happened yet: asked anew, with all that was said.
                     messages = await self.prepare(text, more)
                     continue
-                messages += [Message("assistant", wrote.strip() or "(nothing)"), Message("user", self.next(more))]
+                messages += [Message("assistant", wrote.strip() or "(nothing)"), Message("user", self.next(more, text))]
         if self.did and not self.failed or self.said and not self.did:
             return self.end("done", "", rounds)  # answered: the rest was only for the eye
         b.confirmed += [f"{d} (ok)" for d in self.did]
@@ -647,7 +673,7 @@ class DirectLane:
         if s.just_before:
             out.insert(
                 -1,
-                f"Heard in the room just before, and not answered: {s.just_before!r}. If what the user says now goes on from it, take the two together; else forget it.",
+                f'Heard in the room just before, and not answered: {s.just_before!r}. If what the user says now goes on from it, take the two together; else forget it: it is never what they mean by "this".',
             )
         if (at := self.k.at_times()) and "calendar" in self.sections:
             out[-1] += f"\n({at}.)"
@@ -657,8 +683,9 @@ class DirectLane:
             out.append(prompt.MORE)
         return "\n\n".join(out)
 
-    def next(self, more: list[str]) -> str:
+    def next(self, more: list[str], text: str = "") -> str:
         out = []
+        whole = " ".join([text, *(t for who, t in self.b.dialogue if who == "user" and t != text)]).strip()
         if self.did:
             out.append("Done so far (never do it again): " + "; ".join(self.did))
         out += self.learned
@@ -668,12 +695,13 @@ class DirectLane:
             out.append("Nothing was done yet: whatever you wrote before was dropped.")
         for t in more:
             out.append(
-                f"The user now says: {t}\n"
+                f"The user now says: {t}\nIn all they said: {whole!r}\n"
                 + (
-                    "It may be only the end of what they were saying. If what was done covers it, write just: done. "
-                    "If it changes what they want, put right what was done already, by its number."
+                    "What comes later in it corrects what comes before, also what it was "
+                    "before you changed it. Hold what you did against that: every day, hour, length, name and word. "
+                    "Put right what differs, by its number. Only if nothing differs write just: done"
                     if self.did
-                    else "This changes what they want. Write all of it anew."
+                    else "Take that as one request: the end completes the beginning, or corrects it. Write all of it anew."
                 )
             )
         out.append(
@@ -796,6 +824,9 @@ class DirectLane:
             text = summed(text_of(m[2]).strip())
             if m[1] == "ask":
                 if not self.failed:
+                    if await self.cut_short():  # they may be saying just that
+                        self.stale = line
+                        return
                     self.asked = text
                     await self.speak(text)
             elif text and not self.failed and not self.learned and not self.finds:
@@ -807,6 +838,9 @@ class DirectLane:
                     self.held = text  # once the panel shows it too
                 else:
                     await self.speak(text)  # never of something that did not work
+            return
+        if verb == "aside":
+            self.aside = self.s.open_mic and not (self.did or self.said or self.showed or self.all_said)
             return
         if verb == "more":
             if self.s.open_mic and not (self.did or self.said or self.showed or self.all_said):

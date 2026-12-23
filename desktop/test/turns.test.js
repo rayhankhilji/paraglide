@@ -51,6 +51,13 @@ test("its own voice in the microphone is nobody's request", () => {
   assert.equal(own("Moved lunch with Ana to Friday. No, Saturday please", said), "No, Saturday please");
 });
 
+test("one word over its voice counts when it is surely one, and not only listening", () => {
+  const said = "Click Wallpaper in the sidebar. Tell me when you're there.";
+  assert.equal(meaning("Next.", said, true, false, true), "words");
+  assert.equal(meaning("Next.", said, true), null, "may still become anything");
+  for (const t of ["Right.", "Wow.", "Mm.", "Wallpaper."]) assert.equal(meaning(t, said, true, false, true), null, t);
+});
+
 test("a voice is noticed before there are words, a knock and a machine are not", () => {
   const goes = (from, ms, peak, turn = new Turn(true)) => {
     const at = [];
