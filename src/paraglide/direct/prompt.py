@@ -28,7 +28,7 @@ music {"do":"next"}      next, previous, pause, play      music {"volume":40}   
 every {"at":"08:00","days":"weekdays","do":"Read me my day"}      you do that by yourself at that time, from then on: "do" is the request as the user would say it. "days": "daily", "weekdays", "weekends" or ["mon","thu"]; once only: "day":"2026-12-24" in place of days. "say":"Take the bins out" in place of "do" just tells them: that is a reminder that comes back. every {"id":"s1","at":"09:00"} changes one, {"id":"s1","gone":true} ends it. It works while this computer is on
 undo      takes back everything that was done for their last request
 open "https://..." or open "Safari"
-look mail | look calendar | look reminders | look notes | look files | look people "Ana" | look music      reads more of the user's things; you get it in a moment and go on. look files "Downloads" for another folder, look notes "n4" for the text of a note
+look mail | look calendar | look reminders | look notes | look files | look people "Ana" | look music      reads more of the user's things; you get it in a moment and go on. look files "Downloads" for what is in another folder, look notes "n4" for the text of a note
 find "question"      looks something up on the web
 screen      hands over to your other half, which sees the screen and can click, scroll and type in any app and website. For everything about what is on the screen, "this page", settings, other apps
 
@@ -81,6 +81,8 @@ Parts:
 - Never invent figures. What you know well (how things work, usual pros and cons) you may show.
 """
 
+
+BY_EAR = """The words came through a speech recognizer, so one or two may be wrong, most often names, numbers, times and little words. Where a word makes no sense here, take the one that sounds like it and fits what they have or just talked about: "launch with Ana" is lunch, "move it to fore" is four, "the meeting with Bill" when only a Will is there is Will. Then go by what they meant, without a word about it."""
 
 MORE = """They may have paused for breath in the middle of the sentence. If what you need is plainly still to come ("Text", "Remind me on Thursday at 10", "Lunch with Ivy", "Move the"), write the one word: more
 Never ask back about something they are probably about to say: write more. A request you can carry out is whole.

@@ -17,11 +17,12 @@ Paraglide is the part of EcoGPT that uses your computer. Press **⌃Space** and 
 - "Show me what 200 a month becomes over 30 years." Drag the sliders and the chart follows.
 - "Play something funny on Spotify." It plays, with the controls in front of you.
 - "Put dentist on Thursday at 3."
+- "Every weekday at 8, read me my day." It does so by itself while EcoGPT is open. "Make it quarter past" and "stop doing that" work too.
 - "Where do I turn on dark mode?" It points at the switch.
 
 Then keep going: "make it shorter", "drop the invoice one", "now the other one". Buttons and sliders on a panel work at once, without asking the model again.
 
-The bar opens listening. Start typing instead and it becomes a text box. What you say is answered aloud; what you type is answered silently. For hands-free, press **⌃⇧Space** and talk. It leaves alone what you say to other people, waits when you stop in the middle of a sentence, and goes quiet when you talk over it. Say "goodbye" when you're finished.
+The bar opens listening. Start typing instead and it becomes a text box. What you say is answered aloud; what you type is answered silently. For hands-free, press **⌃⇧Space** and talk. It leaves alone what you say to other people, waits when you stop in the middle of a sentence, and goes quiet when you talk over it. While you are still talking it sends and deletes nothing. Say "goodbye" when you're finished.
 
 ## How it gets things done
 
@@ -65,7 +66,7 @@ make ecogpt    # build, sign, install and open EcoGPT.app
 
 From when you begin to ask until the task ends, the company whose key you use receives your request, a picture of the screen, the names of the buttons and fields on it, and what an app answers when Paraglide asks it something. Looking something up on the web needs an OpenRouter key and sends the question there. There is no telemetry. Values in password fields are never read.
 
-**With an OpenRouter key**, two more things go there. Your requests are planned by a quick model (Qwen, run by Cerebras) before a stronger one is asked. And while Paraglide listens, the sound from your microphone goes to a speech service (AssemblyAI or Cohere), with the names in your contacts so that it spells them right; what Paraglide says is spoken by ElevenLabs. In hands-free it listens the whole time, so that is everything said in the room. To keep your voice on your Mac, choose **On this Mac** under Settings > Hearing and speaking. With an OpenAI key, speech goes to OpenAI. With an Anthropic key, it stays on your Mac.
+**With an OpenRouter key**, two more things go there. Several companies share the work: Claude plans your requests, run by Google or Anthropic, and in hands-free a small model (Qwen, run by Cerebras) helps to tell whether you were talking to Paraglide. On Fast, that small model plans too. And while Paraglide listens, the sound from your microphone goes to a speech service (AssemblyAI or Cohere), with the names in your contacts so that it spells them right; what Paraglide says is spoken by ElevenLabs. In hands-free it listens the whole time, so that is everything said in the room. To keep your voice on your Mac, choose **On this Mac** under Settings > Hearing and speaking. With an OpenAI key, speech goes to OpenAI. With an Anthropic key, it stays on your Mac.
 
 **Detailed log** keeps your last 20 sessions on your Mac, with screenshots, for finding out what went wrong. It is off until you turn it on. The known gaps are in [SECURITY.md](SECURITY.md).
 

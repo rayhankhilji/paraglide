@@ -218,3 +218,45 @@ def test_a_series_in_the_calendar():
     _, o = make()
     p = asyncio.run(o.event({"title": "Yoga", "start": "2026-12-29 18:00", "repeat": "weekly"}))
     assert 'recurrence:"FREQ=WEEKLY"' in p.steps[0][1]
+
+
+def test_a_mail_in_the_trash_comes_back():
+    k, o = make()
+    mail = dict(sender="Sam", address="s@t.example", subject="Tickets", at=DAY, read=True, post="ab@post.example")
+    k.put("mail", 7, mail)
+    p = do(k, o, "mail", {"id": "m1", "move": "trash"})
+    assert p.steps == [("Mail", "delete (every message of inbox whose id is 7)")]
+    back = [("Mail", 'move (every message of trash mailbox whose message id is "ab@post.example") to inbox')]
+    assert p.back == back
+    assert do(k, o, "mail", {"id": "m1", "move": "inbox"}).steps == back
+
+
+def test_files_are_still_known_in_the_folder_they_went_to():
+    k, o = make()
+    for n in ("a.jpg", "b.jpg"):
+        k.put("files", f'item "{n}" of desktop', dict(name=n, place="desktop", where="desktop", kind="JPEG image"))
+    do(k, o, "folder", {"name": "Tiles"})
+    do(k, o, "file", {"id": ["f1", "f2"], "to": "Tiles"})
+    do(k, o, "file", {"id": "f3", "name": "Kitchen"})
+    assert "f1 'a.jpg' is in Kitchen" in "\n".join(k._say_files())
+    p = do(k, o, "file", {"id": "f1", "to": "desktop"})
+    assert p.steps == [("Finder", 'move item "a.jpg" of folder "Kitchen" of desktop to desktop')]
+    assert p.back == [("Finder", 'move item "a.jpg" of desktop to folder "Kitchen" of desktop')]
+    assert "a.jpg' is in" not in "\n".join(k._say_files())
+
+
+def test_a_number_they_say_is_somebody():
+    k, o = make()
+
+    async def get(app, what):
+        return [
+            ["p1", "p2"],
+            ["Sam Weber", "Lena Novak"],
+            [["s@x.example"], []],
+            [["+44 7700 906625"], ["07700 900001"]],
+        ]
+
+    k._get = get
+    asyncio.run(k._by_number("I missed a call from 07700 906625, text them"))
+    assert [i.data["name"] for i in k.have("people")] == ["Sam Weber"]
+    assert asyncio.run(o.reach("07700 906625", "phones"))[1] == "Sam Weber"

@@ -647,6 +647,8 @@ class DirectLane:
             )
         if (at := self.k.at_times()) and "calendar" in self.sections:
             out[-1] += f"\n({at}.)"
+        if s.open_mic or s.aloud:
+            out.append(prompt.BY_EAR)
         if s.open_mic and not self.all_said:
             out.append(prompt.MORE)
         return "\n\n".join(out)
@@ -662,8 +664,13 @@ class DirectLane:
             out.append("Nothing was done yet: whatever you wrote before was dropped.")
         for t in more:
             out.append(
-                f"The user now says: {t}\nThis changes what they want."
-                + (" Put right what was done already, by its number." if self.did else " Write all of it anew.")
+                f"The user now says: {t}\n"
+                + (
+                    "It may be only the end of what they were saying. If what was done covers it, write just: done. "
+                    "If it changes what they want, put right what was done already, by its number."
+                    if self.did
+                    else "This changes what they want. Write all of it anew."
+                )
             )
         out.append(
             "Go on: only the lines that are still missing, then say how it ended. What cannot be done the way they "

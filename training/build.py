@@ -119,7 +119,7 @@ def main(results: str, out: str) -> None:
             if row["held"]:
                 why["reworded, kept for testing"] += 1
                 continue
-            if row["group"].startswith("locked_") or locked(row["family"]):
+            if row["group"].startswith(("locked_", "sealed_")) or locked(row["family"]):
                 why["locked family"] += 1
                 continue
             first = next((x[2] for x in row["log"] if len(x) > 2 and x[1] == "USER"), None)

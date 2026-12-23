@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from ..scripting import quoted
 from . import regular
 from .dates import said_by
-from .known import Item, Known, is_news, stamp
+from .known import Item, Known, is_news, same_reach, stamp
 
 VERBS = ("event", "reminder", "note", "mail", "text", "file", "folder", "music", "every", "undo")
 _NEW_ID = re.compile(r'\bid\s+(?:"((?:[^"\\]|\\.)*)"|(\S+))')
@@ -580,6 +580,9 @@ class Orders:
                 return plain, plain
             who = re.split(r"[@._]", plain)[0]
         if by == "phones" and _PHONE.match(plain):
+            for i in self.k.items.values():
+                if i.kind == "people" and any(same_reach(plain, p) for p in i.data["phones"]):
+                    return re.sub(r"[^\d+]", "", plain), i.data["name"]
             return re.sub(r"[^\d+]", "", plain), plain
         try:
             found = [p for p in await self.k.person(who) if p.data[by]]
@@ -648,11 +651,13 @@ class Orders:
     async def _sort_mail(self, d) -> Plan:
         items = self.things(d["id"], "mail")
         which = " or ".join(f"id is {i.id}" for i in items)
+        # A mail that was moved has a new id; its message id stays.
+        moved = " or ".join(f"message id is {quoted(i.data['post'])}" if i.data.get("post") else f"id is {i.id}" for i in items)  # fmt: skip
         boxes = {i.data.get("box") or "inbox" for i in items}  # where they are: in the inbox, or put away before
         if len(boxes) > 1:
             raise Wrong("some of these are in the inbox and some are not: one order for each")
         where = boxes.pop()
-        what = f"(every message of {where} whose {which})"
+        what = f"(every message of {where} whose {which if where == 'inbox' else moved})"
         steps, back, says = [], [], []
         n = f"{len(items)} mails" if len(items) > 1 else f"the mail from {items[0].data['sender']}"
         for key, prop in (("read", "read status"), ("flag", "flagged status")):
@@ -664,14 +669,16 @@ class Orders:
             to = str(d["move"]).strip()
             box = None
             if to.lower() == "trash":
+                box = "trash mailbox"
+                if box == where:
+                    raise Wrong(f"{n} already in the trash")
                 steps.append(("Mail", f"delete {what}"))
-                back = []
             else:
                 box = "inbox" if to.lower() == "inbox" else await self._mailbox(to)
                 if box == where:
                     raise Wrong(f"{n} already in {to}")
                 steps.append(("Mail", f"move {what} to {box}"))
-                back = [("Mail", f"move (every message of {box} whose {which}) to {where}"), *back]
+            back = [("Mail", f"move (every message of {box} whose {moved}) to {where}"), *back]
             says.append(f"{n} moved to {to}")
         if not steps:
             raise Wrong("nothing to do was given: move, read or flag")
@@ -782,13 +789,20 @@ class Orders:
         there = f or next((i for i in self.k.have("files") if i.data["name"].casefold() == name.casefold()), None)
         if there is not None:
             name = there.data["name"]
+        elif name.lower() == "desktop":
+            target = "desktop"
         elif name.lower() in ("documents", "downloads", "pictures", "movies", "music"):
             target = f"folder {quoted(name.capitalize())} of home"
         else:
             steps.append(("Finder", f"make new folder at desktop with properties {{name:{quoted(name)}}}"))
         if there is not None or steps:
-            target = f"folder {quoted(name)} of desktop"
+            target = f"folder {quoted(name)} of {there.data['place'] if there else 'desktop'}"
+        items = [i for i in items if i.data["place"] != target]
+        if not items:
+            raise Wrong(f"already in {name}")
+        what = items[0].id if len(items) == 1 else "{" + ", ".join(i.id for i in items) + "}"
         steps.append(("Finder", f"move {what} to {target}"))
+        was = [(i, i.id, i.data) for i in items]
         back = [
             (
                 "Finder",
@@ -796,13 +810,21 @@ class Orders:
             )
             for i in items
         ]
-        p = Plan(
-            steps,
-            f"{len(items)} moved to {name}",
-            back,
-            lambda _: ([self.k.drop(i.ref) for i in items], self.k.read_at.pop("files", None)),
-        )
-        p.gone = lambda _: self.k.read_at.pop("files", None)
+
+        def after(_):
+            for i in items:
+                self.k.drop(i.ref)
+                i.id = f"item {quoted(i.data['name'])} of {target}"
+                i.data = {**i.data, "place": target, "where": name, "moved": target != "desktop"}
+            self.k.read_at.pop("files", None)
+
+        def gone(_):
+            for i, ident, data in was:
+                i.id, i.data = ident, data
+            self.k.read_at.pop("files", None)
+
+        p = Plan(steps, f"{len(items)} moved to {name}", back, after)
+        p.gone = gone
         return p
 
     def _rename(self, i: Item, name: str) -> Plan:
@@ -815,11 +837,21 @@ class Orders:
         place = i.data["place"]
         was, now = i.id, f"item {quoted(name)} of {place}"
 
+        def inside(a: str, b: str) -> None:
+            """What is in a folder is in it under its new name."""
+            for x in self.k.items.values():
+                if x.kind == "files" and x.data["place"] == f"folder {quoted(a)} of {place}":
+                    to = f"folder {quoted(b)} of {place}"
+                    x.id = f"item {quoted(x.data['name'])} of {to}"
+                    x.data = {**x.data, "place": to, "where": b}
+
         def after(_):
             i.id, i.data = now, {**i.data, "name": name}
+            inside(old, name)
 
         def restore(_):
             i.id, i.data = was, {**i.data, "name": old}
+            inside(name, old)
 
         p = Plan(
             [("Finder", f"set name of {was} to {quoted(name)}")],
@@ -855,7 +887,7 @@ class Orders:
             steps.append((app, f"set sound volume to {v}"))
             if "volume" in m:
                 back.append((app, f"set sound volume to {m['volume']}"))
-            says.append(f"volume {v}")
+            says.append(f"volume {v}" + (f" (it was {m['volume']})" if m.get("app") == app else ""))
         if d.get("do"):
             verb = {
                 "next": "next track",

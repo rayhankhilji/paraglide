@@ -8,6 +8,7 @@ names, missing items and bad syntax are errors here too.
 
 from __future__ import annotations
 
+import html
 import datetime as dt
 import itertools
 import random
@@ -701,6 +702,7 @@ class Mac:
                     "was replied to": False,
                     "deleted status": False,
                     "junk mail status": False,
+                    "message id": f"{next(_ids)}@post.example",
                 },
             ),
         )
@@ -977,9 +979,8 @@ class Mac:
             v = self.text(v)
         it.props[name] = v
         if it.cls == "note" and name == "body":
-            it.props["name"] = (
-                re.split(r"<br|</div>|</h1>|\n", re.sub(r"^(?:<(?!br)[^>]*>)+", "", v))[0].strip() or it["name"]
-            )
+            first = re.split(r"<br|</div>|</h1>|\n", re.sub(r"^(?:<(?!br)[^>]*>)+", "", v))[0]
+            it.props["name"] = html.unescape(re.sub(r"<[^>]+>", "", first)).strip() or it["name"]
 
     def do_make(self, cls, at, props):
         where = self.ev(at, self.app) if at is not None else None
@@ -1265,7 +1266,8 @@ class Mac:
         if o.cls == "mailbox" and name == "unread count":
             return sum(not m["read status"] for m in o.kids.get("message", []))
         if o.cls == "note" and name == "plaintext":
-            return re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>|</div>|</li>|</h1>|</p>", "\n", o["body"])).strip()
+            text = re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>|</div>|</li>|</h1>|</p>", "\n", o["body"]))
+            return html.unescape(text).strip()
         if name in ("container", "mailbox"):
             return o.parent
         if name == "uid":

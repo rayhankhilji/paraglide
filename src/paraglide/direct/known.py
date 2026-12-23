@@ -263,14 +263,14 @@ class Known:
     async def _read_mail(self):
         await self._learn_dates()
         n = MAILS
-        what = "{id, sender, subject, date received, read status}"
+        what = "{id, sender, subject, date received, read status, message id}"
         try:
             got = await self._get("Mail", f"get {what} of (messages 1 thru {MAILS} of inbox)")
         except LookupError as exc:
             if "script_failed" not in str(exc):
                 raise
             got = await self._get("Mail", f"get {what} of (every message of inbox)")  # fewer than that
-        rows = list(zip(*(_column(got, i) for i in range(5))))[:MAILS]
+        rows = list(zip(*(_column(got, i) for i in range(6))))[:MAILS]
         n = len(rows) if self.whole else min(BODIES, len(rows))
         bodies: list = []
         if n:
@@ -297,6 +297,7 @@ class Known:
                 at=self._when(r[3]),
                 read=r[4] != "false",
                 body=body,
+                post=r[5],  # its own for good; `id` is another one once it is moved
             )
             refs.append(self.item("mail", r[0], data).ref)
         self.order["mail"] = refs
@@ -332,17 +333,32 @@ class Known:
             i.data["text"] = f"(could not be read: {exc})"[:120]
 
     async def _read_files(self, where: str = "desktop"):
-        place = "desktop" if where.lower() == "desktop" else f"folder {scripting.quoted(where)} of home"
-        got = await self._get("Finder", f"get {{name, kind}} of (every item of {place})")
+        what = "get {name, kind} of (every item of %s)"
+        i = self.items.get(where)
+        i = i or next((i for i in self.have("files") if i.data["name"].casefold() == where.casefold()), None)
+        if i and "older" in str(i.data["kind"]):
+            where, place = i.data["name"], f"folder {scripting.quoted(i.data['name'])} of {i.data['place']}"
+            got = await self._get("Finder", what % place)
+        else:
+            place = "desktop" if where.lower() == "desktop" else f"folder {scripting.quoted(where)} of home"
+            try:
+                got = await self._get("Finder", what % place)
+            except LookupError as exc:
+                if where.lower() == "desktop" or "script_failed" not in str(exc):
+                    raise
+                place = f"folder {scripting.quoted(where)} of desktop"
+                got = await self._get("Finder", what % place)
         kinds = _column(got, 1)
         refs = []
+        moved = {i.id for i in self.items.values() if i.kind == "files" and i.data.get("moved")}
         for k, name in enumerate(_column(got, 0)[:MAX_FILES]):
             kind = kinds[k] if k < len(kinds) else ""
+            ident = f"item {scripting.quoted(name)} of {place}"
             refs.append(
                 self.item(
                     "files",
-                    f"item {scripting.quoted(name)} of {place}",
-                    dict(name=name, place=place, where=where, kind=kind),
+                    ident,
+                    dict(name=name, place=place, where=where, kind=kind, moved=ident in moved),
                 ).ref
             )
         if where.lower() == "desktop":
@@ -423,6 +439,7 @@ class Known:
             try:
                 await self._read_people()
                 self._by_ear(text, words)
+                await self._by_number(text)
                 for n in [
                     n
                     for n in self.names or []
@@ -434,6 +451,18 @@ class Known:
                     await self.person(n)
             except LookupError as exc:
                 self.wrong["people"] = str(exc)
+
+    async def _by_number(self, text: str) -> None:
+        """Whose number or address the user said."""
+        said = re.findall(r"\+?\d[\d\s()./-]{5,20}\d", text)
+        said += re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text)
+        if not said:
+            return
+        await self._everybody()
+        for i in [i for i in self.items.values() if i.kind == "people"]:
+            theirs = (*i.data["phones"], *i.data["emails"])
+            if any(same_reach(t, s) for t in theirs for s in said):
+                self.put("people", i.id, i.data)
 
     def _by_ear(self, text: str, words: set[str]) -> None:
         """Speech-to-text writes Anna, and it is Ana they know."""
@@ -601,6 +630,12 @@ class Known:
             + ("" if i.data["where"].lower() == "desktop" else f" in {i.data['where']}")
             for i in self.have("files")
         ]
+        moved = [i for i in self.items.values() if i.kind == "files" and i.data.get("moved")]
+        if moved := [i for i in moved if i.ref not in self.order["files"]]:
+            rows.append(
+                'Moved in this conversation ("to":"desktop" brings them back; look files "the folder" shows all that is in it): '
+                + "; ".join(f"{i.ref} {i.data['name']!r} is in {i.data['where']}" for i in moved[-40:])
+            )
         return ["Files on the desktop:" + ("" if rows else " none"), *rows]
 
     def _say_people(self):
@@ -717,6 +752,14 @@ _KINDS = {
     "slides": "ppt pptx key",
     "archive": "zip dmg pkg",
 }
+
+
+def same_reach(a: str, b: str) -> bool:
+    """One mail address or one number: 07700 900123 is +44 7700 900123."""
+    if "@" in a or "@" in b:
+        return a.casefold() == b.casefold()
+    short, long = sorted((re.sub(r"\D", "", x).lstrip("0") for x in (a, b)), key=len)
+    return len(short) >= 7 and long.endswith(short)
 
 
 def file_kind(name: str, kind: str) -> str:
