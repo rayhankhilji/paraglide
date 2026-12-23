@@ -23,7 +23,7 @@ from .dates import ASK, DateReader, moment
 FEW_PEOPLE = 150  # so many are read ahead with their numbers and addresses
 FRESH_S = 25.0  # the apps are asked again after this; the user works in them too
 DAYS_BACK, DAYS_ON = 1, 21
-MAILS = 40
+MAILS, MAILS_BACK = 40, 200
 BODIES = 12  # with their text; all of them when the request is about the whole inbox
 BODY_CHARS, OLD_BODY_CHARS = 700, 300
 NOTE_CHARS = 1500
@@ -163,6 +163,8 @@ class Known:
         if raw is None:
             raise LookupError(why)
         value = scripting.values(raw)
+        if raw.startswith("{{") and not raw.endswith("}"):
+            raise LookupError("the answer was too long")  # the client cuts it off
         return raw if value is None else value
 
     async def ahead(self, ask, used, seen=None) -> None:
@@ -274,9 +276,11 @@ class Known:
         rows = list(zip(*(_column(got, i) for i in range(6))))[:MAILS]
         n = len(rows) if self.whole else min(BODIES, len(rows))
         bodies: list = []
-        if n:
-            got = await self._get("Mail", f"get content of (messages 1 thru {n} of inbox)")
-            bodies = got if isinstance(got, list) else [got]
+        for _ in range(5):  # newsletters are long: an answer may hold only the first few
+            if len(bodies) >= n:
+                break
+            got = await self._get("Mail", f"get content of (messages {len(bodies) + 1} thru {n} of inbox)")
+            bodies += (got if isinstance(got, list) else [got]) or [""]
         self.unread = None
         try:
             self.unread = int(str(await self._get("Mail", "get unread count of inbox")))
@@ -379,12 +383,24 @@ class Known:
         with suppress(Exception):
             boxes.append(await self.archive())
         for box in boxes:
-            got = await self._get(
-                "Mail",
-                "get {id, sender, subject, date received, read status, message id} of "
-                f"(every message of {box} whose {_holding(words, 'subject', 'sender')})",
-            )
-            for r in list(zip(*(_column(got, i) for i in range(6))))[:20]:
+            what = "get {id, sender, subject, date received, read status, message id} of "
+            try:
+                got = await self._get(
+                    "Mail", what + f"(every message of {box} whose {_holding(words, 'subject', 'sender')})"
+                )
+                found = zip(*(_column(got, i) for i in range(6)))
+            except LookupError as exc:
+                if not re.search("script_timeout|too long", str(exc)):
+                    raise
+                # Tens of thousands of mails: the newest of them, and the words are looked for here.
+                got = await self._get("Mail", what + f"(messages 1 thru {MAILS_BACK} of {box})")
+                each = re.findall(r"[\w@.'’-]+", words.casefold())
+                found = (
+                    r
+                    for r in zip(*(_column(got, i) for i in range(6)))
+                    if all(w in f"{r[1]} {r[2]}".casefold() for w in each)
+                )
+            for r in list(found)[:20]:
                 name, _, addr = r[1].partition("<")
                 old = next((i for i in self.items.values() if i.kind == "mail" and i.id == r[0]), None)
                 i = old or self.item(
@@ -409,18 +425,23 @@ class Known:
     async def _find_sent(self, words):
         """What they wrote themselves. Whom it went to counts as well."""
         await self._learn_dates()
-        what = "{id, subject, date sent, address of to recipients}"
+        what, many = "{id, subject, date sent, address of to recipients}", MAILS_BACK if words else MAILS
         try:
-            got = await self._get("Mail", f"get {what} of (messages 1 thru {MAILS} of sent mailbox)")
+            got = await self._get("Mail", f"get {what} of (messages 1 thru {many} of sent mailbox)")
         except LookupError as exc:
-            if "script_failed" not in str(exc):
+            if "too long" in str(exc):
+                got = await self._get("Mail", f"get {what} of (messages 1 thru {MAILS} of sent mailbox)")
+            elif "script_failed" in str(exc):  # there are not so many
+                got = await self._get("Mail", f"get {what} of (every message of sent mailbox)")
+            else:
                 raise
-            got = await self._get("Mail", f"get {what} of (every message of sent mailbox)")
         rows, want = [], _words(words)
         reach = {
             a.casefold(): i.data["name"] for i in self.items.values() if i.kind == "people" for a in i.data["emails"]
         }
-        for r in list(zip(*(_column(got, i) for i in range(4))))[:MAILS]:
+        for r in list(zip(*(_column(got, i) for i in range(4))))[:many]:
+            if len(rows) >= MAILS:
+                break
             to = [
                 f"{reach.get(str(a).casefold(), '')} <{a}>".strip()
                 for a in (r[3] if isinstance(r[3], list) else [r[3]])
@@ -603,7 +624,8 @@ class Known:
         said += re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text)
         if not said:
             return
-        await self._everybody()
+        with suppress(LookupError):  # the names still count
+            await self._everybody()
         for i in [i for i in self.items.values() if i.kind == "people"]:
             theirs = (*i.data["phones"], *i.data["emails"])
             if any(same_reach(t, s) for t in theirs for s in said):

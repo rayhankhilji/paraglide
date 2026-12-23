@@ -1,6 +1,7 @@
 """What was deleted a breath ago can still be moved: nothing is lost by finishing a sentence."""
 
 import asyncio
+import re
 import datetime as dt
 
 from types import SimpleNamespace
@@ -367,3 +368,54 @@ def test_nothing_goes_to_a_name_that_is_only_alike():
     assert asyncio.run(o.reach("c2", "emails")) == ("j@x.example", "Jon Reed")
     k._by_ear("Yes, Hana", {"yes", "hana"})
     assert asyncio.run(o.reach("c1", "emails")) == ("h@x.example", "Hana Marsh")
+
+
+def test_a_mailbox_too_big_to_search_is_read_from_the_newest():
+    k, _ = make()
+    k.dates = SimpleNamespace(read=lambda t: None)
+    rows = [["1", "2"], ["Ana <a@x.example>", "Shop <s@x.example>"], ["Boiler man", "Sale"], ["", ""], ["true"] * 2, ["p1", "p2"]]  # fmt: skip
+
+    async def get(app, what):
+        if " whose (subject" in what:
+            raise LookupError("script_timeout")
+        return rows if "messages 1 thru" in what else "He comes on the 9th."
+
+    async def archive():
+        raise LookupError("none")
+
+    k._get, k.archive = get, archive
+    _, found = asyncio.run(k._find_mail("boiler"))
+    assert len(found) == 1 and "Boiler man" in found[0] and "the 9th" in found[0]
+
+
+def test_an_answer_that_was_cut_off_is_not_taken_for_a_list():
+    k, _ = make()
+
+    async def ask(app, what):
+        return '{{"1", "2"}, {"Ana", "Le', None
+
+    k.ask = ask
+    with pytest.raises(LookupError, match="too long"):
+        asyncio.run(k._get("Contacts", "get {id, name} of (every person)"))
+
+
+def test_long_mails_do_not_hide_the_ones_after_them():
+    k, _ = make()
+    k.dates = SimpleNamespace(read=lambda t: None)
+    n, asked = 30, []
+
+    async def ask(app, what):
+        if "content of (messages" in what:
+            asked.append(what)
+            first = int(re.search(r"messages (\d+) thru", what)[1])
+            texts = ", ".join(f'"mail {i} {"x" * 20_000}"' for i in range(first, n + 1))
+            return ("{" + texts + "}")[:240_000], None
+        if "unread count" in what:
+            return "3", None
+        column = lambda f: "{" + ", ".join(f'"{f(i)}"' for i in range(1, n + 1)) + "}"  # noqa: E731
+        return "{" + ", ".join([column(str)] + [column(lambda i: f"a{i}@x.example")] * 5) + "}", None
+
+    k.ask, k.whole = ask, True
+    asyncio.run(k._read_mail())
+    assert [i.data["body"].split()[1] for i in k.have("mail")] == [str(i) for i in range(1, n + 1)]
+    assert len(asked) == 3

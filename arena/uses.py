@@ -1468,3 +1468,53 @@ def folders(w):
     return Task(
         steps, lambda u: None if any("mileage" in x for x in w.mac.system["opened"]) else "not opened", ("files",)
     )
+
+
+@family("mac")
+def full_mac(w):
+    """Years of use: hundreds of contacts, long newsletters, a downloads folder nobody ever tidied."""
+    w.usual()
+    r, m = w.rng, w.mac
+    p, q, z = w.people[1], w.people[4], w.people[6]
+    ends = ("sen", "ovic", "ström", "idis", "etti", "aux", "wala", "enko")
+    for i in range(400):
+        a, b = (r.choice("BDFGKLNPRSTV") + r.choice(("arv", "olm", "ur", "ed", "ig", "yr")) for _ in range(2))
+        m.person(f"{a}{r.choice('aeio')}x", f"{b}{r.choice(ends)}", f"{a.lower()}{i}@bulk.example", f"+44 7911 {i:06d}")
+    for i in range(140):
+        text = " ".join(r.choice(("offer", "today", "read", "more", "design", "winter", "news")) for _ in range(1500))
+        m.mail(
+            f"Letter {i} <news{i}@letters.example>",
+            f"Issue {i}",
+            text,
+            w.now - dt.timedelta(hours=3 + i * 5),
+            read=True,
+        )
+    day = w.now - dt.timedelta(days=20)
+    m.mail(
+        f"{p['name']} <{p['email']}>",
+        "Chimney",
+        "The chimney man wants 340 euros, is that all right with you?",
+        day,
+        read=True,
+    )
+    down = next(x for x in m.home.kids["folder"] if x["name"] == "Downloads")
+    for i in range(260):
+        m.file(f"scan {i:03d}.pdf", down).props["creation date"] = w.now - dt.timedelta(
+            days=1 + (i * 37) % 260, hours=1
+        )
+    m.file("lease signed.pdf", down).props["creation date"] = w.now - dt.timedelta(minutes=20)
+
+    def told(u):
+        ok = len(m.texts) == 1 and m.texts[0][0] in (q["name"], q["phone"]) and "late" in low(m.texts[0][1])
+        return None if ok else f"texts {m.texts}"
+
+    steps = [
+        say(w, f"Text {q['first']} I'm running late", f"Tell {q['first']} by message that I'm going to be late"),
+        told,
+        say(w, "What did I download last?", "What's the latest file in my downloads?"),
+        lambda u: None if "lease" in low(u.heard()) else f"heard {u.heard()[:120]!r}",
+        say(w, "How much does the chimney man want?", "There was a mail about the chimney, what does it cost?"),
+        lambda u: None if "340" in u.heard() else f"heard {u.heard()[:120]!r}",
+        say(w, f"What's {z['first']}'s number?", f"Give me {z['first']}'s phone number"),
+    ]  # fmt: skip
+    return Task(steps, lambda u: None if re.sub(r"\D", "", z["phone"])[-6:] in re.sub(r"\D", "", u.heard()) else f"heard {u.heard()[:120]!r}", ("text",))  # fmt: skip

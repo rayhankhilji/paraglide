@@ -112,7 +112,7 @@ public final class AppScriptRun: @unchecked Sendable {
 
     /// Long enough to answer macOS when it asks whether this app may be controlled.
     public static let limit: TimeInterval = 20
-    static let maxAnswer = 24_000
+    static let maxAnswer = 240_000  // a thousand contacts, two hundred mails
 
     private let process = Process()
     private let lock = NSLock()

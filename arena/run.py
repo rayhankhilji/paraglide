@@ -162,7 +162,7 @@ class Session:
                 None,
                 dict(
                     via="script",
-                    answer=" ".join(got.strip().replace("\n", "\\n" if '"' in got else " ").split())[:24000],
+                    answer=" ".join(got.strip().replace("\n", "\\n" if '"' in got else " ").split())[:240_000],
                 ),
             )
         if verb == "open":
