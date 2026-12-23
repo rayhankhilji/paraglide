@@ -32,11 +32,12 @@ const acts = (line) => !/^\s*(?:say|done|note|task|inspect|wait)\b/i.test(line) 
 /** Events: open, message(type, data) with `at` on commands that have a place, move({ x, y }), draw(drawing), voice(pcm), escaped, blocked, closed(reason). */
 export class Relay extends EventEmitter {
   /** `draws`: this client leaves the drawing to us, panels too, and says when it may be shown. */
-  constructor({ brainUrl, ownerToken, draws = false }) {
+  constructor({ brainUrl, ownerToken, draws = false, mac = null }) {
     super();
     this.brainUrl = brainUrl;
     this.ownerToken = ownerToken;
     this.draws = draws;
+    this.mac = mac; // (what, value) -> text: done here, not by the client
     this.frames = new Map();
     this.drawings = new Map(); // sent to the client, not answered yet
     this.displays = [];
@@ -116,7 +117,7 @@ export class Relay extends EventEmitter {
     if (typeof m.ts === "number") this.clientNow = m.ts;
     if (m.type === "session.create") {
       this.displays = m.data.displays ?? [];
-      if (this.draws) m.data.capabilities = [...(m.data.capabilities ?? []), "draw", "sheets", "names"];
+      if (this.draws) m.data.capabilities = [...(m.data.capabilities ?? []), "draw", "sheets", "names", ...(this.mac ? ["mac"] : [])];
       if (this.ownerToken) {
         this.nonce = randomBytes(32).toString("hex");
         m.data = { ...m.data, owner_nonce: this.nonce, owner_proof: proof(this.ownerToken, "app", this.nonce) };
@@ -176,6 +177,12 @@ export class Relay extends EventEmitter {
       const { x, y, w, h } = m.data.params;
       const drawing = place(`box ${x} ${y} ${w} ${h}`, (px, py) => toDesktop({ x: px, y: py }, this.#frame(), this.displays));
       if (drawing) this.emit("draw", { ...drawing, ms: m.data.ttl_ms });
+    }
+    if (m.type === "mac.do") {
+      const { query_id, what, value } = m.data;
+      const tell = (ok, text) => this.send("mac.result", { query_id, ok, text: String(text ?? "").slice(0, 4000) });
+      Promise.resolve().then(() => this.mac(what, value)).then((t) => tell(true, t), (e) => tell(false, e.message));
+      return null;
     }
     // The task ended or was stopped: what still waits must not run after it.
     if (m.type === "computer.label.updated" && ["Paused", "Listening"].includes(m.data.label)) this.#forget();

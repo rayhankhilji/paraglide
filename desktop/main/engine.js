@@ -7,6 +7,7 @@ import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { createServer, connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
+import { mac } from "./mac.js";
 import { Relay } from "./relay.js";
 
 const CLIENT = { darwin: "paraglide-client", linux: "paraglide-linux", win32: "paraglide-windows.exe" }[process.platform];
@@ -124,7 +125,7 @@ export class Engine extends EventEmitter {
     this.#say("starting");
     if (!(await this.warm(options)) || run !== this.run) return;
     const brain = (run.brain = this.brain);
-    const relay = (run.relay = new Relay({ brainUrl: `ws://127.0.0.1:${brain.port}/v1/session`, ownerToken: brain.token, draws: STAYS }));
+    const relay = (run.relay = new Relay({ brainUrl: `ws://127.0.0.1:${brain.port}/v1/session`, ownerToken: brain.token, draws: STAYS, mac: STAYS ? mac : null }));
     relay.hold(this.held === true);
     relay.on("message", (type, data) => this.emit("message", type, data));
     for (const name of ["move", "draw", "voice", "blocked", "escaped", "landed"]) relay.on(name, (d) => this.emit(name, d));

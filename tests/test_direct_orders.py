@@ -3,6 +3,9 @@
 import asyncio
 import datetime as dt
 
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
 import pytest
 
 from paraglide.direct.known import Known
@@ -254,9 +257,113 @@ def test_a_number_they_say_is_somebody():
             ["Sam Weber", "Lena Novak"],
             [["s@x.example"], []],
             [["+44 7700 906625"], ["07700 900001"]],
+            ["", ""],
         ]
 
     k._get = get
     asyncio.run(k._by_number("I missed a call from 07700 906625, text them"))
     assert [i.data["name"] for i in k.have("people")] == ["Sam Weber"]
     assert asyncio.run(o.reach("07700 906625", "phones"))[1] == "Sam Weber"
+
+
+def test_contacts_are_made_and_changed():
+    k, o = make()
+    k.names = []
+    p = do(
+        k, o, "person", {"name": "Ana Costa", "phone": "07700 900321"}, ['person id "p-9" of application "Contacts"']
+    )
+    assert p.steps[0][1] == 'make new person with properties {first name:"Ana", last name:"Costa"}'
+    assert p.steps[-1] == ("Contacts", "save") and p.kind == "person" and p.made in p.steps[1][1]
+    p = do(k, o, "person", {"id": "c1", "phone": "07700 900999", "email": "ana@x.example"})
+    assert "it was 07700 900321" in p.says and "make new email" in p.steps[1][1]
+    assert 'to "07700 900321"' in p.back[0][1]
+    assert k.items["c1"].data["phones"] == ["07700 900999"]
+
+
+def test_a_mail_is_passed_on():
+    k, o = make()
+    k.put("mail", 7, dict(sender="Sam", address="s@t.example", subject="Tickets", at=DAY, read=True, post="ab@post"))
+    k.put("people", "p1", dict(name="Ana", emails=["ana@x.example"], phones=[]))
+    p = asyncio.run(o.mail({"fwd": "m1", "to": "c1"}))
+    assert p.steps[0][1] == 'forward (first message of inbox whose message id is "ab@post") without opening window'
+    assert 'address:"ana@x.example"' in p.steps[1][1] and p.steps[-1][1].startswith("send ")
+
+
+def test_the_computer_itself_only_with_the_desktop_app():
+    k, o = make()
+    with pytest.raises(Wrong):
+        asyncio.run(o.mac({"volume": 30}))
+    k.mac = True
+    p = do(k, o, "mac", {"volume": 30}, ["55"])
+    k.music = dict(app="Spotify", state="playing", volume=70)
+    assert asyncio.run(o.mac({"volume": 30})).steps == [("Spotify", "set sound volume to 30")]
+    o.said = "set the mac's volume to 30"
+    assert asyncio.run(o.mac({"volume": 30})).steps == [("Mac", "volume 30")]
+    assert p.steps == [("Mac", "volume 30")] and p.back == [("Mac", "volume 55")] and "it was 55" in p.says
+
+
+def test_where_a_file_is():
+    from paraglide.direct.known import Item
+    from paraglide.direct.orders import path_of
+
+    at = lambda place: path_of(Item("f1", "files", "", dict(name="a.pdf", place=place)))  # noqa: E731
+    assert at("desktop") == "Desktop/a.pdf"
+    assert at('folder "Taxes" of folder "Documents" of home') == "Documents/Taxes/a.pdf"
+    assert at('folder "Trip" of desktop') == "Desktop/Trip/a.pdf"
+
+
+def test_the_newest_of_a_full_folder_is_the_one_shown():
+    k, _ = make()
+    n = 200
+    when = {f"{i}.pdf": dt.datetime(2026, 1, 1) + dt.timedelta(days=(i * 37) % n) for i in range(n)}
+
+    async def get(app, what):
+        if "creation date" in what:
+            return [str(v) for v in when.values()]
+        return [list(when), ["Document"] * n]
+
+    async def learn():
+        k.dates = SimpleNamespace(read=lambda t: dt.datetime.fromisoformat(t))
+
+    k._get, k._learn_dates = get, learn
+    head, rows = asyncio.run(k._find_files("Downloads"))
+    newest = max(when, key=when.get)
+    assert repr(newest) in rows[0] and "of 200" in head and len(rows) < n
+
+
+def test_a_folder_made_elsewhere_is_the_one_meant():
+    k, o = make()
+    k.item("files", 'item "a.pdf" of desktop', dict(name="a.pdf", place="desktop", where="desktop", kind="Document"))
+    k.order["files"] = ["f1"]
+    asyncio.run(o.folder({"name": "Taxes", "in": "Documents"}))
+    for to in ("Taxes", "Documents/Taxes"):
+        p = asyncio.run(o.file({"id": "f1", "to": to}))
+        assert p.steps == [("Finder", 'move item "a.pdf" of desktop to folder "Taxes" of folder "Documents" of home')]
+    k.look_in = AsyncMock()
+    p = asyncio.run(o.file({"id": "f1", "to": "Pictures/Taxes"}))
+    assert p.steps[0][1] == 'make new folder at folder "Pictures" of home with properties {name:"Taxes"}'
+    assert p.steps[1][1].endswith('to folder "Taxes" of folder "Pictures" of home')
+    p.after([""] * 2)
+    b = k.item(
+        "files", 'item "b.pdf" of desktop', dict(name="b.pdf", place="desktop", where="desktop", kind="Document")
+    )
+    p = asyncio.run(o.file({"id": b.ref, "to": "Taxes", "copy": True}))  # the one made last
+    assert len(p.steps) == 1 and p.steps[0][1].endswith('to folder "Taxes" of folder "Pictures" of home')
+    p = asyncio.run(o.folder({"name": "Documents/Trip"}))
+    assert 'at folder "Documents" of home' in p.steps[0][1] and 'name:"Trip"' in p.steps[0][1]
+
+
+def test_nothing_goes_to_a_name_that_is_only_alike():
+    k, o = make()
+    k.names = ["Hana Marsh", "Jon Reed"]
+    k.put("people", "p1", dict(name="Hana Marsh", emails=["h@x.example"], phones=[]))
+    k.put("people", "p2", dict(name="Jon Reed", emails=["j@x.example"], phones=[]))
+    k._by_ear("Send Ana the plan", {"send", "ana", "the", "plan"})
+    k.order["people"] = ["c1", "c2"]
+    assert "nearest to 'Ana'" in k._say_people()[0] and "nearest" not in k._say_people()[1]
+    with pytest.raises(Wrong, match="ask if they mean Hana"):
+        asyncio.run(o.reach("c1", "emails"))
+    k._by_ear("Send John the plan", {"send", "john", "the", "plan"})
+    assert asyncio.run(o.reach("c2", "emails")) == ("j@x.example", "Jon Reed")
+    k._by_ear("Yes, Hana", {"yes", "hana"})
+    assert asyncio.run(o.reach("c1", "emails")) == ("h@x.example", "Hana Marsh")

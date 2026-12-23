@@ -1,8 +1,8 @@
 # Training the planner
 
 On Fast, Paraglide asks one small open model, Qwen3.8 27B, what to do. This folder prepares a fine-tune of it.
-Nothing has been trained yet. Balanced asks a larger model instead, which gets 358 of the 400 below right in 1.8 s
-where the small one gets 316 in 1.0 s. A trained small model is worth having only if it closes that gap.
+Nothing has been trained yet. Balanced asks a larger model instead, which got 358 of the 400 below right in 1.8 s
+where the small one got 316 in 1.0 s. A trained small model is worth having only if it closes that gap.
 
 ## The data
 
@@ -21,10 +21,13 @@ What it lacks: most of it is what the model gets right already, and the hard sui
 By itself it can teach the model to keep to the format and to drop some rules from the prompt. For better judgement it
 needs new, harder requests, tried several times each, of which the right answers are kept.
 
-The families that are kept back were looked at while the prompt was written. The verdict comes from `arena/locked.py`:
+The families that are kept back were looked at while the prompt was written. The verdict comes from `arena/sealed.py`:
 40 kinds of request that were written apart from the product. Whoever works on the product or trains the model reads
-neither that file nor its results, only the totals that `arena/run.py --locked` prints. Seeds 1 to 3 were used to test
-its graders. Seeds 100 to 104 gave the score to beat, 23 December 2026:
+neither that file nor its results, only the totals that `arena/run.py --sealed` prints. Seeds 1 to 3 were used to test
+its graders.
+
+The small model's score to beat is from the exam before that one, `arena/locked.py`, seeds 100 to 104, on 23 December
+2026. That exam has been opened since, so it no longer gives a verdict:
 
 | | Asked plainly | Reworded |
 |---|---|---|

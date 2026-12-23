@@ -51,6 +51,7 @@ public enum AppScript {
         }
         guard let (code, strings) = split(statement) else { return "unterminated quoted string" }
         if let odd = first(odd, in: code) { return "tell takes one plain statement, without '\(odd)'" }
+        if app == "Contacts", code == "save" { return nil }  // it keeps no change before that
         if let word = first(never, in: code) { return "tell never uses '\(word)': one statement, to that app only" }
         if first(#"\bopen\b"#, in: code) != nil { return "tell opens nothing: write open \"name\" or open \"https://...\"" }
         if app == "Finder" {

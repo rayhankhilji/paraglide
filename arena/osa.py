@@ -356,7 +356,18 @@ class Parser:
                 if self.take("to"):
                     to = self.place()
                 return (verb, what, to)
-        for verb in ("show", "reveal", "open", "close", "quit", "select", "switch view to", "view calendar", "mark"):
+        for verb in (
+            "show",
+            "reveal",
+            "open",
+            "close",
+            "quit",
+            "save",
+            "select",
+            "switch view to",
+            "view calendar",
+            "mark",
+        ):
             if self.take(verb):
                 if self.peek()[0] != "end" and verb not in ("quit",):
                     self.expr() if verb != "switch view to" else setattr(self, "i", len(self.t))
@@ -655,6 +666,17 @@ class Mac:
         self.played = []
         self.touched = []  # statements that changed something
         self.quit = []
+        self.system = dict(
+            volume="55",
+            mute="off",
+            dark="off",
+            battery=72,
+            free=120,
+            clipboard="",
+            opened=[],
+            locked=False,
+            apps=["Safari", "Spotify", "Notes", "Slack"],
+        )
         m = self.apps["Mail"]
         for n in ("INBOX", "Sent Messages", "Drafts", "Trash", "Junk", "Archive"):
             m.add("mailbox", Obj("mailbox", {"name": n}))
@@ -780,6 +802,30 @@ class Mac:
             )
         )
 
+    def itself(self, what, value=None):
+        """The computer itself, as desktop/main/mac.js does it."""
+        s = self.system
+        if what == "status":
+            return f"volume {s['volume']} of 100{', muted' if s['mute'] == 'on' else ''}; dark mode {s['dark']}; battery {s['battery']}%, discharging; {s['free']} GB free on the disk; open: {', '.join(s['apps'])}"
+        if what in ("volume", "mute", "dark"):
+            was, s[what] = str(s[what]), value
+            return was
+        if what == "quit":
+            if value not in s["apps"]:
+                raise ValueError(f"{value} is not open")
+            s["apps"].remove(value)
+            return ""
+        if what == "open":
+            s["opened"].append(value)
+            return ""
+        if what == "screenshot":
+            self.file("Screenshot now.png")
+            return "Screenshot now.png on the desktop"
+        if what == "lock":
+            s["locked"] = True
+            return ""
+        return s["clipboard"]
+
     def notes(self):
         return [
             n
@@ -892,6 +938,8 @@ class Mac:
             "reload calendars",
         ):
             self.touched.pop()
+            return None
+        if verb in ("save", "empty trash"):
             return None
         if verb == "quit":
             self.quit.append(self.name)
@@ -1130,6 +1178,9 @@ class Mac:
             if o["re"]:
                 o["re"].props["was replied to"] = True
             o.gone()
+            kept = {"subject": o["subject"], "content": o["content"], "sender": "me@home.example", "read status": True}
+            kept |= {"date sent": self.now, "date received": self.now}
+            self.box("Sent Messages").add("message", Obj("message", kept, {"to recipient": rec}), first=True)
         return True
 
     def do_reply(self, what, opts):

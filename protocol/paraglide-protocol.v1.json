@@ -23,7 +23,7 @@
   },
   "x-modes": ["dry-run", "background", "drive", "guide"],
   "x-default-mode": "dry-run",
-  "x-capabilities": ["ax.query", "ax.elements", "ax.elements.front", "live", "voice.out", "draw", "draw.visible", "routines", "tell", "sheets", "names"],
+  "x-capabilities": ["ax.query", "ax.elements", "ax.elements.front", "live", "voice.out", "draw", "draw.visible", "routines", "tell", "sheets", "names", "mac"],
   "x-client-errors": ["stale_target", "no_frame_mapping", "no_target_app", "off_target_window", "off_target_element", "element_disabled", "background_focus", "input_blocked", "bad_command", "draw_limit", "draw_secure_field", "draw_paused", "script_failed", "script_denied", "script_timeout"],
   "x-observed-via": ["ax-press", "ax-focus", "ax-insert", "ax-value", "ax-confirm", "pid-events", "hid-events", "dry-run", "noop", "overlay", "script"],
   "x-tell": {
@@ -77,10 +77,10 @@
         "type": {"enum": [
           "session.create", "input.text.append", "input.audio.end", "computer.command.results", "computer.input.nack",
           "task.activate", "task.dismiss", "task.finish", "confirm.reply", "client.state", "media.frame.meta",
-          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "sheet.event", "routines.set",
+          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "sheet.event", "mac.result", "routines.set",
           "session.created", "computer.label.updated", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "sheet.update", "say", "speech.names", "task.updated", "clock.report", "error",
-          "live.state", "live.transcript", "live.activity", "ax.query"
+          "live.state", "live.transcript", "live.activity", "ax.query", "mac.do"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
         "session": {"type": ["string", "null"], "maxLength": 128},
@@ -106,6 +106,8 @@
         {"if": {"properties": {"type": {"const": "answer.insert"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AnswerInsert"}}}},
         {"if": {"properties": {"type": {"const": "draw.event"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/DrawEvent"}}}},
         {"if": {"properties": {"type": {"const": "sheet.event"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/SheetEvent"}}}},
+        {"if": {"properties": {"type": {"const": "mac.result"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/MacResult"}}}},
+        {"if": {"properties": {"type": {"const": "mac.do"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/MacDo"}}}},
         {"if": {"properties": {"type": {"const": "session.created"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SessionCreated"}}}},
         {"if": {"properties": {"type": {"const": "computer.label.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LabelUpdated"}}}},
         {"if": {"properties": {"type": {"const": "computer.commands"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/Commands"}}}},
@@ -580,6 +582,24 @@
       "type": "object", "required": ["who", "active"], "additionalProperties": false,
       "properties": {"who": {"enum": ["user", "agent"]}, "active": {"type": "boolean"}, "interrupted": {"type": "boolean"}},
       "examples": [{"who": "agent", "active": false, "interrupted": true}]
+    },
+    "MacDo": {
+      "x-events": ["mac.do"], "x-direction": "brain-to-client", "x-swift": "MacDo",
+      "description": "One of a fixed list of things the desktop app does on the computer itself. Only to clients with the capability mac. value: 0 to 100 for volume, on or off for mute and dark, for open a path from the home folder, for quit the name of an app that is open.",
+      "type": "object", "required": ["query_id", "what"], "additionalProperties": false,
+      "properties": {
+        "query_id": {"type": "string"},
+        "what": {"enum": ["status", "clipboard", "volume", "mute", "dark", "lock", "screenshot", "open", "quit"]},
+        "value": {"type": "string", "maxLength": 1000}
+      },
+      "examples": [{"query_id": "mac_1", "what": "volume", "value": "30"}]
+    },
+    "MacResult": {
+      "x-events": ["mac.result"], "x-direction": "client-to-brain", "x-swift": "MacResult",
+      "description": "Whether it was done, and what there is to know: how it was before, or what was asked for.",
+      "type": "object", "required": ["query_id", "ok", "text"], "additionalProperties": false,
+      "properties": {"query_id": {"type": "string"}, "ok": {"type": "boolean"}, "text": {"type": "string", "maxLength": 4000}},
+      "examples": [{"query_id": "mac_1", "ok": true, "text": "55"}]
     },
     "AXQuery": {
       "x-events": ["ax.query"], "x-direction": "brain-to-client", "x-swift": "AXQuery",

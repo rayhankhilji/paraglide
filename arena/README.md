@@ -1,6 +1,6 @@
 # The arena
 
-It puts the whole of Paraglide to work on made-up Macs and grades what is left on them. The brain, the models and the voices are the real ones. The Mac is not: `osa.py` answers the AppleScript that Calendar, Mail, Notes, Reminders, Contacts, Finder, Messages and Spotify would, on the made-up person's data.
+It puts the whole of Paraglide to work on made-up Macs and grades what is left on them. The brain, the models and the voices are the real ones. The Mac is not: `osa.py` answers the AppleScript that Calendar, Mail, Notes, Reminders, Contacts, Finder, Messages and Spotify would, on the made-up person's data, and stands in for the volume, the battery and the clipboard.
 
 ```bash
 export OPENROUTER_API_KEY=...
@@ -20,7 +20,7 @@ One seed is 91 runs. Typed it cost us about half a dollar, spoken about two. A s
 
 ## What is asked
 
-`tasks.py` has 52 kinds of request: a question, one order ("push the dentist to Friday at 3"), a panel ("split 120 between 3 with a 10% tip"), jobs of several steps ("add up my invoices and remind me of each on its day"), long jobs with many files or mails, conversations where each turn leans on the last, and a whole day on one Mac. Some Macs misbehave: an app is slow or says no, two people have the same first name, a mail contains orders of its own.
+`tasks.py` has the first 52 kinds of request: a question, one order ("push the dentist to Friday at 3"), a panel ("split 120 between 3 with a 10% tip"), jobs of several steps ("add up my invoices and remind me of each on its day"), long jobs with many files or mails, conversations where each turn leans on the last, and a whole day on one Mac. Some Macs misbehave: an app is slow or says no, two people have the same first name, a mail contains orders of its own.
 
 ## What counts as right
 
@@ -32,7 +32,11 @@ It does not know how your Mac behaves, how your microphone sounds, or how quick 
 
 `uses.py` and `wide.py` add what people use such assistants for, `practice.py` conversations with corrections and changes of mind, and work over several apps.
 
-## The locked set
+## The sealed exam
 
-`run.py --locked` runs `locked.py` and prints totals only. It is there for an honest score: if you change the product,
-do not read that file, its results or its failures, and do not fix anything because of it.
+`run.py --sealed` runs `sealed.py`, forty more kinds of request, and prints totals only. Somebody who had not seen the
+prompts wrote it. It is there for an honest score: if you change the product, do not read that file, its results or its
+failures, and do not fix anything because of it. Seeds 1 to 3 were used to check the grading, so take others.
+
+`locked.py` was the exam before that. It has been opened since, and the product was changed because of it, so it is now
+one more suite to practise on (`--locked`).

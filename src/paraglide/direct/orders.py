@@ -19,7 +19,7 @@ from . import regular
 from .dates import said_by
 from .known import Item, Known, is_news, same_reach, stamp
 
-VERBS = ("event", "reminder", "note", "mail", "text", "file", "folder", "music", "every", "undo")
+VERBS = ("event", "reminder", "note", "mail", "text", "file", "folder", "music", "person", "mac", "every", "undo")
 _NEW_ID = re.compile(r'\bid\s+(?:"((?:[^"\\]|\\.)*)"|(\S+))')
 _ADDRESS = re.compile(r"[^@\s<>\"]+@[^@\s<>\"]+\.[^@\s<>\"]+$")
 _PHONE = re.compile(r"\+?[\d\s()./-]{6,20}$")
@@ -27,11 +27,13 @@ FIELDS = {
     "event": {"id", "title", "start", "end", "minutes", "place", "calendar", "notes", "allday", "gone", "repeat"},
     "reminder": {"id", "text", "due", "notes", "list", "done", "gone"},
     "note": {"id", "title", "text", "add", "gone"},
-    "mail": {"to", "cc", "subject", "text", "re", "id", "move", "read", "flag"},
+    "mail": {"to", "cc", "subject", "text", "re", "fwd", "id", "move", "read", "flag"},
     "text": {"to", "text"},
-    "file": {"id", "to", "name", "names", "gone"},
+    "file": {"id", "to", "copy", "name", "names", "gone"},
     "folder": {"name", "in"},
     "music": {"do", "volume", "play", "app"},
+    "person": {"id", "name", "phone", "email", "also"},
+    "mac": {"volume", "mute", "dark", "do", "quit"},
     "every": {"id", "at", "days", "day", "do", "say", "gone"},
     "undo": set(),
 }
@@ -66,6 +68,7 @@ class Plan:
     after: object = None  # (answers) -> None: what is known now
     otherwise: dict = field(default_factory=dict)  # step -> another way when it fails
     made: str = ""  # how the later steps call what the first one makes; its id takes the place of this
+    kind: str = "outgoing message"  # and what that is
 
 
 # "[Your Name]": a gap a model leaves in a letter.
@@ -133,6 +136,7 @@ def body_html(text: str) -> str:
 class Orders:
     def __init__(self, known: Known):
         self.k = known
+        known.archive = lambda: self._mailbox("archive")
 
     # ------------------------------------------------------------- helpers
     def thing(self, ref, kind) -> Item:
@@ -559,7 +563,14 @@ class Orders:
 
     # ------------------------------------------------------------- people
     async def reach(self, who, by: str) -> tuple[str, str]:
-        """(address or number, name) for whoever is meant. Never a made-up one."""
+        """(address or number, name) for whoever is meant. Never a made-up one,
+        nor somebody whose name is only a little like the one they said."""
+        at, name = await self._reach(who, by)
+        if name in self.k.guessed:
+            raise Wrong(f"nobody called {self.k.heard[name]!r} is in Contacts, only {name}: ask if they mean {name}")
+        return at, name
+
+    async def _reach(self, who, by: str) -> tuple[str, str]:
         who = str(who).strip()
         if i := self.k.items.get(who):
             if i.kind == "mail":
@@ -610,6 +621,8 @@ class Orders:
     async def mail(self, d) -> Plan:
         if "id" in d:
             return await self._sort_mail(d)
+        if d.get("fwd"):
+            return await self._forward(d)
         if not str(d.get("text") or "").strip():
             raise Wrong("a mail needs text")
         re_ = self.thing(d["re"], "mail") if d.get("re") else None
@@ -647,6 +660,24 @@ class Orders:
             ]
         steps.append(("Mail", f"send {first}"))
         return Plan(steps, f"mail sent to {', '.join(n for _, n in people)}: {subject!r}", made=first)
+
+    async def _forward(self, d) -> Plan:
+        if not d.get("to"):
+            raise Wrong("whom does it go to?")
+        i = self.thing(d["fwd"], "mail")
+        people = [await self.reach(w, "emails") for w in (d["to"] if isinstance(d["to"], list) else [d["to"]])]
+        box = i.data.get("box") or "inbox"
+        which = f"message id is {quoted(i.data['post'])}" if i.data.get("post") else f"id is {i.id}"
+        new = "(the forwarded one)"
+        steps = [("Mail", f"forward (first message of {box} whose {which}) without opening window")]
+        if text := str(d.get("text") or "").strip():
+            steps.append(("Mail", f"set content of {new} to {quoted(text)} & return & return & (content of {new})"))
+        steps += [
+            ("Mail", f"make new to recipient at end of to recipients of {new} with properties {{address:{quoted(a)}}}")
+            for a, _ in people
+        ]
+        steps.append(("Mail", f"send {new}"))
+        return Plan(steps, f"{i.ref} {i.data['subject']!r} forwarded to {', '.join(n for _, n in people)}", made=new)
 
     async def _sort_mail(self, d) -> Plan:
         items = self.things(d["id"], "mail")
@@ -729,18 +760,40 @@ class Orders:
         return Plan(steps, f"message sent to {', '.join(names)}: {str(d['text'])[:120]!r}", [], None, other)
 
     # ------------------------------------------------------------- files
+    def _within(self, inside: str) -> str:
+        """A folder as Finder names it: one of theirs that was seen, else in the home folder."""
+        if inside.lower() == "desktop":
+            return "desktop"
+        known = self.k.items.get(inside) or next(
+            (i for i in self.k.items.values() if i.kind == "files" and i.data["name"].casefold() == inside.casefold()),
+            None,
+        )
+        if inside.lower() not in HOME and known is not None and known.kind == "files":
+            return f"folder {quoted(known.data['name'])} of {known.data['place']}"
+        place = "home"
+        for n in inside.split("/"):
+            place = f"folder {quoted(n.capitalize() if n.lower() in HOME else n)} of {place}"
+        return place
+
     async def folder(self, d) -> Plan:
         name = str(d.get("name") or "").strip()
+        inside = str(d.get("in") or "").strip()
+        if not inside and "/" in name:
+            inside, _, name = name.strip("/").rpartition("/")
+        inside = inside or "desktop"
         if not name or re.search(r"[:/]", name):
             raise Wrong("a folder needs a name without : and /")
+        place = self._within(inside)
         i = self.k.item(
-            "files", f"item {quoted(name)} of desktop", dict(name=name, place="desktop", where="desktop", kind="Folder")
+            "files",
+            f"item {quoted(name)} of {place}",
+            dict(name=name, place=place, where=inside, kind="Folder", moved=place != "desktop"),
         )
         return Plan(
-            [("Finder", f"make new folder at desktop with properties {{name:{quoted(name)}}}")],
-            f"{i.ref} folder {name!r} made",
-            [("Finder", f"delete folder {quoted(name)} of desktop")],
-            lambda _: self.k.put("files", i.id, i.data),
+            [("Finder", f"make new folder at {place} with properties {{name:{quoted(name)}}}")],
+            f"{i.ref} folder {name!r} made in {inside}",
+            [("Finder", f"delete folder {quoted(name)} of {place}")],
+            lambda _: self.k.put("files", i.id, i.data) if place == "desktop" else None,
         )
 
     async def file(self, d) -> Plan:
@@ -784,23 +837,52 @@ class Orders:
             raise Wrong("nothing to do was given: to, name, names or gone")
         to = str(d["to"]).strip()
         f = self.k.items.get(to)
+        inside = ""
+        if f is None and "/" in to:  # "Documents/Taxes"
+            inside, _, to = to.strip("/").rpartition("/")
+            if inside.lower() == "desktop":
+                inside = ""
         name = f.data["name"] if f and f.kind == "files" else to
         steps = []
-        there = f or next((i for i in self.k.have("files") if i.data["name"].casefold() == name.casefold()), None)
+        # On the desktop, or one that was made or seen elsewhere, the latest first.
+        seen = [*self.k.have("files"), *(i for i in reversed([*self.k.items.values()]) if i.kind == "files")]
+        at = ""
+        if inside:
+            at = self._within(inside)
+            if all(i.data["place"] != at for i in seen):
+                await self.k.look_in(inside)
+                seen = [i for i in self.k.items.values() if i.kind == "files"]
+            seen = [i for i in seen if i.data["place"] == at]
+        there = f or next((i for i in seen if i.data["name"].casefold() == name.casefold()), None)
         if there is not None:
             name = there.data["name"]
+        elif inside:
+            steps.append(("Finder", f"make new folder at {at} with properties {{name:{quoted(name)}}}"))
         elif name.lower() == "desktop":
             target = "desktop"
-        elif name.lower() in ("documents", "downloads", "pictures", "movies", "music"):
+        elif name.lower() in HOME:
             target = f"folder {quoted(name.capitalize())} of home"
         else:
             steps.append(("Finder", f"make new folder at desktop with properties {{name:{quoted(name)}}}"))
         if there is not None or steps:
-            target = f"folder {quoted(name)} of {there.data['place'] if there else 'desktop'}"
+            target = f"folder {quoted(name)} of {there.data['place'] if there else at or 'desktop'}"
+        made = dict(name=name, place=at, where=inside, kind="Folder", moved=True) if steps and at else None
+
+        def new_folder():
+            if made:  # what is on the desktop is read again by itself
+                self.k.item("files", f"item {quoted(name)} of {at}", made)
+
         items = [i for i in items if i.data["place"] != target]
         if not items:
             raise Wrong(f"already in {name}")
         what = items[0].id if len(items) == 1 else "{" + ", ".join(i.id for i in items) + "}"
+        if d.get("copy") is True:
+            return Plan(
+                [*steps, ("Finder", f"duplicate {what} to {target}")],
+                f"{len(items)} copied to {name}: {', '.join(i.data['name'] for i in items[:4])}",
+                [("Finder", f"delete item {quoted(i.data['name'])} of {target}") for i in items],
+                lambda _: [new_folder(), self.k.read_at.pop("files", None)],
+            )
         steps.append(("Finder", f"move {what} to {target}"))
         was = [(i, i.id, i.data) for i in items]
         back = [
@@ -812,6 +894,7 @@ class Orders:
         ]
 
         def after(_):
+            new_folder()
             for i in items:
                 self.k.drop(i.ref)
                 i.id = f"item {quoted(i.data['name'])} of {target}"
@@ -922,6 +1005,139 @@ class Orders:
         p = Plan(steps, f"{app}: {', '.join(says)}", back, after)
         p.gone = after
         return p
+
+    # ------------------------------------------------------------- contacts
+    async def person(self, d) -> Plan:
+        given = [(k, str(d[f]).strip()) for k, f in (("phone", "phone"), ("email", "email")) if d.get(f)]
+        make = lambda k, v, who: (  # noqa: E731
+            "Contacts",
+            f'make new {k} at end of {k}s of {who} with properties {{label:"{"mobile" if k == "phone" else "home"}", value:{quoted(v)}}}',
+        )
+        save = ("Contacts", "save")
+        name = " ".join(str(d.get("name") or "").split())
+        if "id" not in d:
+            if not name:
+                raise Wrong("a new contact needs a name")
+            if old := [i for i in await self.k.person(name) if i.data["name"].casefold() == name.casefold()]:
+                raise Wrong(f'{old[0].ref} is {old[0].data["name"]} already: change that one, with "id"')
+            first, _, last = name.partition(" ")
+            who = f"(first person whose name is {quoted(name)})"
+            props = f"first name:{quoted(first)}" + (f", last name:{quoted(last)}" if last else "")
+            p = Plan(
+                [
+                    ("Contacts", f"make new person with properties {{{props}}}"),
+                    *(make(k, v, who) for k, v in given),
+                    save,
+                ],
+                made=who,
+                kind="person",
+            )
+
+            def after(answers):
+                data = {"name": name} | {f"{k}s": [v for g, v in given if g == k] for k in ("phone", "email")}
+                i = self.k.put("people", new_id(answers[0]), data)
+                self.k.names = [*(self.k.names or []), name]
+                p.says = f"{i.ref} is new in Contacts: {name}" + "".join(f", {v}" for _, v in given)
+                p.back = [("Contacts", f"delete (first person whose id is {quoted(i.id)})"), save]
+
+                def gone(_):
+                    self.k.drop(i.ref)
+                    self.k.names = [n for n in self.k.names if n != name]
+
+                p.gone = gone
+
+            p.after = after
+            return p
+        i = self.thing(d["id"], "people")
+        who, was = f"(first person whose id is {quoted(i.id)})", dict(i.data)
+        steps, back, says, now = [], [], [], dict(i.data)
+        if name and name != was["name"]:
+            for part, new, old in zip(("first name", "last name"), _halves(name), _halves(was["name"])):
+                if new != old:
+                    steps.append(("Contacts", f"set {part} of {who} to {quoted(new)}"))
+                    back.append(("Contacts", f"set {part} of {who} to {quoted(old)}"))
+            now["name"] = name
+            says.append(f"now called {name}")
+        for k, v in given:
+            have = was[f"{k}s"]
+            if have and d.get("also") is not True:
+                steps.append(("Contacts", f"set value of first {k} of {who} to {quoted(v)}"))
+                back.append(("Contacts", f"set value of first {k} of {who} to {quoted(have[0])}"))
+                now[f"{k}s"] = [v, *have[1:]]
+                says.append(f"{k} {v} (it was {have[0]})")
+            else:
+                steps.append(make(k, v, who))
+                back.append(("Contacts", f"delete (last {k} of {who})"))
+                now[f"{k}s"] = [*have, v]
+                says.append(f"{k} {v} added")
+        if not steps:
+            raise Wrong("nothing to change was given: name, phone or email")
+        p = Plan([*steps, save], f"{i.ref} {was['name']}: {', '.join(says)}", [*back, save])
+
+        def known(data):
+            i.data = data
+            self.k.names = [data["name"] if n in (was["name"], name) else n for n in self.k.names or []]
+
+        p.after, p.gone = lambda _: known(now), lambda _: known(was)
+        return p
+
+    # ------------------------------------------------------------- the computer itself (desktop/main/mac.js)
+    async def mac(self, d) -> Plan:
+        if not self.k.mac:
+            raise Wrong("only the desktop app can do that: write screen")
+        if d.get("do"):
+            what = str(d["do"]).strip().lower()
+            if what == "empty bin":
+                return Plan([("Finder", "empty trash")], "the bin was emptied")
+            if what not in ("lock", "screenshot"):
+                raise Wrong("do is lock, screenshot or empty bin")
+            p = Plan([("Mac", what)])
+            p.after = lambda a: setattr(
+                p,
+                "says",
+                {"lock": "the screen is off, and locked if the Mac asks for its password then"}.get(what)
+                or f"screenshot saved: {a[0]}",
+            )
+            return p
+        if d.get("quit"):
+            names = [str(n) for n in (d["quit"] if isinstance(d["quit"], list) else [d["quit"]])]
+            return Plan([("Mac", f"quit {n}") for n in names], f"closed: {', '.join(names)}")
+        if "volume" in d:
+            if (self.k.music or {}).get("state") == "playing" and not _ITSELF.search(self.said):
+                return await self.music({"volume": d["volume"]})
+            try:
+                what, v = "volume", str(max(0, min(100, int(float(d["volume"])))))
+            except (TypeError, ValueError):
+                raise Wrong("volume is a number from 0 to 100") from None
+        else:
+            what = "mute" if "mute" in d else "dark"
+            v = "on" if d[what] is True else "off"
+        name = {"volume": "the Mac's volume", "mute": "the Mac's sound off", "dark": "dark mode"}[what]
+        p = Plan([("Mac", f"{what} {v}")])
+
+        def after(answers):
+            p.says = f"{name}: {v}" + (f" (it was {answers[0]})" if answers[0] else "")
+            p.back = [("Mac", f"{what} {answers[0]}")] if answers[0] else []
+
+        p.after = after
+        return p
+
+
+_ITSELF = re.compile(r"\b(?:mac|macbook|computer|laptop|system|machine)(?:['’]s)?\b", re.I)
+HOME = ("documents", "downloads", "pictures", "movies", "music")
+
+
+def _halves(name: str) -> tuple[str, str]:
+    first, _, last = name.partition(" ")
+    return first, last
+
+
+def path_of(i: Item) -> str:
+    """Where a file is, from the home folder on."""
+    names = re.findall(r'folder "((?:[^"\\]|\\.)*)"', i.data["place"])[::-1]
+    names = [re.sub(r"\\(.)", r"\1", n) for n in names]
+    top = [] if i.data["place"].endswith("of home") else ["Desktop"]
+    return "/".join([*top, *names, i.data["name"]])
 
 
 def new_id(answer: str) -> str:

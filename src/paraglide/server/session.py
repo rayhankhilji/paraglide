@@ -489,6 +489,14 @@ class Session:
         finally:
             self.pending.pop(key, None)
 
+    async def mac(self, what: str, value: str = "") -> str:
+        """The desktop app does this on the computer itself (desktop/main/mac.js). What it says; raises LookupError."""
+        key = f"mac_{uuid.uuid4().hex}"
+        reply = await self.request(key, "mac.do", 12.0, query_id=key, what=what, value=value)
+        if not isinstance(reply, dict) or reply.get("ok") is not True:
+            raise LookupError(str((reply or {}).get("text") or "no answer from the desktop app")[:300])
+        return str(reply.get("text") or "")[:4000]
+
     def resolve(self, key, value):
         future = self.pending.get(key)
         if future and not future.done():
@@ -966,7 +974,7 @@ class Session:
                     await self.live_start(d.get("provider"), speak=d.get("speak") is True)
             case "live.stop":
                 await self.live_stop()
-            case "ax.result":
+            case "ax.result" | "mac.result":
                 self.resolve(d["query_id"], d)
             case "ax.elements":
                 if not self.reads_elements:

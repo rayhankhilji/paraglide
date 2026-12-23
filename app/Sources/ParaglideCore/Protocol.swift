@@ -27,6 +27,8 @@ public enum EventType {
     public static let drawEvent = "draw.event"
     /// The user's hand on a panel. The desktop app sends it; this client has no panels.
     public static let sheetEvent = "sheet.event"
+    /// What the desktop app did on the computer. It does that itself; this client does not.
+    public static let macResult = "mac.result"
     // brain -> client
     public static let liveState = "live.state"
     public static let liveTranscript = "live.transcript"
@@ -41,6 +43,7 @@ public enum EventType {
     public static let inkDraw = "ink.draw"
     public static let sheetUpdate = "sheet.update"
     public static let speechNames = "speech.names"
+    public static let macDo = "mac.do"
     public static let say = "say"
     public static let taskUpdated = "task.updated"
     public static let clockReport = "clock.report"
@@ -622,6 +625,18 @@ public struct InkDraw: Codable, Equatable, Sendable {
 
 public struct SayEvent: Codable, Equatable, Sendable { public var text: String }
 public struct SpeechNames: Codable, Equatable, Sendable { public var names: [String] }
+
+public struct MacDo: Codable, Equatable, Sendable {
+    public var query_id: String
+    public var what: String
+    public var value: String?
+}
+
+public struct MacResult: Codable, Equatable, Sendable {
+    public var query_id: String
+    public var ok: Bool
+    public var text: String
+}
 
 public struct RoutineStep: Codable, Equatable, Sendable {
     public var action: String

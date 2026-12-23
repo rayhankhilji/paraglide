@@ -53,7 +53,7 @@ from ui import Ui  # noqa: E402
 
 TOKEN = "t" * 40
 W, H = 1280, 800
-KEYS = ["sheets", "names", "tell", "ax.query", "ax.elements", "ax.elements.front", "draw"]
+KEYS = ["sheets", "names", "mac", "tell", "ax.query", "ax.elements", "ax.elements.front", "draw"]
 
 
 def picture():
@@ -244,6 +244,13 @@ class Session:
             elif k == "confirm.request":
                 self.log.append((self.at(), "CONFIRM", d.get("summary", "")))
                 await self.send("confirm.reply", confirm_id=d["confirm_id"], approved=True)
+            elif k == "mac.do":
+                try:
+                    ok, text = True, self.w.mac.itself(d["what"], d.get("value"))
+                except ValueError as e:
+                    ok, text = False, str(e)
+                self.log.append((self.at(), f"mac {d['what']} {d.get('value') or ''}".strip(), text))
+                await self.send("mac.result", query_id=d["query_id"], ok=ok, text=text)
             elif k == "ax.query":
                 await self.send("ax.result", query_id=d["query_id"], elements=[])
             elif k == "task.updated":
@@ -360,7 +367,7 @@ class Session:
                     cut = todo.pop(0) if todo and isinstance(todo[0], tuple) and todo[0][0] == "cut" else None
                     r = await self.step(s, cut)
                     steps.append(r)
-                    if r["end"] not in ("done", "pressed"):
+                    if r["end"] not in ("done", "pressed", *(["asked"] if self.task.pace else [])):
                         why = f"ended with {r['end']}: {str(r.get('note') or (self.ui.said[-1][1] if self.ui.said else ''))[:140]}"
                     if callable(todo[0] if todo else None):
                         check = todo.pop(0)

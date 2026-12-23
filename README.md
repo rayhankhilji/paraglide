@@ -18,15 +18,18 @@ Paraglide is the part of EcoGPT that uses your computer. Press **⌃Space** and 
 - "Play something funny on Spotify." It plays, with the controls in front of you.
 - "Put dentist on Thursday at 3."
 - "Every weekday at 8, read me my day." It does so by itself while EcoGPT is open. "Make it quarter past" and "stop doing that" work too.
-- "Where do I turn on dark mode?" It points at the switch.
+- "When was I last at the dentist?" It searches your calendar, mail, sent mail, reminders and folders as far back as they go.
+- "Put my last download in a new folder called Taxes in Documents."
+- "Turn on dark mode", "how's my battery?", "quit everything except Safari", "lock the screen".
+- "Where do I turn on Low Power Mode?" It points at the switch.
 
 Then keep going: "make it shorter", "drop the invoice one", "now the other one". Buttons and sliders on a panel work at once, without asking the model again.
 
-The bar opens listening. Start typing instead and it becomes a text box. What you say is answered aloud; what you type is answered silently. For hands-free, press **⌃⇧Space** and talk. It leaves alone what you say to other people, waits when you stop in the middle of a sentence, and goes quiet when you talk over it. While you are still talking it sends and deletes nothing. Say "goodbye" when you're finished.
+The bar opens listening. Start typing instead and it becomes a text box. What you say is answered aloud; what you type is answered silently. For hands-free, press **⌃⇧Space** and talk. It leaves alone what you say to other people, waits when you stop in the middle of a sentence, and goes quiet when you talk over it. While you are still talking it sends and deletes nothing. If you name somebody who is not in your contacts and somebody else only sounds like them, it asks before anything goes out. Say "goodbye" when you're finished.
 
 ## How it gets things done
 
-Spotify, Music, Notes, Reminders, Calendar, Mail, Messages, Finder, Safari, Chrome and a few others take orders directly, so Paraglide tells them what to do instead of clicking through their windows. macOS asks you once for each app. Everything else it does by looking at the screen and using the mouse and keyboard, as you would.
+Spotify, Music, Notes, Reminders, Calendar, Mail, Messages, Contacts, Finder, Safari, Chrome and a few others take orders directly, so Paraglide tells them what to do instead of clicking through their windows. macOS asks you once for each app. Everything else it does by looking at the screen and using the mouse and keyboard, as you would.
 
 <img src="docs/media/calendar.gif" alt="Paraglide filling in a new calendar event from one request" width="100%">
 
@@ -64,7 +67,7 @@ make ecogpt    # build, sign, install and open EcoGPT.app
 
 ## Where your data goes
 
-From when you begin to ask until the task ends, the company whose key you use receives your request, a picture of the screen, the names of the buttons and fields on it, and what an app answers when Paraglide asks it something. Looking something up on the web needs an OpenRouter key and sends the question there. There is no telemetry. Values in password fields are never read.
+From when you begin to ask until the task ends, the company whose key you use receives your request, a picture of the screen, the names of the buttons and fields on it, and what an app answers when Paraglide asks it something. What you copied is only read when you speak of it, and never when a password manager put it there. Looking something up on the web needs an OpenRouter key and sends the question there. There is no telemetry. Values in password fields are never read.
 
 **With an OpenRouter key**, two more things go there. Several companies share the work: Claude plans your requests, run by Google or Anthropic, and in hands-free a small model (Qwen, run by Cerebras) helps to tell whether you were talking to Paraglide. On Fast, that small model plans too. And while Paraglide listens, the sound from your microphone goes to a speech service (AssemblyAI or Cohere), with the names in your contacts so that it spells them right; what Paraglide says is spoken by ElevenLabs. In hands-free it listens the whole time, so that is everything said in the room. To keep your voice on your Mac, choose **On this Mac** under Settings > Hearing and speaking. With an OpenAI key, speech goes to OpenAI. With an Anthropic key, it stays on your Mac.
 

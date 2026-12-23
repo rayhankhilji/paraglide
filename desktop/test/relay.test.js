@@ -90,3 +90,36 @@ test("while the user types to Paraglide its keys wait, and a stop drops them", a
   assert.deepEqual(results.map((r) => [r.cmd_id, r.ok, r.error]), [["d", false, "stale_target"]]);
   assert.deepEqual(await settled(), [], "what it was going to do before is not done after");
 });
+
+test("what is done on the computer itself is done here, and the client never hears of it", async (t) => {
+  const brainEnd = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+  await once(brainEnd, "listening");
+  const mac = async (what, value) => {
+    if (what !== "volume") throw new Error("not possible");
+    return `was 55, now ${value}`;
+  };
+  const relay = new Relay({ brainUrl: `ws://127.0.0.1:${brainEnd.address().port}/`, draws: true, mac });
+  const client = new WebSocket(await relay.listen());
+  t.after(() => (relay.close(), client.terminate(), brainEnd.clients.forEach((c) => c.terminate()), brainEnd.close()));
+  const [brain] = await once(brainEnd, "connection");
+  const brainGot = [];
+  const clientGot = [];
+  brain.on("message", (raw) => brainGot.push(JSON.parse(raw)));
+  client.on("message", (raw) => clientGot.push(JSON.parse(raw).type));
+  if (client.readyState !== WebSocket.OPEN) await once(client, "open");
+  const until = async (ok) => { while (!ok()) await new Promise((r) => setTimeout(r, 2)); };
+
+  client.send(JSON.stringify({ type: "session.create", data: { capabilities: ["tell"] } }));
+  await until(() => brainGot.length);
+  assert.ok(brainGot[0].data.capabilities.includes("mac"));
+
+  brain.send(JSON.stringify({ type: "session.created", data: {} }));
+  brain.send(JSON.stringify({ type: "mac.do", data: { query_id: "1", what: "volume", value: "30" } }));
+  brain.send(JSON.stringify({ type: "mac.do", data: { query_id: "2", what: "lock" } }));
+  await until(() => brainGot.filter((m) => m.type === "mac.result").length === 2);
+  assert.deepEqual(brainGot.filter((m) => m.type === "mac.result").map((m) => m.data).sort((a, b) => a.query_id - b.query_id), [
+    { query_id: "1", ok: true, text: "was 55, now 30" },
+    { query_id: "2", ok: false, text: "not possible" },
+  ]);
+  assert.ok(!clientGot.includes("mac.do"));
+});

@@ -25,6 +25,7 @@ class Task:
     faults: dict = field(default_factory=dict)  # app -> [error for the first call, ...]
     answers: str = ""  # what the user says if asked back; "" = being asked back is a failure
     find: dict = field(default_factory=dict)
+    pace: bool = False  # the user sets it: "tell me when you've done that" is a good end
 
 
 def family(group, weight=1):

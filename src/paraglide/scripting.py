@@ -104,6 +104,8 @@ def problem(app: str, statement: str) -> str | None:
     code, strings = parts
     if m := _ODD.search(code):
         return f"tell takes one plain statement, without {m[0]!r}"
+    if app == "Contacts" and code == "save":
+        return None  # it keeps no change before that
     if m := _NEVER.search(code):
         return f"tell never uses {m[0]!r}: one statement, to that app only"
     if _OPENS.search(code):

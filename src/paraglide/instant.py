@@ -136,6 +136,14 @@ _BROWSER_FAMILY = re.compile(
 )
 
 
+# One of their files or things: no app is called that.
+_A_FILE = re.compile(
+    r"\b(?:files?|documents?|spreadsheets?|sheet|presentations?|slides|pdf|pictures?|photo|screenshots?|invoice|draft|"
+    r"note|list|mail from|download)\b|\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|png|jpe?g|pages|numbers|key)$",
+    re.I,
+)
+
+
 def is_browser(app: str | None) -> bool:
     """True when `app` (a reported or target app name) is a known web browser."""
     if not isinstance(app, str):
@@ -285,6 +293,7 @@ def match(
             or not _OPEN_NAME.match(name)
             or _ARTICLE.match(name)
             or _TASKY.search(name)
+            or _A_FILE.search(name)
             or name.lower() in {"tab", "window", "it", "this", "that", "up", "a new tab", "new tab"}
         ):
             return None

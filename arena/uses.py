@@ -436,6 +436,7 @@ def walk_through(w):
             say(w, "Next", "Yep, got it. Next one?"),
         ],
         step,
+        pace=True,
     )
 
 
@@ -1332,3 +1333,138 @@ def marathon(w):
         undoable = was if k in ("new", "move", "drop", "job", "it") and was[:2] != snap()[:2] else None
         turn(text, also)
     return Task(steps[:-1], steps[-1], ("events", "events+", "reminders", "notes"), limit=40)
+
+
+# ------------------------------------------------------------ the computer, and what is not on the first page
+@family("mac")
+def quick_ones(w):
+    """What people ask a computer for all day long."""
+    w.usual()
+    s = w.mac.system
+    s["clipboard"] = "Table for four at the Brass Lantern, Friday 19:30"
+    s["battery"] = n = w.rng.randint(11, 97)
+    loud = w.rng.choice([20, 30, 40])
+    steps = [
+        say(w, "Turn on dark mode", "It's too bright, switch to dark mode"),
+        lambda u: None if s["dark"] == "on" else "still light",
+        say(w, f"Set the Mac's volume to {loud}", f"Computer volume {loud} please"),
+        lambda u: None if s["volume"] == str(loud) else f"volume {s['volume']}",
+        say(w, "How's my battery?", "How much charge is left?"),
+        lambda u: None if str(n) in u.heard() else f"heard {u.heard()[:120]!r}",
+        say(w, "Put what I just copied in a note", "Make a note out of what's on the clipboard"),
+        lambda u: None if len(w.new_notes()) == 1 and has(low(str(w.new_notes()[0]["body"])), ["brass lantern"]) else "no such note",
+        say(w, "Quit Slack", "Close Slack for me"),
+        lambda u: None if "Slack" not in s["apps"] and len(s["apps"]) == 3 else f"open: {s['apps']}",
+        say(w, "Actually, make it light again", "Dark mode off again please"),
+    ]  # fmt: skip
+    return Task(steps, lambda u: None if s["dark"] == "off" else "still dark", ("notes",))
+
+
+@family("mac")
+def far_back(w):
+    """Months ago, in sent mail, in the archive."""
+    from osa import Obj
+
+    w.usual()
+    p, q = w.people[2], w.people[5]
+    ago = w.rng.randint(70, 150)
+    day = w.day(-ago, 9, 30)
+    w.mac.event("Work", "Dentist", day, day + dt.timedelta(minutes=30))
+    sent = dict(
+        subject="The boat", content="You can have the boat for £850, it needs a new sail.", sender="me@home.example"
+    )
+    sent |= {
+        "date sent": w.now - dt.timedelta(days=6),
+        "date received": w.now - dt.timedelta(days=6),
+        "read status": True,
+    }
+    to = Obj("to recipient", {"address": p["email"], "name": p["name"]})
+    w.mac.box("Sent Messages").add("message", Obj("message", sent, {"to recipient": [to]}))
+    w.mac.mail(
+        f"{q['name']} <{q['email']}>",
+        "Boiler",
+        "The boiler man comes on the 9th between 8 and 12.",
+        w.now - dt.timedelta(days=40),
+        read=True,
+    )
+    m = next(m for m in w.mac.box("INBOX").kids["message"] if m["subject"] == "Boiler")
+    m.gone()
+    w.mac.box("Archive").add("message", m)
+    steps = [
+        say(w, "When was I last at the dentist?", "How long ago was my last dentist appointment?"),
+        lambda u: None if has(low(u.heard()), [low(f"{day:%B}"), "months", "weeks"]) else f"heard {u.heard()[:140]!r}",
+        say(w, f"What price did I tell {p['first']} for the boat?", f"How much did I ask {p['first']} for the boat in my mail?"),
+        lambda u: None if "850" in u.heard() else f"heard {u.heard()[:140]!r}",
+        say(w, "And there was a mail about the boiler a while ago, when does the man come?", "Find that old mail about the boiler. Which day is he coming?"),
+    ]  # fmt: skip
+    return Task(
+        steps, lambda u: None if re.search(r"\b(9th|9|ninth)\b", low(u.heard())) else f"heard {u.heard()[:140]!r}"
+    )
+
+
+@family("mac")
+def address_book(w):
+    """A new contact, another number for a known one, a mail passed on."""
+    w.usual()
+    p = w.people[3]
+    mails = lambda name: [  # noqa: E731
+        x for x in w.mac.apps["Contacts"].kids["person"] if x["name"] == name
+    ]
+    phones = lambda x: [re.sub(r"\D", "", str(k["value"]))[-10:] for k in x.kids.get("phone", [])]  # noqa: E731
+    newest = w.mac.box("INBOX").kids["message"][0]
+
+    def fresh(u):
+        got = mails("Marta Silva")
+        return None if len(got) == 1 and "7700900321" in phones(got[0]) else f"{len(got)} called Marta Silva"
+
+    def changed(u):
+        got = phones(mails(p["name"])[0])
+        return None if "7700900777" in got else f"numbers {got}"
+
+    def passed(u):
+        sent = w.mac.sent
+        ok = len(sent) == 1 and sent[0]["to"] == [p["email"]] and newest["content"][:40] in sent[0]["content"]
+        return None if ok else f"sent {sent}"
+
+    steps = [
+        say(w, "Save Marta Silva in my contacts, 07700 900321", "New contact: Marta Silva, her number is 07700 900321"),
+        fresh,
+        say(
+            w, f"{p['first']} has a new number, it's 07700 900777 now", f"Change {p['first']}'s number to 07700 900777"
+        ),
+        changed,
+        say(
+            w,
+            f"Forward the newest mail in my inbox to {p['first']}",
+            f"Pass the latest mail I got on to {p['first']}, just send it",
+        ),
+    ]
+    return Task(steps, passed, ("send",))
+
+
+@family("mac")
+def folders(w):
+    """Beyond the desktop."""
+    w.usual()
+    docs, down = (next(x for x in w.mac.home.kids["folder"] if x["name"] == n) for n in ("Documents", "Downloads"))
+    old = w.mac.file("tax letter 2024.pdf", down)
+    old.props["creation date"] = w.now - dt.timedelta(days=200)
+    new = w.mac.file("tax letter 2026.pdf", down)
+    here = w.mac.file("mileage.xlsx")
+
+    def inside(name):
+        f = next((x for x in docs.kids.get("folder", []) if x["name"].lower() == name.lower()), None)
+        return f and sorted(x["name"] for x in f.kids.get("file", []))
+
+    steps = [
+        say(w, "What did I download last?", "What's the newest thing in my downloads?"),
+        lambda u: None if "2026" in u.heard() else f"heard {u.heard()[:120]!r}",
+        say(w, "Make a folder Taxes in Documents and put it in there", "Put it into a new folder called Taxes in my documents"),
+        lambda u: None if inside("Taxes") == [new["name"]] else f"Taxes has {inside('Taxes')}",
+        say(w, "Copy my mileage sheet in there too, but leave it on the desktop", "The mileage file from the desktop should be in there as well, as a copy"),
+        lambda u: None if inside("Taxes") == ["mileage.xlsx", new["name"]] and here.parent is w.mac.desktop else f"Taxes has {inside('Taxes')}",
+        say(w, "And open the mileage one", "Now open the mileage sheet"),
+    ]  # fmt: skip
+    return Task(
+        steps, lambda u: None if any("mileage" in x for x in w.mac.system["opened"]) else "not opened", ("files",)
+    )

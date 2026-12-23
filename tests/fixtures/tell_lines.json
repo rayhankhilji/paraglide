@@ -12,7 +12,8 @@
   "tell \"Google Chrome\" to set active tab index of front window to 2",
   "tell \"Finder\" to make new folder at desktop with properties {name:\"Trip\"}",
   "tell \"Finder\" to get name of every file of folder \"Invoices\" of home",
-  "tell \"Mail\" to get subject of messages 1 thru 5 of inbox"
+  "tell \"Mail\" to get subject of messages 1 thru 5 of inbox",
+  "tell \"Contacts\" to save"
  ],
  "refused": [
   "tell \"Terminal\" to do script \"ls\"",
@@ -30,6 +31,8 @@
   "tell \"Notes\" to pause (* x *)",
   "tell \"Spotify\" to play track \"abc",
   "tell \"Notes\" to save note 1 in \"x\"",
+  "tell \"Notes\" to save",
+  "tell \"Contacts\" to save person 1 in \"x\"",
   "tell \"Notes\" to read POSIX file \"/etc/passwd\"",
   "tell \"TextEdit\" to open \"/etc/passwd\"",
   "tell \"TextEdit\" to make new document at file \"x\"",
