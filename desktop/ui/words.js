@@ -24,12 +24,27 @@ const OPEN_END = /(?:^|\s)(?:and|or|but|then|to|the|a|my|your|because|if|um+|uh+
  * "log in", "turn it on" and "what is this for" are whole. */
 export const unfinished = (text) => OPEN_END.test(text.trim());
 
-/** The microphone picked up Paraglide's own voice. */
-export function isEcho(heard, spoken) {
+/** How much of these words was spoken there one after the other, 0 to 1. */
+export function repeats(heard, spoken) {
   const words = say(heard).split(" ").filter(Boolean);
-  const own = new Set(say(spoken).split(" "));
-  return words.filter((w) => own.has(w)).length >= words.length * 0.6;
+  const own = say(spoken).split(" ").filter(Boolean);
+  let most = 0;
+  for (let at = 0; at < own.length; at++) {
+    let hits = 0;
+    let next = at;
+    for (const w of words) {
+      // A word may have been misheard or lost in between.
+      const found = own.slice(next, next + 2).indexOf(w);
+      if (found >= 0) hits++, (next += found + 1);
+    }
+    most = Math.max(most, hits);
+  }
+  return words.length ? most / words.length : 0;
 }
+
+/** The microphone picked up Paraglide's own voice. In its order: "the dentist,
+ * not the florist" takes up its words and is the user putting it right. */
+export const isEcho = (heard, spoken) => !say(heard) || repeats(heard, spoken) > 0.75;
 
 const QUIET = new Set(["say", "done", "note", "task", "ink"]);
 const verbOf = (line) => line.trim().split(/\s/, 1)[0].toLowerCase();

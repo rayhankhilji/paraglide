@@ -155,3 +155,66 @@ def test_a_letter_with_a_gap_in_it_does_not_go_out():
     with pytest.raises(Wrong, match="still to be filled in"):
         parse('mail {"to":"c1","subject":"Hi","text":"Hi Ana, see you there.\\n[Your Name]"}')
     assert parse('text {"to":"Ana","text":"See you [maybe] at 5"}')
+
+
+def test_a_mail_put_away_comes_back_when_they_ask():
+    k, o = make()
+
+    async def boxes(*_):
+        return [["iCloud"], [["INBOX", "Archive"]]]
+
+    k._get = boxes
+    for n in (7, 8):
+        mail = dict(sender="Taxi", address="a@t.example", subject=f"Points {n}", at=DAY, read=True)
+        k.put("mail", n, mail)
+    do(k, o, "mail", {"id": ["m1", "m2"], "move": "archive"})
+    assert not k.have("mail") and "m1 from Taxi 'Points 7'" in "\n".join(k._say_mail())
+    p = do(k, o, "mail", {"id": "m2", "move": "inbox"})
+    archive = 'mailbox "Archive" of account "iCloud"'
+    assert p.steps == [("Mail", f"move (every message of {archive} whose id is 8) to inbox")]
+    assert "m2 from" not in "\n".join(k._say_mail())
+
+
+def test_a_note_written_again_says_what_it_said():
+    k, o = make()
+    k.put("notes", "n-1", dict(title="Party", text="Party\nChairs: 24\nPlates: 65"))
+    p = do(k, o, "note", {"id": "n1", "text": "Chairs: 30\nPlates: 65"})
+    assert p.says == "n1 rewritten: note 'Party' (it said before: Chairs: 24)"
+
+
+def test_what_is_done_at_set_times_is_written_changed_and_taken_back(tmp_path):
+    from paraglide.direct import regular
+
+    k, o = make()
+    with pytest.raises(Wrong):  # no app here that has a clock
+        asyncio.run(o.every({"at": "08:00", "days": "weekdays", "do": "Read me my day"}))
+    k.regular = str(tmp_path / "regular.json")
+
+    def run(d):
+        p = asyncio.run(o.every(d))
+        p.after([])
+        k.turn += 1
+        k.undo.append((p.says, p.back, p.gone, k.turn))
+        return p
+
+    run({"at": "8:00", "days": "weekdays", "do": "Read me my day"})
+    run({"at": "19:00", "days": ["Thursday"], "say": "Bins out"})
+    assert [regular.told(r) for r in regular.load(k.regular)] == [
+        "weekdays at 08:00: Read me my day",
+        "thu at 19:00: say 'Bins out'",
+    ]
+    assert "s2 thu at 19:00" in k.describe({"calendar"})
+    run({"id": "s1", "at": "07:15"})
+    run({"id": "s2", "gone": True})
+    assert [r["at"] for r in regular.load(k.regular)] == ["07:15"]
+    o.undo().after([])
+    assert [r["id"] for r in regular.load(k.regular)] == ["s1", "s2"]
+    for bad in ({"at": "25:00", "days": "daily", "do": "x"}, {"at": "08:00", "do": "x"}, {"id": "s9", "gone": True}):
+        with pytest.raises(Wrong):
+            asyncio.run(o.every(bad))
+
+
+def test_a_series_in_the_calendar():
+    _, o = make()
+    p = asyncio.run(o.event({"title": "Yoga", "start": "2026-12-29 18:00", "repeat": "weekly"}))
+    assert 'recurrence:"FREQ=WEEKLY"' in p.steps[0][1]

@@ -9,11 +9,12 @@ import { HOME, guard } from "./site.js";
 import { switchesInput } from "./keys.js";
 import { order, trouble as inWords } from "../ui/words.js";
 import { Log } from "./log.js";
+import { Regular } from "./regular.js";
 import { Tasks } from "./tasks.js";
 import { CloudEar, SPEECH, Voice } from "./speech.js";
 import { Ear, HEARS } from "./voice.js";
 
-const { BrowserWindow, Menu, Tray, WebContentsView, app, globalShortcut, desktopCapturer, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences } = electron;
+const { BrowserWindow, Menu, Notification, Tray, WebContentsView, app, globalShortcut, desktopCapturer, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences } = electron;
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MAC = process.platform === "darwin";
@@ -310,6 +311,21 @@ const showQuietly = () => {
   bar.showInactive();
 };
 const toggle = () => summon("toggle");
+
+/** Its time has come. Never into something else: then it waits a little. */
+function startByItself({ do: text, say }) {
+  if (tasks.busy || waiting || (bar.isVisible() && !handsFree) || (text && !settings.model)) return false;
+  if (!bar.isVisible()) {
+    placeOverlays();
+    sky.showInactive();
+    if (text) wake();
+    showQuietly();
+    watchPointer();
+  }
+  tell(bar, "due", { text, say });
+  if (say && Notification.isSupported()) new Notification({ title: "Paraglide", body: say, silent: true }).show(); // it stays when nobody is there
+  return true;
+}
 const talk = () => summon("talk");
 
 const PROBLEMS = {
@@ -388,7 +404,8 @@ function remember() {
 }
 
 const runs = () => join(app.getPath("logs"), "runs");
-const options = () => ({ ...settings.engineOptions(), runs: settings.get("record") ? runs() : undefined });
+const options = () => ({ ...settings.engineOptions(), runs: settings.get("record") ? runs() : undefined, regular: regularFile() });
+const regularFile = () => join(app.getPath("userData"), "regular.json");
 
 /** The user lets it use the pointer from now on: the task that asked goes on. */
 async function usePointer(text) {
@@ -653,7 +670,7 @@ function wirePages() {
   answer("listen", theBar, listen);
   on("audio", theBar, (pcm) => (ear ? ear.hear(pcm) : (live || !HEARS) && engine.audio(pcm)));
   // Live answers by itself; what the brain heard comes back as an ordinary task.
-  on("draft", theBar, (text) => tasks.busy || engine.draft(String(text).slice(0, 4000)));
+  on("draft", theBar, (text) => engine.draft(String(text).slice(0, 4000)));
   on("listened", theBar, () => {
     letGo();
     if (!ear) return engine.send("input.audio.end");
@@ -814,6 +831,7 @@ app.whenReady().then(() => {
   wireEngine();
   wirePages();
   makeOverlays();
+  new Regular(regularFile(), startByItself).run();
   nativeTheme.on("updated", () => !MAC && main && !main.isDestroyed() && main.setTitleBarOverlay(overlayColors()));
   openApp();
 });

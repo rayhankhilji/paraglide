@@ -120,7 +120,7 @@ def lasts(mins):
         got = [
             float(a) * 60 + float(b or 0)
             for a, b in re.findall(
-                r"(\d+(?:\.\d+)?)\s*-?(?:hours?|hrs?|h)(?:\s*(?:,|and|&)?\s*(\d+)\s*(?:minutes?|mins?|m)?)?(?![a-z\d])",
+                r"(\d+(?:\.\d+)?)\s*-?(?:hours?|hrs?|h)(?:\s*(?:,|and|&)?\s*(\d+)(?!\d|\s*(?:to|till|until|am|pm)\b|\s*[-:])\s*(?:minutes?|mins?|m)?)?(?![a-z\d])",
                 t,
             )
         ]
@@ -177,7 +177,7 @@ def on(w, n):
 
 def plain(html):
     """A note as its lines."""
-    t = re.sub(r"<br\s*/?>|</(?:div|li|p|h\d|ul|ol)>", "\n", str(html or ""))
+    t = re.sub(r"<br\s*/?>|</?(?:div|li|p|h\d|ul|ol)\b[^>]*>", "\n", str(html or ""))
     return [x.strip() for x in re.sub(r"<[^>]+>", "", t).split("\n") if x.strip()]
 
 

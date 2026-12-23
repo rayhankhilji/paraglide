@@ -329,3 +329,20 @@ def test_whom_a_message_goes_to():
     made = 'make new to recipient with properties {address:"a@b.example"}'
     assert scripting.addresses(made) == ["a@b.example"]
     assert scripting.addresses('make new outgoing message with properties {content:"address:\\"x@y.example\\""}') == []
+
+
+def test_a_draft_that_leaves_takes_its_send_button_along():
+    s = Sheets()
+    s.show("drafts", "Mails")
+    s.part({"id": "a", "field": "theo", "value": "Hi Theo"})
+    s.part({"id": "b", "field": "omar", "value": "Hi Omar"})
+    send = [
+        {"label": f"Send to {n}", "do": {"mail": {"to": c, "subject": "Tour", "text": "{%s}" % n}}}
+        for n, c in (("theo", "c1"), ("omar", "c2"))
+    ]
+    s.part({"id": "x", "buttons": send})
+    s.part({"id": "y", "buttons": send[:1]})
+    s.part({"id": "a", "gone": True})
+    events = s.idle(s.open["drafts"], "theo")
+    assert [(e["op"], e["part"]["id"]) for e in events] == [("part", "x"), ("gone", "y")]
+    assert [a["label"] for a in s.open["drafts"].parts["x"]["actions"]] == ["Send to omar"]

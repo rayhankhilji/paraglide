@@ -18,6 +18,7 @@ from ..providers.base import Message
 ME, OTHER, HALF = "me", "other", "half"
 WAIT_S = 3.5  # by then it goes by the votes there are
 SLOW_S = 0.7  # a quick one that takes longer than this gets help from the stronger one
+STRONG_LATE_S = 1.3  # and the stronger one, when it is late itself, from the same on another host
 FOLLOWS_S = 20.0  # words this soon after an exchange may well go on with it
 
 SYSTEM = """An always-open microphone in a room feeds Paraglide, a voice assistant on the user's Mac. It can use their calendar, reminders, mail, text messages, contacts, notes, files and music, look things up, do sums, compare, explain, draw, and use any app on the screen. The microphone hears much more than what is for Paraglide: the user talking to people or on the phone, other people, television, music.
@@ -86,6 +87,24 @@ async def _one(provider, messages) -> str | None:
     return found[1] if found else None
 
 
+async def _strong(providers, messages) -> str | None:
+    """The stronger one's word, from whichever host gives it first."""
+    waiting, running = list(providers), set()
+    try:
+        while waiting or running:
+            if waiting:
+                running.add(asyncio.create_task(_one(waiting.pop(0), messages)))
+            done, running = await asyncio.wait(
+                running, timeout=STRONG_LATE_S if waiting else None, return_when=asyncio.FIRST_COMPLETED
+            )
+            if to := next((t.result() for t in done if t.result()), None):
+                return to
+        return None
+    finally:
+        for t in running:
+            t.cancel()
+
+
 def settled(quick: list, strong: str | None, doubt: bool) -> str | None:
     """What the votes there are come to, or None: one more is needed."""
     votes = [v for v in (*quick, strong) if v]
@@ -99,13 +118,13 @@ def settled(quick: list, strong: str | None, doubt: bool) -> str | None:
 
 
 async def second_look(
-    text: str, provider, order: str, before=(), room: str = "", since: float | None = None, log=None, shown: str = ""
+    text: str, providers, order: str, before=(), room: str = "", since: float | None = None, log=None, shown: str = ""
 ) -> str:
     """They would be ignored, but the planner found something to do for these words."""
     to = None
     with suppress(TimeoutError):
         async with asyncio.timeout(WAIT_S):
-            to = await _one(provider, question(text, before, room, since, order, shown))
+            to = await _strong(providers, question(text, before, room, since, order, shown))
     if log is not None:
         log("meant_after_all", text=text, order=order, to=to)
     return to or OTHER
@@ -124,8 +143,9 @@ async def meant(
     """Two of the three that say the same decide. When both quick ones would
     ignore what may well be a request, the stronger one has the last word."""
     messages = question(text, before, room, since, shown=shown)
-    doubt = bool(REQUEST.search(text) or room and REQUEST.search(f"{room} {text}") or shown and _AWAY.search(text)) or (
-        since is not None and since < FOLLOWS_S
+    follows = since is not None and since < FOLLOWS_S
+    doubt = follows or bool(
+        REQUEST.search(text) or room and REQUEST.search(f"{room} {text}") or shown and _AWAY.search(text)
     )
     quick = [asyncio.create_task(_one(p, messages)) for p in providers[:2]]
     third = None
@@ -141,9 +161,9 @@ async def meant(
             if (
                 third is None
                 and stronger is not None
-                and (waited >= SLOW_S or any(t.done() and t.result() != ME for t in quick))
+                and (follows or waited >= SLOW_S or any(t.done() and t.result() != ME for t in quick))
             ):
-                third = asyncio.create_task(_one(stronger(), messages))
+                third = asyncio.create_task(_strong(stronger(), messages))
             running = [t for t in (*quick, third) if t is not None and not t.done()]
             if not running:
                 break

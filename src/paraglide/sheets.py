@@ -433,6 +433,21 @@ class Sheets:
         place = {"after": after} if after else {}
         return {"op": "part", "id": sheet.id, "part": {"id": key, **place, **self.seen(part)}}
 
+    def idle(self, sheet, name: str) -> list[dict]:
+        """The control of that name left the panel: so do the buttons that took their text from it."""
+        out = []
+        for key, part in list(sheet.parts.items()):
+            left = [a for a in part.get("actions") or () if not any("{" + name + "}" in x for x in a.get("do") or ())]
+            if len(left) == len(part.get("actions") or ()):
+                continue
+            if left or part["kind"] != "buttons":
+                part["actions"] = left
+                out.append({"op": "part", "id": sheet.id, "part": {"id": key, **self.seen(part)}})
+            else:
+                del sheet.parts[key]
+                out.append({"op": "gone", "id": sheet.id, "part": {"id": key}})
+        return out
+
     @staticmethod
     def seen(part: dict) -> dict:
         """The desktop gets a button's words, never the lines it runs. direct: no

@@ -106,6 +106,8 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         "rescue_provider",
         "direct_provider",
         "judge_provider",
+        # What runs by itself at set times is the user's own list.
+        "regular_file",
         "keep_conversation",
         "ask_pointer",
         "log_frames",
@@ -247,6 +249,9 @@ class Config:
     # Hands-free: who tells whether words were meant for us, two quick ones that
     # have to agree ("a,b"). "" = the direct_provider.
     judge_provider: str = ""
+    # Where the desktop app keeps what is done at set times (direct/regular.py).
+    # Empty: there is no clock here that would start it.
+    regular_file: str = ""
     # Ask before irreversible, high-risk actions (send, delete, pay,
     # credentials). False: ask only before quit and close shortcuts; deny
     # rules still apply. Only the app that started this brain can turn it off

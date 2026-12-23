@@ -28,6 +28,8 @@ from .orders import line as order_line
 SMALL_LINES = 8  # one under the other, with nothing between them: it is going in circles
 MAX_ROUNDS = 7
 LATE_S = 1.1  # a first word later than this, and the backup is asked as well
+STILL_S = 1.5  # heard speaking this short a while ago: they are not done
+HOLD_S = 6.0  # a television that talks on does not hold a message for longer
 THINKS_LATE_S = 3.0  # the same for one that thinks first
 MAX_TOKENS = 3000
 _SAY = re.compile(r'(say|ask)\s+("(?:[^"\\]|\\.)*"?)\s*$', re.S)
@@ -347,6 +349,7 @@ class DirectLane:
     verdict = "", None  # the words, and who they were for, as it is being found out
     early = None  # (the words, the messages, the Feed) asked before the user was done
     drew = False
+    stale = ""  # the line that did not run, because they had more to say
 
     async def begin(self, text: str) -> None:
         """The user may be done talking: ask now, show and run nothing yet."""
@@ -408,7 +411,7 @@ class DirectLane:
     async def prepare(self, text: str, said: list[str] = ()) -> list[Message]:
         """What the planner is asked: reads what the request is about."""
         s, k = self.s, self.k
-        k.ask = self.ask
+        k.ask, k.regular = self.ask, self.s.cfg.regular_file
         whole = " ".join(filter(None, [s.just_before, text, *said]))
         self.orders.said = " ".join([whole, *(q for q, _, _ in s.history[-3:])]).lower()
         self.sections = about(whole) | {
@@ -455,11 +458,12 @@ class DirectLane:
                 while len(b.dialogue) > heard:  # they went on while their things were read
                     heard = len(b.dialogue)
                     messages = await self.prepare(text, [t for _, t in b.dialogue])
-            rounds, provider, faults = 0, self.provider, 0
+            rounds, provider, faults, told = 0, self.provider, 0, set()
             while rounds < MAX_ROUNDS:
                 rounds += 1
                 self.failed, self.learned, self.asked, self.loose, self.again = [], [], "", False, None
                 self.drew = self.looked = self.circling = False
+                self.stale = ""
                 self.drawn = {}
                 self.before = set(self.ran)
                 self.heard = heard
@@ -487,7 +491,8 @@ class DirectLane:
                 if self.again:  # named, and nothing to change on it
                     self.again = None
                 gap = self.gap() if not (self.failed or more or self.learned) else None
-                if gap:
+                if gap and gap not in told:
+                    told.add(gap)  # said twice, it would only go in circles
                     self.failed.append(gap)
                 elif self.held and not self.failed:
                     await self.speak(self.held)
@@ -503,6 +508,8 @@ class DirectLane:
                         provider = self.stronger()
                 if self.looked and (at := [m.end() for m in re.finditer(r"^\W*look\b.*$", wrote, re.M)]):
                     wrote = wrote[: at[-1]]  # what it guessed after that would lead it on
+                if self.stale:
+                    wrote = wrote.partition(self.stale)[0]
                 if more and not (self.did or self.showed or self.failed or self.learned):
                     # Nothing happened yet: asked anew, with all that was said.
                     messages = await self.prepare(text, more)
@@ -608,7 +615,7 @@ class DirectLane:
             out.append("What the user has:\n" + data)
         if panels := s.sheets.describe():
             out.append(panels)
-        if earlier := s.history[-8:]:
+        if earlier := s.history:
             out.append(
                 "Earlier in this conversation, oldest first:\n"
                 + "\n".join(f"- User: {q!r}. You: {a}" for q, a, _ in earlier)
@@ -760,8 +767,19 @@ class DirectLane:
             self.drawn[what] = True
         return self.circling
 
+    async def cut_short(self) -> bool:
+        """They are still talking, and it was about them that this was written: did more come?"""
+        s, until = self.s, time.monotonic() + HOLD_S
+        while time.monotonic() < until and (
+            time.monotonic() - s.talking < STILL_S or s.overhearing is not None and not s.overhearing.done()
+        ):
+            await asyncio.sleep(0.03)
+        return any(who == "user" for who, _ in self.b.dialogue[self.heard :])
+
     async def line(self, line: str) -> None:
         b = self.b
+        if self.stale:
+            return  # written before they had finished
         verb = line.split(" ", 1)[0].lower()
         if m := _SAY.match(line):
             text = summed(text_of(m[2]).strip())
@@ -801,6 +819,16 @@ class DirectLane:
             self.sure(*order)
             if (key := again(*order)) in self.before:
                 return  # done in an earlier round already
+            does, d = order
+            if (
+                does == "text"
+                or d.get("gone") is True
+                or does == "mail"
+                and ("id" not in d or d.get("move") == "trash")
+            ):
+                if await self.cut_short():  # it goes out or it is gone: not on half a sentence
+                    self.stale = line
+                    return
             await self.do(await self.orders.plan(*order))
             self.ran.add(key)
             return
@@ -948,7 +976,15 @@ class DirectLane:
                 if old["kind"] == "buttons":
                     shown["buttons"] = shown.pop("actions")
                 part = {**shown, **part}  # only what is new was written
+            was = sheet.parts.get(part.get("id"), {}) if sheet else {}
             await b._draws(b.sheets.part(part))
+            if (
+                part.get("gone") is True
+                and (name := was.get(was.get("kind")))
+                and was["kind"] in ("slider", "choice", "field")
+            ):
+                for event in b.sheets.idle(sheet, name):
+                    await b._draws(event)
             self.drew = True
             self.filling, self.showed = None, True
 

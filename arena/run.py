@@ -44,6 +44,7 @@ import websockets  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 import practice  # noqa: E402, F401
+import practice2  # noqa: E402, F401
 import tasks  # noqa: E402
 import uses  # noqa: E402, F401
 import wide  # noqa: E402, F401
@@ -390,7 +391,7 @@ async def brain(args, port, runs):
     with open(home + "/.paraglide/direct-apps.json", "w") as f:  # not the first day: macOS asked about these long ago
         json.dump(["Calendar", "Contacts", "Finder", "Mail", "Notes", "Reminders", "Spotify"], f)
     env = {k: os.environ[k] for k in keep if k in os.environ}
-    env |= dict(HOME=home, PYTHONPATH=args.src, PARAGLIDE_OWNER_TOKEN=TOKEN, PARAGLIDE_CONNECT_EARLY="1", PARAGLIDE_HEAD_START="1", PARAGLIDE_KEEP_CONVERSATION="1", PARAGLIDE_LOG_SESSIONS="1", PARAGLIDE_RUNS_DIR=f"{runs}/logs", PARAGLIDE_MAX_TURNS="80", PARAGLIDE_MAX_SECONDS="1800", PARAGLIDE_RISK_TIMEOUT_S="8", PARAGLIDE_ASK_POINTER="1")  # fmt: skip
+    env |= dict(HOME=home, PYTHONPATH=args.src, PARAGLIDE_OWNER_TOKEN=TOKEN, PARAGLIDE_CONNECT_EARLY="1", PARAGLIDE_HEAD_START="1", PARAGLIDE_KEEP_CONVERSATION="1", PARAGLIDE_LOG_SESSIONS="1", PARAGLIDE_RUNS_DIR=f"{runs}/logs", PARAGLIDE_MAX_TURNS="80", PARAGLIDE_MAX_SECONDS="1800", PARAGLIDE_RISK_TIMEOUT_S="8", PARAGLIDE_ASK_POINTER="1", PARAGLIDE_REGULAR_FILE=home + "/regular.json")  # fmt: skip
     if args.rescue or "haiku" in args.plan:
         env["PARAGLIDE_RESCUE_PROVIDER"] = (
             args.rescue or "openrouter:anthropic/claude-sonnet-5.6"
@@ -529,6 +530,7 @@ async def main():
             )
             try:
                 p = await brain(args, port, runs)
+                s.ui.regular = f"{runs}/home{port}/regular.json"
                 steps, why = await asyncio.wait_for(
                     s.run(),
                     60 + (30 + t.limit if args.voice else t.limit) * max(1, sum(not callable(x) for x in t.steps)),

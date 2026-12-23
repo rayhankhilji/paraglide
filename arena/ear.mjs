@@ -58,14 +58,16 @@ function onHeard(text, final, settled) {
     const m = meaning(text, spoken, true);
     if (!m) return;
     hush();
+    turn.theirs = true;
   }
   turn.words(text, performance.now(), { settled });
+  if (state.working) out({ draft: text });
   if (meaning(text) === "stop" && (state.working || state.confirm)) over();
 }
 
 function over() {
   const { text } = turn;
-  const m = meaning(text, spoken, false, !state.working && !state.confirm && !speaking);
+  const m = meaning(text, turn.theirs ? "" : spoken, false, !state.working && !state.confirm && !speaking);
   held?.(!m); // false: it answers what they had said before this
   held = null;
   attend();

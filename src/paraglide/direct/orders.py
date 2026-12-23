@@ -15,15 +15,16 @@ import re
 from dataclasses import dataclass, field
 
 from ..scripting import quoted
+from . import regular
 from .dates import said_by
 from .known import Item, Known, is_news, stamp
 
-VERBS = ("event", "reminder", "note", "mail", "text", "file", "folder", "music", "undo")
+VERBS = ("event", "reminder", "note", "mail", "text", "file", "folder", "music", "every", "undo")
 _NEW_ID = re.compile(r'\bid\s+(?:"((?:[^"\\]|\\.)*)"|(\S+))')
 _ADDRESS = re.compile(r"[^@\s<>\"]+@[^@\s<>\"]+\.[^@\s<>\"]+$")
 _PHONE = re.compile(r"\+?[\d\s()./-]{6,20}$")
 FIELDS = {
-    "event": {"id", "title", "start", "end", "minutes", "place", "calendar", "notes", "allday", "gone"},
+    "event": {"id", "title", "start", "end", "minutes", "place", "calendar", "notes", "allday", "gone", "repeat"},
     "reminder": {"id", "text", "due", "notes", "list", "done", "gone"},
     "note": {"id", "title", "text", "add", "gone"},
     "mail": {"to", "cc", "subject", "text", "re", "id", "move", "read", "flag"},
@@ -31,7 +32,17 @@ FIELDS = {
     "file": {"id", "to", "name", "names", "gone"},
     "folder": {"name", "in"},
     "music": {"do", "volume", "play", "app"},
+    "every": {"id", "at", "days", "day", "do", "say", "gone"},
     "undo": set(),
+}
+
+
+REPEATS = {
+    "daily": "FREQ=DAILY",
+    "weekdays": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+    "weekly": "FREQ=WEEKLY",
+    "monthly": "FREQ=MONTHLY",
+    "yearly": "FREQ=YEARLY",
 }
 
 
@@ -164,8 +175,8 @@ class Orders:
         turn, last = self.k.undo[-1][3:], []
         while self.k.undo and self.k.undo[-1][3:] == turn:
             last.append(self.k.undo.pop())
-        stays = [says for says, steps, *_ in last if not steps]
-        last = [u for u in last if u[1]]
+        stays = [u[0] for u in last if not u[1] and not getattr(u[2], "alone", False)]
+        last = [u for u in last if u[1] or getattr(u[2], "alone", False)]
         if not last:
             raise Wrong(f"this cannot be taken back: {'; '.join(stays)}")
 
@@ -183,6 +194,34 @@ class Orders:
             [],
             after,
         )
+
+    # ------------------------------------------------------------- at set times
+    async def every(self, d) -> Plan:
+        path = self.k.regular
+        if not path:
+            raise Wrong("nothing can be done at a set time here, only in the EcoGPT app")
+        was = regular.load(path)
+        old = next((r for r in was if r["id"] == str(d.get("id"))), None)
+        if "id" in d and old is None:
+            raise Wrong(f"there is no {d['id']} among what is done at set times")
+        if d.get("gone") is True:
+            if old is None:
+                raise Wrong("no id given")
+            rows, says = [r for r in was if r is not old], f"{old['id']} no longer done: {regular.told(old)}"
+        else:
+            try:
+                row = regular.entry(d, old)
+            except ValueError as exc:
+                raise Wrong(str(exc)) from None
+            row["id"] = old["id"] if old else f"s{max([int(r['id'][1:]) for r in was] or [0]) + 1}"
+            rows = [row if r is old else r for r in was] if old else [*was, row]
+            if len(rows) > regular.MOST:
+                raise Wrong(f"there are {regular.MOST} of these already")
+            says = f"{row['id']} from now on {regular.told(row)}" + (f" (was {regular.told(old)})" if old else "")
+        p = Plan([], says, [], lambda _: regular.save(path, rows))
+        p.gone = lambda _: regular.save(path, was)
+        p.gone.alone = True
+        return p
 
     # ------------------------------------------------------------- calendar
     def _event(self, i: Item) -> str:
@@ -244,6 +283,10 @@ class Orders:
             props["location"] = quoted(str(d["place"]))
         if d.get("notes"):
             props["description"] = quoted(str(d["notes"]))
+        if d.get("repeat"):
+            if (often := str(d["repeat"]).strip().lower()) not in REPEATS:
+                raise Wrong(f"repeat is one of {', '.join(REPEATS)}")
+            props["recurrence"] = quoted(REPEATS[often])
         target = f"calendar {quoted(cal)}" if cal else "calendar 1"
         data = dict(
             title=str(d["title"]),
@@ -457,7 +500,12 @@ class Orders:
             title = title or text.split("\n")[0][:60]
             data = dict(title=title, text=text)
             p = Plan(
-                [("Notes", f"make new note with properties {{name:{quoted(title)}, body:{quoted(body_html(text))}}}")]
+                [
+                    (
+                        "Notes",
+                        f"make new note with properties {{name:{quoted(title)}, body:{quoted(text and '<div>' + body_html(text) + '</div>')}}}",
+                    )
+                ]
             )
 
             def after(answers):
@@ -499,7 +547,13 @@ class Orders:
         if text.split("\n")[0].strip() == title:
             text = text.partition("\n")[2]
         new = "<div><b>" + html.escape(title, quote=False) + "</b></div><div>" + body_html(text) + "</div>"
-        p = Plan([("Notes", f"set body of {n} to {quoted(new)}")], f"{i.ref} rewritten: note {title!r}")
+        now = set(text.split("\n"))
+        old = [x.strip() for x in str(i.data.get("text") or "").split("\n")]
+        was = " / ".join(x for x in old if x and x not in now and x != i.data["title"])
+        p = Plan(
+            [("Notes", f"set body of {n} to {quoted(new)}")],
+            f"{i.ref} rewritten: note {title!r}" + (f" (it said before: {was[:160]})" if was else ""),
+        )
         p.after = lambda _: i.data.update(title=title, text=f"{title}\n{text}")
         return p
 
@@ -594,7 +648,11 @@ class Orders:
     async def _sort_mail(self, d) -> Plan:
         items = self.things(d["id"], "mail")
         which = " or ".join(f"id is {i.id}" for i in items)
-        what = f"(every message of inbox whose {which})"
+        boxes = {i.data.get("box") or "inbox" for i in items}  # where they are: in the inbox, or put away before
+        if len(boxes) > 1:
+            raise Wrong("some of these are in the inbox and some are not: one order for each")
+        where = boxes.pop()
+        what = f"(every message of {where} whose {which})"
         steps, back, says = [], [], []
         n = f"{len(items)} mails" if len(items) > 1 else f"the mail from {items[0].data['sender']}"
         for key, prop in (("read", "read status"), ("flag", "flagged status")):
@@ -604,13 +662,16 @@ class Orders:
                 says.append(f"{n} marked {'' if d[key] else 'not '}{'read' if key == 'read' else 'flagged'}")
         if d.get("move"):
             to = str(d["move"]).strip()
+            box = None
             if to.lower() == "trash":
                 steps.append(("Mail", f"delete {what}"))
                 back = []
             else:
-                box = await self._mailbox(to)
+                box = "inbox" if to.lower() == "inbox" else await self._mailbox(to)
+                if box == where:
+                    raise Wrong(f"{n} already in {to}")
                 steps.append(("Mail", f"move {what} to {box}"))
-                back = [("Mail", f"move (every message of {box} whose {which}) to inbox"), *back]
+                back = [("Mail", f"move (every message of {box} whose {which}) to {where}"), *back]
             says.append(f"{n} moved to {to}")
         if not steps:
             raise Wrong("nothing to do was given: move, read or flag")
@@ -619,6 +680,9 @@ class Orders:
             for i in items:
                 if d.get("move"):
                     self.k.drop(i.ref)
+                    i.data["box"] = box
+                    if box == "inbox":
+                        self.k.read_at.pop("mail", None)
                 if "read" in d:
                     i.data["read"] = bool(d["read"])
 

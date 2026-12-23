@@ -89,6 +89,13 @@ test("its own voice in the microphone is not a request", () => {
   const spoken = "It's the blue button at the top right.";
   assert.ok(isEcho("the blue button at the top", spoken));
   assert.ok(!isEcho("no I meant the other one", spoken));
+  const reminded = "I'll remind you tomorrow at 9 to call the florist.";
+  assert.ok(isEcho("tomorrow at nine to call the florist", reminded), "one word misheard");
+  assert.ok(!isEcho("The dentist, not the florist.", reminded));
+  assert.ok(!isEcho("Leave out the photo shoot", "Both are in: the fitting tomorrow at 5 and the photo shoot on Saturday."));
+  assert.ok(!isEcho("The orchids at 11.", "Two reminders for tomorrow: the plumber at 9 and the orchids at 10."));
+  const mails = "Three from Diego: the boiler technician comes tomorrow, and the newest is about the rent.";
+  assert.ok(!isEcho("And the one about the boiler?", mails));
 });
 
 test("nobody ends a request on \"and\"", () => {

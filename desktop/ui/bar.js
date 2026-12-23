@@ -51,6 +51,7 @@ let adding = false; // and the user types something to it
 let asked = null; // it asked something: { text, at }, until the user answers
 let said = ""; // the last thing it said
 let aloud = false; // the last request was spoken
+let byItself = false; // nobody asked just now: it was time for it
 let can = { mic: false, talk: false };
 const timers = {};
 const mic = new Mic();
@@ -203,7 +204,7 @@ function asks() {
   chime(true);
   if (more?.kind !== "reply") reply(said);
   clearTimeout(timers.reply);
-  if (aloud && can.mic) return speaking ? undefined : listen(true); // speak() listens when it is said
+  if (aloud && can.mic && !byItself) return speaking ? undefined : listen(true); // speak() listens when it is said
   ask();
   $("text").focus();
   eco.send("asks"); // the keyboard, unless it is in use
@@ -397,6 +398,7 @@ async function submit(voice, spoke = voice !== undefined) {
   const text = voice ?? $("text").value.trim();
   if (!text) return;
   typing++;
+  byItself = false;
   if (hit && hit.kind !== "ask") {
     eco.invoke("open", hit.i);
     return hide();
@@ -511,12 +513,12 @@ function release(yes) {
  * the recognizer get to say its last. */
 function heardAll() {
   if (!hearing) return;
-  const { text } = hearing;
+  const { text, theirs } = hearing;
   hearing = null;
   if (!talking) mic.close();
   if (text) {
     eco.send("deafen");
-    return heard(text);
+    return heard(text, theirs);
   }
   eco.send("listened");
   if (talking) return void attend();
@@ -525,10 +527,10 @@ function heardAll() {
 }
 
 /** A whole sentence from the user. */
-function heard(text) {
+function heard(text, theirs = hearing?.theirs) {
   if (!talking) return submit(text);
   attend();
-  const means = meaning(text, spoken, false, !working && !confirm && !speaking);
+  const means = meaning(text, theirs ? "" : spoken, false, !working && !confirm && !speaking);
   release(!means);
   if (!means) return;
   if (means === "leave") return leave();
@@ -576,7 +578,7 @@ async function speak(text) {
   level.to(0);
   if (!shown) return;
   if (!talking) {
-    if (asked) return reply(asked.text), listen(true);
+    if (asked) return reply(asked.text), byItself ? ask() : listen(true);
     return state === "caption" ? read() : working ? undefined : finish();
   }
   // What the room still carries of it is not the user.
@@ -659,6 +661,16 @@ eco.on("toggle", () => {
   hide();
 });
 $("status").addEventListener("click", () => state === "run" && working && !talking && (eco.send("focus"), add()));
+eco.on("due", async ({ text, say }) => {
+  if (!shown) show();
+  if (text) {
+    submit(text, true);
+    byItself = !talking;
+    return;
+  }
+  await speak(say);
+  if (shown && !talking && !working) (live = "done"), finish();
+});
 eco.on("forget", () => (asked = null));
 eco.on("talk", talk);
 eco.on("leave", () => shown && (talking ? leave() : hide()));
@@ -684,10 +696,12 @@ eco.on("heard", ({ text, final, settled, whole }) => {
     // Its own voice, or the user talking over it?
     if (!meaning(text, spoken, true)) return;
     hush();
+    hearing.theirs = true;
     more = null;
   }
   hearing.words(text, performance.now(), { whole, settled });
   if (!talking) return words(text, false);
+  if (working) eco.send("draft", text); // nothing is sent off while they still speak
   if (order(text) === "stop" && (working || confirm)) return heardAll(); // at once
   if (!confirm) run("hear", text, { heard: true });
 });

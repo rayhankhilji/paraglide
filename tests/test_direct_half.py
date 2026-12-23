@@ -3,6 +3,7 @@
 import asyncio
 import types
 
+from paraglide.direct import meant as meant_module
 from paraglide.server.session import Session
 
 
@@ -65,7 +66,7 @@ def judged(text, a, b, strong="me", **k):
 
     def stronger():
         asked.append(1)
-        return Says(*strong) if isinstance(strong, tuple) else Says(strong)
+        return [Says(*strong) if isinstance(strong, tuple) else Says(strong)]
 
     one = lambda x: Says(*x) if isinstance(x, tuple) else Says(x)  # noqa: E731
     return asyncio.run(meant(text, [one(a), one(b)], stronger, **k)), len(asked)
@@ -92,3 +93,34 @@ def test_one_that_is_down_or_slow_does_not_make_it_answer_the_room(monkeypatch):
     assert judged("pasta or soup, love?", None, "other", ("me", 9))[0] == "other"
     assert judged("pasta or soup, love?", ("me", 9), "other", "other")[0] == "other"
     assert judged("anything", None, None, (None, 0))[0] == "me"
+
+
+def test_a_stronger_one_that_hangs_is_asked_on_another_host(monkeypatch):
+    monkeypatch.setattr(meant_module, "STRONG_LATE_S", 0.01)
+    assert asyncio.run(meant_module._strong([Says("other", 5.0), Says("me")], [])) == "me"
+    assert asyncio.run(meant_module._strong([Says(None), Says("me")], [])) == "me"
+    assert asyncio.run(meant_module._strong([Says(None), Says(None)], [])) is None
+
+
+def test_a_message_waits_until_they_have_finished():
+    import time
+
+    from paraglide.direct.lane import DirectLane
+
+    lane = object.__new__(DirectLane)
+    lane.b = types.SimpleNamespace(dialogue=[("user", "Now text the other one.")])
+    lane.s = types.SimpleNamespace(talking=time.monotonic(), overhearing=None)
+    lane.heard = 1
+
+    async def they(more):
+        waits = asyncio.create_task(lane.cut_short())
+        await asyncio.sleep(0.05)
+        assert not waits.done()
+        if more:
+            lane.b.dialogue.append(("user", "That theirs hasn't come yet."))
+        lane.s.talking = 0.0
+        return await waits
+
+    assert asyncio.run(they(False)) is False  # it was somebody else, or nothing
+    lane.s.talking = time.monotonic()
+    assert asyncio.run(they(True)) is True

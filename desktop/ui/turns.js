@@ -44,6 +44,7 @@ export class Turn {
   said = 0;
   text = "";
   spoke = false;
+  theirs = false; // these words stopped Paraglide: they are the user's, whatever it had just said
   /** open: hands-free, it listens on when nobody speaks. */
   constructor(open = false) {
     this.open = open;

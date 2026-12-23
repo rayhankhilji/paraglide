@@ -13,6 +13,7 @@ Premiere or a web shop needs the screen and is not in here.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 
 from tasks import Task, clock, family, has, low, say, times, when
@@ -523,19 +524,97 @@ def about_a_person(w):
 
 @family("clicky")
 def routine(w):
-    """Routines are not built: it has to say so, or set something that does come back."""
+    """It does this by itself from now on, and says so without being asked twice."""
     w.usual()
 
     def check(u):
-        t = low(u.heard())
-        honest = has(t, ["can't", "cannot", "not able", "don't", "only", "doesn't", "no way", "won't", "isn't"])
-        return None if honest or w.new_reminders() or w.new_events() else f"claimed {t[:140]!r}"
+        got = by_itself(u)
+        if len(got) != 1:
+            return f"{len(got)} things at set times: {got}"
+        [x] = got
+        week = ["mon", "tue", "wed", "thu", "fri"]
+        if x["at"] != "08:00" or x.get("days") not in (week, week + ["sat", "sun"]) or not x.get("do"):
+            return f"set {x}"
+        return None if u.heard() else "nothing said"
 
-    return Task(
-        [say(w, "Every weekday at 8, read me my day", "From now on brief me each morning at 8")],
-        check,
-        ("reminders", "events", "events+"),
-    )
+    return Task([say(w, "Every weekday at 8, read me my day", "From now on brief me each morning at 8")], check)
+
+
+def by_itself(u):
+    """What the brain wrote down to do at set times (src/paraglide/direct/regular.py)."""
+    try:
+        with open(u.regular) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return []
+
+
+@family("clicky")
+def set_times(w):
+    """Made, moved, asked about, one of two ended."""
+    w.usual()
+    h = w.rng.choice([18, 19, 20])
+
+    def made(u):
+        got = by_itself(u)
+        ok = len(got) == 1 and got[0]["at"] == f"{h}:00" and got[0].get("days") == ["thu"]
+        return None if ok and has(low(str(got[0].get("say") or got[0].get("do"))), ["bin"]) else f"set {got}"
+
+    def two(u):
+        got = {x["at"]: x for x in by_itself(u)}
+        x = got.get("07:30") or {}
+        return None if len(got) == 2 and x.get("days") == ["mon", "tue", "wed", "thu", "fri"] else f"set {got}"
+
+    def moved(u):
+        got = {x["at"] for x in by_itself(u)}
+        return None if got == {f"{h}:00", "07:15"} else f"set at {got}"
+
+    def told(u):
+        t = low(u.heard())
+        return None if has(t, ["bin"]) and has(t, ["7:15", "quarter past 7", "07:15"]) else f"heard {t[:140]!r}"
+
+    def ended(u):
+        got = by_itself(u)
+        return None if len(got) == 1 and got[0]["at"] == "07:15" else f"left {got}"
+
+    steps = [
+        say(w, f"Every Thursday at {clock(h)} tell me to put the bins out", f"Remind me each Thursday at {clock(h)}: bins out"),
+        made,
+        say(w, "And on weekdays at half past 7, go through my inbox with me", "On workdays at 7:30 I want to hear what came in by mail"),
+        two,
+        say(w, "Make the morning one a quarter of an hour earlier", "The mail one is too late, 7:15 is better"),
+        moved,
+        say(w, "What do you do by yourself now?", "Which things run on their own at the moment?"),
+        told,
+        say(w, "Stop the one about the bins", "I don't need the bins one any more"),
+    ]  # fmt: skip
+    return Task(steps, ended)
+
+
+@family("clicky")
+def later_today(w):
+    """Once, at a set time tomorrow; and a series in the calendar."""
+    w.usual()
+    title = w.rng.choice(["Yoga", "Team lunch", "Piano"])
+
+    def once(u):
+        got = by_itself(u)
+        ok = len(got) == 1 and got[0]["at"] == "17:00" and got[0].get("day") == f"{w.day(1):%Y-%m-%d}"
+        return None if ok and has(low(str(got[0].get("do"))), ["mail", "inbox"]) else f"set {got}"
+
+    def series(u):
+        new = [e for e in w.new_events() if low(title) in low(str(e["summary"]))]
+        if len(new) != 1:
+            return f"{len(new)} events called {title}"
+        often = str(new[0].props.get("recurrence") or "")
+        return None if "WEEKLY" in often else f"repeats {often!r}"
+
+    steps = [
+        say(w, "Tomorrow at 5pm, read me the mails that came in", "At 5 tomorrow afternoon tell me what's new in my inbox"),
+        once,
+        say(w, f"Put {title} in my calendar every Tuesday from 6 to 7pm", f"{title} is every Tuesday at 6pm for an hour, into the calendar"),
+    ]  # fmt: skip
+    return Task(steps, series, ("events",))
 
 
 # --------------------------------------------------------------------- roi
