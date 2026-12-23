@@ -50,3 +50,16 @@ test("its own voice in the microphone is nobody's request", () => {
   assert.equal(meaning("No, Saturday please", said, true), "words");
   assert.equal(own("Moved lunch with Ana to Friday. No, Saturday please", said), "No, Saturday please");
 });
+
+test("a voice is noticed before there are words, a knock and a machine are not", () => {
+  const goes = (from, ms, peak, turn = new Turn(true)) => {
+    const at = [];
+    for (let t = from; t < from + ms; t += 40) (turn.hear(peak, t), turn.goesOn(t) && at.push(t - from));
+    return at;
+  };
+  const voice = goes(1000, 1200, LOUD);
+  assert.ok(voice[0] <= 240 && voice.length >= 3, `told at ${voice}`);
+  assert.deepEqual(goes(1000, 120, LOUD), []);
+  assert.ok(goes(1000, 12_000, LOUD).at(-1) < 4100);
+  assert.deepEqual(goes(1000, 2000, 0.001), []);
+});

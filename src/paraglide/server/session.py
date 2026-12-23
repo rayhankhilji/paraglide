@@ -1536,6 +1536,8 @@ class Session:
         if self.turn_busy():
             self.talking = time.monotonic()  # nothing is sent off while they still speak
             return
+        if not text.strip():
+            return  # a voice, and no words yet
         self.drop_draft()
         text = self.joined(text, keep=True)
         if not self.cfg.head_start or self.turn_busy() or not text.strip():

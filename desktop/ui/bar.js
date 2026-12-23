@@ -496,6 +496,7 @@ function hear({ pcm, peak }) {
   if (realtime) return;
   const what = hearing.hear(peak, now, speaking > 0);
   if (speaking) speaker.duck(hearing.over > DUCK_MS);
+  if (working && talking && hearing.goesOn(now)) eco.send("draft", ""); // before there are words
   if (what === "over") heardAll();
   else if (what === "fresh") attend();
   else if (what === "nobody") unsaid();

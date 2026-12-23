@@ -12,6 +12,8 @@ const MORE_MS = 1200; // or this, when it can't have been all
 const DRAFT_MS = 280; // words that stand this long already go to the model
 const WHOLE_MS = 320; // or this, when there is nothing left to say
 const NOBODY_MS = 9000;
+const VOICE_MS = [200, 4000]; // sound without a break this long is somebody speaking: shorter is a knock, longer a machine
+const TELL_MS = 300;
 const FRESH_MS = 45_000; // a recognizer that heard nothing for this long is replaced
 
 /** What words mean that came in while hands-free: null, they are none of the
@@ -49,6 +51,14 @@ export class Turn {
   constructor(open = false) {
     this.open = open;
   }
+  run = 0; // ms of sound without a break
+  told = 0;
+  /** Now and then while somebody speaks, words or not: nothing is sent off meanwhile. */
+  goesOn(now) {
+    if (this.run < VOICE_MS[0] || this.run > VOICE_MS[1] || now - this.told < TELL_MS) return false;
+    this.told = now;
+    return true;
+  }
   over = 0; // ms the user has been talking over Paraglide
   /** 40 ms of sound. `mute`: Paraglide itself is speaking.
    * draft: these words can go to the model already; over: the sentence is
@@ -59,10 +69,11 @@ export class Turn {
     this.floor = this.floor === undefined ? Math.min(peak, 0.02) : peak < this.floor ? this.floor + (peak - this.floor) * 0.3 : this.floor * 1.004;
     if (peak > Math.max(SPOKE, Math.min(0.2, this.floor * 3))) {
       this.loud = now;
+      this.run = mute ? 0 : this.run + 40;
       if (!mute) this.spoke = true;
       this.over = mute ? this.over + 40 : 0;
       if (this.settled && (this.more = (this.more ?? 0) + 1) > 3) this.settled = false; // they go on
-    } else if (now - this.loud > 240) this.over = 0;
+    } else if (now - this.loud > 240) this.over = this.run = 0;
     const { text } = this;
     const partial = unfinished(text);
     const pause = this.whole ? WHOLE_MS : partial ? MORE_MS : this.settled && /[.?!]$/.test(text) ? ENDED_MS : PAUSE_MS;

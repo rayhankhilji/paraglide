@@ -150,6 +150,7 @@ function tick() {
     const buf = Buffer.from(mix.buffer);
     ear.hear(buf);
     const what = turn.hear(peak, performance.now(), speaking);
+    if (state.working && !speaking && turn.goesOn(performance.now())) out({ draft: "" });
     if (what === "over") over();
     else if (what === "fresh") attend();
     else if (what === "draft" && !state.working && !state.confirm && !speaking && meaning(turn.text, spoken, false, true) === "words") out({ draft: turn.text });
